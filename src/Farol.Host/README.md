@@ -4,7 +4,7 @@
 
 Farol is an open-source [Model Context Protocol](https://modelcontextprotocol.io) server that gives AI coding agents (Claude Code, GitHub Copilot, Cursor, Codex) compiler-accurate understanding of C# and VB.NET solutions, including legacy .NET Framework ones: classic `.csproj`/`.vbproj`, `packages.config`, WebForms, WCF, ASMX, WinForms and WPF.
 
-**Status:** 0.1.1. 0.1.0 was the first release that is not an alpha.
+**Status:** 0.2.0: Phase 2 adds refactorings (rename, change signature, move type, extract method), project conversion, the projects' analyzers in `dotnet_check`, loads without Visual Studio (heuristic, binary log) and a persistent index that answers navigation while a solution loads.
 
 ## Run it
 
@@ -16,7 +16,7 @@ With the .NET 10 SDK installed, any MCP client can start Farol from NuGet with `
     "farol": {
       "type": "stdio",
       "command": "dotnet",
-      "args": ["dnx", "Farol.Mcp@0.1.1", "--yes"]
+      "args": ["dnx", "Farol.Mcp@0.2.0", "--yes"]
     }
   }
 }

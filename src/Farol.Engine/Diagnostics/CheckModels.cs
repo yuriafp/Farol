@@ -13,7 +13,7 @@ public enum CheckScope
 
 /// <summary>
 /// What dotnet_check looks at. <paramref name="IncludeExisting"/> also returns what was already there at load;
-/// <paramref name="Analyzers"/> runs the projects' analyzers on the checked files too, within <paramref name="AnalyzerLimit"/>.
+/// <paramref name="Analyzers"/> runs the projects' analyzers on the edited files too (on the file or project for those scopes), within <paramref name="AnalyzerLimit"/>.
 /// </summary>
 public sealed record CheckRequest(CheckScope Scope, string? FilePath = null, string? Project = null, bool IncludeExisting = false, bool Analyzers = false, TimeSpan? AnalyzerLimit = null);
 

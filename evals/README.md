@@ -45,7 +45,7 @@ the summary lists them. A session that times out is graded on what it left, like
 |---|---|---|
 | Maintain legacy | `lm01`–`lm05`: callers across C#, VB and markup; methods only markup uses; a new parameter through every caller; a discount with its MSTest test; settings without leaking secrets | `dm01`–`dm05` on DNN Platform 10.3.3: implementations and injections; the callers of a method with same-named twins; a VB.NET fix checked by running it; a WebForms handler wired in code-behind; a rename across three projects |
 | Migrate legacy | `lg01`–`lg05`: APIs missing on .NET 10; BinaryFormatter replaced; SDK-style project; packages.config to PackageReference; web.config to appsettings.json | `dg01`–`dg05` on DNN Platform: BinaryFormatter uses; projects already portable; obsolete WebRequest calls; a deprecated API removed; a library multi-targeted to net10.0 |
-| Modern .NET | `md01`–`md05`: a null check on both target frameworks; vulnerable packages; a package upgrade; a rename with tests; implementations and DI | `em01`–`em05` on dotnet/eShop: a repository and its registration; the handlers of an integration event; a domain rename; a total that ignored discounts, with a test; the tests behind a domain rule |
+| Modern .NET | `md01`–`md08`: a null check on both target frameworks; vulnerable packages; a package upgrade; a rename with tests; implementations and DI; a type moved to its own file and namespace; a method extracted; a guard against null prices | `em01`–`em05` on dotnet/eShop: a repository and its registration; the handlers of an integration event; a domain rename; a total that ignored discounts, with a test; the tests behind a domain rule |
 
 Each task folder holds `prompt.md` (what a developer would ask), `task.json` (repository, limits, checks) and a known
 good outcome: `reference.md` for answers, `reference.patch` for changes. `validate` proves every task before money is
@@ -112,3 +112,5 @@ Workspaces live under `%LOCALAPPDATA%\Farol\evals\w` and are removed after each 
 - [2026-10-05](results/2026-10-05.md): Sonnet 5.5, 180 runs. Criterion not met: 97% success against 100%, tokens +8%.
 - [2026-10-07](results/2026-10-07-haiku.md): Haiku 4.5 on the harder set, 180 runs. Criterion met: 59% success against
   28%, tokens −32%.
+- [2026-11-25](results/2026-11-25-phase2-haiku.md): Haiku 5.5, spec 002's round on 7 tasks, 42 runs. 100% success in both
+  arms, tokens −20%; the agent did not call the refactoring tools.

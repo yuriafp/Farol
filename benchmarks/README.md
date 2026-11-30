@@ -1,7 +1,7 @@
 # Benchmarks
 
-AC-35 of [spec 001](../docs/specs/001-mvp.md): Farol's latency and memory targets, measured on pinned open-source
-solutions. `Farol.Benchmarks` starts the host as its own process and talks MCP over stdio, the way clients do, so the
+AC-35 of [spec 001](../docs/specs/001-mvp.md) and AC-53 and AC-59 of [spec 002](../docs/specs/002-phase-2.md):
+Farol's latency and memory targets, measured on pinned open-source solutions. `Farol.Benchmarks` starts the host as its own process and talks MCP over stdio, the way clients do, so the
 numbers include the protocol and the rendering of every answer.
 
 | Measure | How | Target |
@@ -9,12 +9,15 @@ numbers include the protocol and the rendering of every answer.
 | Warm symbol queries | `dotnet_find_symbols`, `dotnet_symbol` and `dotnet_outline` from the corpus file; each query once to warm up, then five rounds | p95 under 100 ms |
 | `dotnet_find_references` | each symbol of the corpus file once (the first one only warms the solution up): a repeated search would reuse the semantic models of the first, and agents rarely repeat one | p95 under 1 s |
 | `dotnet_check` after editing one file | each edit of the corpus file written to disk and checked the way the plugin's hook does (`edited` set), then put back: bodies, new members, a changed interface signature, a rename that breaks callers in other projects | p95 under 2 s |
-| Peak memory | peak working set of the server process at the end | under 3 GB |
+| `dotnet_check` with analyzers after editing one file | the same edits checked with `analyzers=true`; the analyzers load once per session, so a first edit is checked untimed | p95 under 4 s |
+| Server start to the first answer from the index | after the run, five new servers started on the indexed workspace, each timed from its process start to its first `dotnet_find_symbols` answer, which must come from the index while the load runs | p95 under 2 s |
+| Peak memory | peak working set of the server process at the end of the run | under 3 GB |
 
 The targets are for a warm server: after the load, the server builds every compilation and its search indexes in the
 background, and calls are timed once `dotnet_workspace` reports that warm-up done (on a 4-core machine, a call made
 during it shares the processors with it). The report also gives the time to answer `tools/list` after the process
-starts (it must not wait for the load), the load time and the warm-up time.
+starts (it must not wait for the load), the load time, the warm-up time and how long the persistent index took to be
+written after the warm-up (the calls are timed once it is).
 
 ## Corpora
 

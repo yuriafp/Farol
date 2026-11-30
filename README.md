@@ -4,7 +4,7 @@
 
 Farol is an open-source [Model Context Protocol](https://modelcontextprotocol.io) server that gives AI coding agents (Claude Code, GitHub Copilot, Cursor, Codex) compiler-accurate understanding of C# and VB.NET solutions, including the legacy ones other tools skip: classic `.csproj`/`.vbproj`, `packages.config`, WebForms, WCF, ASMX, WinForms and WPF.
 
-**Status:** [`Farol.Mcp` 0.1.1](https://www.nuget.org/packages/Farol.Mcp/0.1.1) on NuGet; 0.1.0 was the first release that is not an alpha. Phase 1, the MVP, is done: all 18 tools (workspace, navigation, markup references, edit verification, build and test, packages, legacy modernization), the Claude Code plugin, and the performance benchmarks, which meet the spec's targets. Both exit criteria are met. The eval suite, with Claude Haiku 4.5 on a harder task set, succeeds in 59% of the runs against 28% for grep + build, with 32% fewer tokens ([results](evals/results/2026-10-07-haiku.md)); with Sonnet 5.5, grep + build had already solved every task of the first set ([results](evals/results/2026-10-05.md)). Two weeks of real use were counted as met; they showed the plugin's edit hook failing in folders that hold several solutions, which 0.1.0-alpha.5 fixed ([results](docs/real-use/2026-10-23.md)). Scope: [spec 001](docs/specs/001-mvp.md) · progress: [Phase 1 plan](docs/plans/phase-1.md) · spike results: [Phase 0](docs/spikes/phase-0-results.md).
+**Status:** [`Farol.Mcp` 0.2.0](https://www.nuget.org/packages/Farol.Mcp/0.2.0) on NuGet. Phase 2 is done: 23 tools, with refactorings (rename, change signature, move type, extract method), project conversion (SDK-style, PackageReference), the projects' analyzers in `dotnet_check`, loads without Visual Studio (heuristic on Linux or with the .NET SDK alone, and from a binary log), a persistent index that answers navigation while a solution loads, structured output and an MCP Registry listing. The benchmarks meet every target of both phases on a 4-core CI machine ([benchmarks](benchmarks/README.md)); the Phase 2 eval round with Claude Haiku 5.5 succeeded in every run of both arms, with 20% fewer tokens for Farol ([results](evals/results/2026-11-25-phase2-haiku.md)); the package is smoke-tested on Linux with the legacy fixture loaded heuristically. Phase 1, the MVP, met both its exit criteria ([eval results](evals/results/2026-10-07-haiku.md), [real use](docs/real-use/2026-10-23.md)). Scope: [spec 001](docs/specs/001-mvp.md), [spec 002](docs/specs/002-phase-2.md) · progress: [Phase 1 plan](docs/plans/phase-1.md), [Phase 2 plan](docs/plans/phase-2.md).
 
 ## Tools
 
@@ -18,7 +18,7 @@ Farol is an open-source [Model Context Protocol](https://modelcontextprotocol.io
 | `dotnet_hierarchy` | Base types, interfaces, derived types, implementations and overrides. |
 | `dotnet_call_hierarchy` | Callers or callees as a tree (depth 1–3) with call sites. |
 | `dotnet_outline` | Types and members of a file or type with signatures and lines, no bodies. |
-| `dotnet_check` | The errors and warnings your edits introduced since the workspace loaded, never the pre-existing ones, including in the projects that depend on the edited code (a C# signature change shows up as the VB error it causes). Edits inside member bodies re-check only the edited files, so it answers in about a second. With `analyzers=true` (or `Farol:CheckAnalyzers`), it also runs the projects' analyzers (CA/IDE rules, NuGet analyzers) on the checked files and says how long they took. |
+| `dotnet_check` | The errors and warnings your edits introduced since the workspace loaded, never the pre-existing ones, including in the projects that depend on the edited code (a C# signature change shows up as the VB error it causes). Edits inside member bodies re-check only the edited files, so it answers in about a second. With `analyzers=true` (or `Farol:CheckAnalyzers`), it also runs the projects' analyzers (CA/IDE rules, NuGet analyzers) on the edited files (the file or the project's files with `scope=file`/`project`) and says how long they took. |
 | `dotnet_code_actions` | Visual Studio's lightbulb for one line: compiler fixes (add a missing `using`/`Imports`, generate a member, implement an interface…) and refactorings (extract method…). Previews a unified diff without touching files; `apply=true` writes the change atomically and returns a fresh check. |
 | `dotnet_rename` | Renames a type, member, parameter or local in every C# and VB file and in WebForms and XAML markup, and renames the file named after a type (with its `.xaml` or `.resx` and the project file items, classic projects included). Refuses a name that clashes with an existing declaration or would make a reference bind to something else. Previews a unified diff; `apply=true` writes it and returns a fresh check. |
 | `dotnet_change_signature` | Reorders, removes or adds a method's or constructor's parameters (a new one with the value callers pass), in the declaration, its overrides and implementations, and the arguments of every call site in C# and VB, named and omitted arguments included. Previews a unified diff; `apply=true` writes it and returns a fresh check. |
@@ -64,7 +64,7 @@ To add only the server, without the skill and the hook, put this in the `.mcp.js
   "mcpServers": {
     "farol": {
       "command": "dotnet",
-      "args": ["dnx", "Farol.Mcp@0.1.1", "--yes"]
+      "args": ["dnx", "Farol.Mcp@0.2.0", "--yes"]
     }
   }
 }
@@ -80,7 +80,7 @@ Add the server to a `.mcp.json` next to the solution (or to `%USERPROFILE%\.mcp.
     "farol": {
       "type": "stdio",
       "command": "dotnet",
-      "args": ["dnx", "Farol.Mcp@0.1.1", "--yes"]
+      "args": ["dnx", "Farol.Mcp@0.2.0", "--yes"]
     }
   }
 }
@@ -94,7 +94,7 @@ Not yet validated for the MVP (Claude Code and Visual Studio 2026 are). The same
 
 ### Options
 
-Farol's own options go after `--`, so `dnx` doesn't read them as its own: `"args": ["dnx", "Farol.Mcp@0.1.1", "--yes", "--", "--read-only"]`. The [Configuration](#configuration) table lists them.
+Farol's own options go after `--`, so `dnx` doesn't read them as its own: `"args": ["dnx", "Farol.Mcp@0.2.0", "--yes", "--", "--read-only"]`. The [Configuration](#configuration) table lists them.
 
 ### As a .NET tool
 
