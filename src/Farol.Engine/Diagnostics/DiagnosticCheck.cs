@@ -149,8 +149,8 @@ public static class DiagnosticCheck
     public static readonly TimeSpan DefaultAnalyzerLimit = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// The files analyzers run on: the one file, the project's files, or the files the check binds plus the edited
-    /// ones (the whole solution would take minutes; its edited files are what a change can break).
+    /// The files analyzers run on: the one file, the project's files, or the edited files (the files bound to a changed
+    /// declaration get the compiler's check; the whole solution would take minutes).
     /// </summary>
     private static List<DocumentId> AnalyzerTargets(WorkspaceSnapshot snapshot, CheckPlan plan, CheckScope scope)
     {
@@ -159,7 +159,9 @@ public static class DiagnosticCheck
         {
             CheckScope.File => plan.Documents,
             CheckScope.Project => plan.Projects.SelectMany(id => solution.GetProject(id)?.DocumentIds ?? []),
-            CheckScope.Changed => plan.Bound.Concat(Edited(snapshot)),
+            // The edited files only: the files bound to a changed declaration get the compiler's check, since an analyzer
+            // pass over each of them took seconds on a large solution (spec 002, 2026-11-30).
+            CheckScope.Changed => Edited(snapshot),
             _ => Edited(snapshot),
         };
         return [.. targets.Distinct()];

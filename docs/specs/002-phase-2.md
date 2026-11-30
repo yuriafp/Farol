@@ -206,6 +206,13 @@
   file written again by another server between two queries of one answer sends that answer to the load. Known limits,
   revisited with the AC-53 benchmark in slice 10: files added since the index are not listed as changed, and
   `dotnet_find_symbols` scans the symbol names (no index on substrings).
+- 2026-11-30 — **AC-59 scope.** The benchmarks of slice 10 missed AC-59 with the analyzers on every file a check binds:
+  a changed declaration bound 15 files on Umbraco and 23 on DNN Platform, and analyzing them took 5.7 s and 7.3 s at p95
+  while every other edit stayed under 2 s (one analysis per compilation, files side by side, and the load's analyzer
+  diagnostics awaited only when the pass finds something did not close the gap). Decided by the agent under the
+  developer's standing go-ahead: with `scope=changed` (the default, and the plugin's hook) the analyzers run on the
+  edited files only; the files bound to a changed declaration keep the compiler's check, which finds what the change
+  broke there. `scope=file` and `scope=project` are unchanged.
 
 ## Problem
 
