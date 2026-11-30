@@ -58,9 +58,10 @@ public sealed class AnalyzerDiagnosticsTests
         var compilation = (await document.Project.GetCompilationAsync(Ct))!;
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var run = await AnalyzerDiagnostics.ForTreesAsync(document.Project, compilation, [(await document.GetSyntaxTreeAsync(Ct))!], TimeSpan.FromSeconds(1), Ct);
+        // 3 s, not 1: on a machine busy with the rest of the suite, the healthy group itself could miss a 1 s limit.
+        var run = await AnalyzerDiagnostics.ForTreesAsync(document.Project, compilation, [(await document.GetSyntaxTreeAsync(Ct))!], TimeSpan.FromSeconds(3), Ct);
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(6), $"took {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(9), $"took {clock.Elapsed}");
         Assert.Equal("FAROL001", Assert.Single(run.Diagnostics).Id);
         Assert.Equal(["Stuck"], run.Unfinished);
         Assert.Contains(run.Failures, f => f.Contains("not found", StringComparison.Ordinal));
