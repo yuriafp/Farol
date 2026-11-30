@@ -18,6 +18,10 @@ description: >
 
 While changing code:
 
+- Convert project files with `dotnet_convert_project` (`kind=sdk_style` keeps the .NET Framework target;
+  `kind=package_reference` moves packages.config), and move code with `dotnet_rename`, `dotnet_change_signature`,
+  `dotnet_move_type` and `dotnet_extract_method`: each previews a diff, updates C#, VB and markup uses together, and
+  with `apply=true` writes it and checks the result.
 - Before deleting a member that looks unused, check `dotnet_find_references`: WebForms markup (`OnClick="..."`),
   .asmx/.svc files and XAML event handlers reference code the compiler never sees.
 - Before calling a package API you are not certain about, read it with `dotnet_package_api` (the exact version's

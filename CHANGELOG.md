@@ -3,7 +3,15 @@
 All notable changes to Farol are recorded in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] - 2026-11-25
+## [Unreleased]
+
+### Changed
+
+- The server instructions name the refactoring tools and `dotnet_convert_project`, and when to use them; the migration
+  plan's conversion tasks and the plugin's playbook point at them. In evals, the agent now moves types and converts
+  packages.config through Farol in every run where those tools fit ([results](evals/results/2026-11-30-refactoring-adoption-haiku.md)).
+
+## [0.2.0] - 2026-11-30
 
 Phase 2 of [spec 002](docs/specs/002-phase-2.md): refactorings, project conversion, analyzers, loads without Visual
 Studio, a persistent index and structured output.
@@ -186,6 +194,7 @@ The first alpha.
 - A Claude Code plugin: the server, a hook that checks every `.cs` and `.vb` edit, and a .NET Framework modernization
   skill.
 
+[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/yuriafp/Farol/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/yuriafp/Farol/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/yuriafp/Farol/compare/v0.1.0-alpha.6...v0.1.0

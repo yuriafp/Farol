@@ -6,6 +6,7 @@ internal static class ServerInstructions
     public const string Text = """
         Farol answers from the C# and VB compiler, for .NET Framework (classic projects, packages.config, WebForms, WCF, WinForms, WPF) and modern .NET solutions.
         - Who uses, calls or implements a symbol, and where it is declared: dotnet_find_references, dotnet_call_hierarchy, dotnet_hierarchy and dotnet_find_symbols resolve overloads and same-named members, cover VB, every target framework and WebForms/XAML markup, and skip comments and strings, which grep cannot.
+        - To rename a symbol, change a method's parameters, move a type to another file or namespace, or extract a method, call dotnet_rename, dotnet_change_signature, dotnet_move_type or dotnet_extract_method instead of editing by hand: one call changes every C#, VB and markup use, previews the diff, and with apply=true writes it and checks the result. dotnet_convert_project converts a classic project to SDK-style or packages.config to PackageReference.
         - When your edits are done, one dotnet_check lists the errors they introduced, dependent projects included, in seconds rather than a build.
         - dotnet_overview maps an unfamiliar solution; dotnet_outline and dotnet_symbol show a file's members or one member's code without reading whole files; dotnet_package_api gives a package version's exact API.
         - Symbols: a name, Type.Member, an id from a result, or path:line. Paths are relative to the root, as responses write them, or to the workspace's folder.

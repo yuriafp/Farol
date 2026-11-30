@@ -114,3 +114,5 @@ Workspaces live under `%LOCALAPPDATA%\Farol\evals\w` and are removed after each 
   28%, tokens −32%.
 - [2026-11-25](results/2026-11-25-phase2-haiku.md): Haiku 5.5, spec 002's round on 7 tasks, 42 runs. 100% success in both
   arms, tokens −20%; the agent did not call the refactoring tools.
+- [2026-11-30](results/2026-11-30-refactoring-adoption-haiku.md): the refactoring tools named in the server instructions,
+  Farol arm on 6 tasks, 18 runs: `dotnet_move_type` and `dotnet_convert_project` chosen in 3 of 3 runs where they fit.

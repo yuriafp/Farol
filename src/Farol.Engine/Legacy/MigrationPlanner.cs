@@ -152,12 +152,12 @@ public static class MigrationPlanner
         var web = kind == "web application";
         if (!overview.IsSdkStyle && !web)
         {
-            tasks.Add($"Convert {Path.GetFileName(overview.FilePath)} to an SDK-style project, still targeting {from} (dotnet upgrade-assistant does it; by hand, delete the Compile items: SDK-style projects include every source file).");
+            tasks.Add($"Convert {Path.GetFileName(overview.FilePath)} to an SDK-style project, still targeting {from} (dotnet_convert_project with kind=sdk_style does it and compares the project before and after; by hand, delete the Compile items: SDK-style projects include every source file).");
         }
 
         if (project.PackagesConfigPackages > 0 && !web)
         {
-            tasks.Add($"Move packages.config ({project.PackagesConfigPackages} package(s)) to PackageReference (Visual Studio: right-click packages.config › Migrate packages.config to PackageReference).");
+            tasks.Add($"Move packages.config ({project.PackagesConfigPackages} package(s)) to PackageReference (dotnet_convert_project with kind=package_reference; in Visual Studio, right-click packages.config › Migrate packages.config to PackageReference).");
         }
 
         tasks.Add(kind switch
