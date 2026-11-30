@@ -174,7 +174,7 @@
 - 2026-11-25 — **Slice 9 done** (AC-69): `.github/workflows/registry.yml` runs when a GitHub release is published:
   it checks that `server.json` names the release's version, validates it with `mcp-publisher validate` (v1.8.16,
   verified with cosign), logs in with GitHub OIDC and publishes, trying again for 20 minutes while nuget.org indexes the
-  package; run by hand it only validates. The CI Linux job validates `server.json` the same way on every run, and a test
+  package; run by hand it only validates (with `publish=true`, added 2026-11-30 after 0.2.0's run failed, it publishes). The CI Linux job validates `server.json` the same way on every run, and a test
   checks what the Registry verifies (name, schema 2025-12-11, the `mcp-name` line in the package README). 0.1.1's
   README has no `mcp-name` line, so the first listing is 0.2.0.
 - 2026-11-25 — **Slice 8 done** (AC-50 – AC-52; AC-53's benchmark runs in slice 10): after a load and its warm-up,

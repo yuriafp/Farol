@@ -6,7 +6,7 @@
   "packages": [
     {
       "registryType": "nuget",
-      "registryBaseUrl": "https://api.nuget.org",
+      "registryBaseUrl": "https://api.nuget.org/v3/index.json",
       "identifier": "Farol.Mcp",
       "version": "0.2.0",
       "transport": {

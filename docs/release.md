@@ -61,4 +61,5 @@ validates it and publishes it to the [MCP Registry](https://registry.modelcontex
 `io.github.yuriafp/farol`, logged in with the workflow's GitHub OIDC token (no secret). The Registry checks the package
 on nuget.org (the `mcp-name` line in `src/Farol.Host/README.md`), so the workflow tries again for 20 minutes while
 nuget.org indexes it. A version is listed once and cannot change: a fix to the listing alone needs a new version. If
-the workflow fails, the package release stands; run it again from the release once the cause is fixed.
+the workflow fails, the package release stands; once the cause is fixed on `main`, run the workflow by hand from `main`
+with `publish=true` (a rerun of the release's run would use the release commit's files again).

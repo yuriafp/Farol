@@ -54,7 +54,7 @@ public sealed partial class DistributionTests
         Assert.Equal("io.github.yuriafp/farol", (string?)serverJson["name"]);
         Assert.InRange(((string?)serverJson["description"])!.Length, 1, 100);
         Assert.Equal("https://github.com/yuriafp/Farol", (string?)serverJson["repository"]!["url"]);
-        Assert.Equal("https://api.nuget.org", (string?)serverJson["packages"]![0]!["registryBaseUrl"]);
+        Assert.Equal("https://api.nuget.org/v3/index.json", (string?)serverJson["packages"]![0]!["registryBaseUrl"]);
 
         // nuget.org ownership: the README packed with the package names the server, on a line of its own.
         var readme = await File.ReadAllLinesAsync(Path.Combine(TestPaths.RepoRoot, "src", "Farol.Host", "README.md"), Ct);

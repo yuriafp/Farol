@@ -3,11 +3,17 @@ name: MCP Registry
 # Publishes src/Farol.Host/.mcp/server.json to the MCP Registry (io.github.yuriafp/farol) with GitHub OIDC when a GitHub
 # release is published (spec 002, AC-69). It does not wait for the Published package check; the Registry verifies the
 # package on nuget.org itself (the mcp-name line in the package README), so it retries while nuget.org indexes it. A
-# failure shows here and leaves the package release as it is. Run by hand, it only validates.
+# failure shows here and leaves the package release as it is. Run by hand, it validates, and with publish=true it publishes
+# the version server.json names (for a release whose run failed).
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the version server.json names, not only validate it
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,18 +56,14 @@ jobs:
         working-directory: src/Farol.Host/.mcp
         run: ./mcp-publisher validate
 
-      - name: Log in with GitHub OIDC
-        if: github.event_name == 'release'
-        working-directory: src/Farol.Host/.mcp
-        run: ./mcp-publisher login github-oidc
-
-      # nuget.org can take minutes to list a package pushed just before the release.
+      # nuget.org can take minutes to list a package pushed just before the release. The Registry's token expires in
+      # minutes too, so each attempt logs in again.
       - name: Publish
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.publish
         working-directory: src/Farol.Host/.mcp
         run: |
           for attempt in $(seq 1 20); do
-            if ./mcp-publisher publish; then exit 0; fi
+            if ./mcp-publisher login github-oidc && ./mcp-publisher publish; then exit 0; fi
             echo "Attempt $attempt failed; trying again in 60 s."
             sleep 60
           done
