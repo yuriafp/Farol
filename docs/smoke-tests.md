@@ -45,7 +45,7 @@ Setup: Claude Code with the plugin installed (`/plugin marketplace add yuriafp/F
 
 | # | Do | Expect |
 |---|---|---|
-| C1 | `/mcp` | The `farol` server (from the plugin) is connected, with 18 tools. |
+| C1 | `/mcp` | The `farol` server (from the plugin) is connected, with 23 tools. |
 | C2 | Ask: "Give me an overview of this solution." | Claude calls `dotnet_overview`; the answer names 6 classic projects, WebForms, ASMX, WCF, WinForms, WPF and the VB project. |
 | C3 | Ask: "Who calls OrderCalculator.GetTotal?" | Claude uses `dotnet_find_references` or `dotnet_call_hierarchy`, not grep; callers in C# and VB, with path:line. |
 | C4 | Ask Claude to change `return order.Subtotal() * (1 + TaxRate());` in `Legacy.Core/Orders/OrderCalculator.cs` to return a string. | Right after the edit, the hook's status line shows "Farol: checking the edit…" and Claude receives the new error (CS0029) and fixes it or reports it. |
@@ -61,7 +61,7 @@ Setup: a `.mcp.json` next to `Legacy.sln` in the copy, as in the README, then op
 
 | # | Do | Expect |
 |---|---|---|
-| V1 | Open the agent's list of tools (the tools picker in Copilot Chat). | `farol` is listed with its 18 tools. |
+| V1 | Open the agent's list of tools (the tools picker in Copilot Chat). | `farol` is listed with its 23 tools. |
 | V2 | Ask: "Use dotnet_overview to describe this solution." | The tool runs (after a permission prompt) and the answer matches C2. |
 | V3 | Ask: "Find the references to OrderCalculator.GetTotal with Farol." | Results in C# and VB with path:line, matching C3. |
 | V4 | Edit `OrderCalculator.cs` to introduce a type error, then ask: "Run dotnet_check." | The new error is reported with its path:line, and no pre-existing diagnostic. |

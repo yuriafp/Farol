@@ -213,6 +213,16 @@
   developer's standing go-ahead: with `scope=changed` (the default, and the plugin's hook) the analyzers run on the
   edited files only; the files bound to a changed declaration keep the compiler's check, which finds what the change
   broke there. `scope=file` and `scope=project` are unchanged.
+- 2026-11-30 — **Slice 10 done** (exit criteria). Benchmarks (CI, `windows-2025`, 4 cores), Umbraco CMS 18.2.0 / DNN
+  Platform 10.3.3: warm symbol queries p95 32 / 25 ms; `dotnet_find_references` 188 / 250 ms; `dotnet_check` after an
+  edit 948 / 529 ms; with analyzers 2.05 / 1.02 s (AC-59, target 4 s); server start to the first answer from the index
+  957 / 720 ms (AC-53, target 2 s); peak memory 2.04 / 1.52 GB. The index is written on a quarter of the processors
+  and again no more often than ten times its write time (at most every 30 minutes); analyzers share one analysis per
+  compilation and analyze files side by side. Eval round ([results](../../evals/results/2026-11-25-phase2-haiku.md)),
+  Claude Haiku 5.5, 7 tasks × 2 arms × 3 runs: 100% success in both arms, tokens −20%; the agent did not call the
+  refactoring tools, a candidate for the next phase. Linux release smoke test: CI's Linux job packs the candidate,
+  installs it as a tool from that folder only and runs the published-package tests, which load the legacy fixture
+  heuristically; the Published package workflow runs them on Linux too. Version 0.2.0.
 
 ## Problem
 
