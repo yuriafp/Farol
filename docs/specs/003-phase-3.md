@@ -50,6 +50,11 @@
   `pollInterval` is 1 s; `tasks/list` pages hold 50 tasks. The filters send their answers without the transport context
   the SDK keeps to itself: right over stdio, the only transport today; an HTTP transport would need the SDK's own task
   support (see Deferred Decisions).
+- 2026-12-02 — **Slice 2 decisions, within the approved text.** "As their synchronous calls already are" is read as
+  0.2.0 has it: two synchronous builds or tests of one workspace still wait for each other's turn; only a task makes
+  the workspace exclusive (claimed before it waits for the load), so a second task or a synchronous call gets
+  `conflict` naming it. A build or test of another Farol process still waits, as in 0.2.0. A convert task checks the
+  project's path trust after the load (the project is known only then); the workspace's trust is checked at creation.
 
 ## Problem
 

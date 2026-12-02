@@ -3,6 +3,7 @@ using Farol.Core;
 using Farol.Engine.Toolchain;
 using Farol.Engine.Workspaces;
 using Farol.Tools.Infrastructure;
+using Farol.Tools.Infrastructure.Tasks;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -24,7 +25,13 @@ public sealed partial class WorkspaceTool(WorkspaceManager workspaces, Toolchain
         ToolGuard.RunAsync(async () =>
         {
             var session = workspaces.GetSession(workspace);
-            switch (action.Trim().ToUpperInvariant())
+            var verb = action.Trim().ToUpperInvariant();
+            if (verb is "STATUS" or "LOAD" or "RELOAD")
+            {
+                TaskCall.Current?.Admit();
+            }
+
+            switch (verb)
             {
                 case "STATUS":
                     _ = session.StartLoading();

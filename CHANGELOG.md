@@ -12,6 +12,11 @@ All notable changes to Farol are recorded in this file. The format follows
   gets a task at once, then follows it with `tasks/get`, `tasks/list`, `tasks/result`, `tasks/cancel` and
   `notifications/tasks/status`. An ended task keeps its result in memory for `Farol:TaskRetentionMinutes` (default 60)
   or the client's shorter `ttl`; `Farol:Tasks=false` turns tasks off. Calls without `task` behave as before.
+  - A task's status message is the tool's last progress message; `tasks/cancel` stops a build or test run with its
+    process tree, as cancelling the call does.
+  - A call refused by its checks (arguments, `--read-only`) gets the answer it gets without `task`, and no task.
+  - While a build, test or convert task holds a workspace, another build or test of it, task or not, is refused with
+    `conflict` naming the task, instead of waiting behind it; synchronous calls still wait for each other.
 
 ### Changed
 

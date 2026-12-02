@@ -4,6 +4,7 @@ using Farol.Core.Text;
 using Farol.Engine.Building;
 using Farol.Engine.Workspaces;
 using Farol.Tools.Infrastructure;
+using Farol.Tools.Infrastructure.Tasks;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -30,10 +31,13 @@ public sealed partial class BuildTool(WorkspaceManager workspaces, BuildRunner b
         {
             permissions.Demand("build", "Use dotnet_check to find compiler errors without building.");
             var session = workspaces.GetSession(workspace);
+            var task = TaskCall.Current;
+            using var claim = task is null ? null : builds.ClaimForTask(session.Target, task.ToString());
+            task?.Admit();
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
             var projectFile = project is null ? null : ProjectFile(snapshot, project);
             LogBuild(logger, projectFile ?? session.Target.Path, caller.User, caller.Origin);
-            var build = await builds.BuildAsync(snapshot, session.Target, projectFile, configuration.Trim(), new ToolProgress(progress), cancellationToken);
+            var build = await builds.BuildAsync(snapshot, session.Target, projectFile, configuration.Trim(), new ToolProgress(progress), cancellationToken, task?.ToString());
 
             var text = new ResponseBuilder(maxTokens);
             var data = BuildRenderer.Render(text, build, workspaces.RootDirectory);

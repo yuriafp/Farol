@@ -12,7 +12,7 @@ namespace Farol.Tools.Infrastructure.Tasks;
 /// up to 2.4.0. Everything task-related is here, so an SDK with tasks can replace it in one place.
 /// <list type="bullet">
 /// <item>A <c>tools/call</c> with <c>task</c> for one of <see cref="Supported"/> runs under a request id of its own;
-/// once the call passes its checks (<see cref="TaskAdmission"/>) the client gets the task, and the call's response is
+/// once the call passes its checks (<see cref="TaskCall"/>) the client gets the task, and the call's response is
 /// kept for <c>tasks/result</c>. A call refused by its checks answers as without a task.</item>
 /// <item><c>tasks/get</c>, <c>tasks/result</c>, <c>tasks/list</c> and <c>tasks/cancel</c> are answered here.</item>
 /// <item>The outgoing side adds the capability and each supported tool's <c>execution.taskSupport</c>, keeps the
@@ -165,7 +165,9 @@ internal static class TaskFilters
         call["_meta"] = meta;
 
         request.Context ??= new JsonRpcMessageContext();
-        var admitted = TaskAdmission.Prepare(request.Context);
+        var taskCall = new TaskCall(task.Id, tool);
+        taskCall.Attach(request.Context);
+        var admitted = taskCall.Admitted;
         context.JsonRpcMessage = new JsonRpcRequest { Id = task.RunId, Method = request.Method, Params = call, Context = request.Context };
         registry.Track(task);
         var run = RunAsync(next, context, task, registry);

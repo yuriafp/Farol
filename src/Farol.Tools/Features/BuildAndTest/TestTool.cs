@@ -2,10 +2,12 @@ using System.ComponentModel;
 using Farol.Core;
 using Farol.Core.Text;
 using Farol.Engine.Navigation;
+using Farol.Engine.Building;
 using Farol.Engine.Testing;
 using Farol.Engine.Workspaces;
 using Farol.Tools.Features.Navigation;
 using Farol.Tools.Infrastructure;
+using Farol.Tools.Infrastructure.Tasks;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -14,7 +16,7 @@ using ModelContextProtocol.Server;
 namespace Farol.Tools.Features.BuildAndTest;
 
 [McpServerToolType]
-public sealed partial class TestTool(WorkspaceManager workspaces, TestRunner tests, ServerPermissions permissions, CallerContext caller, ILogger<TestTool> logger)
+public sealed partial class TestTool(WorkspaceManager workspaces, TestRunner tests, BuildRunner builds, ServerPermissions permissions, CallerContext caller, ILogger<TestTool> logger)
 {
     private const string Changes = "changes";
 
@@ -37,6 +39,9 @@ public sealed partial class TestTool(WorkspaceManager workspaces, TestRunner tes
             permissions.Demand("run tests", "Use dotnet_check to verify edits without running code.");
             var root = workspaces.RootDirectory;
             var session = workspaces.GetSession(workspace, SymbolLocator.LocationPath(affectedBy));
+            var task = TaskCall.Current;
+            using var claim = task is null ? null : builds.ClaimForTask(session.Target, task.ToString());
+            task?.Admit();
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
 
             (IReadOnlyList<SymbolVariant> Roots, string Subject)? affected = null;
@@ -62,7 +67,7 @@ public sealed partial class TestTool(WorkspaceManager workspaces, TestRunner tes
             }
 
             LogTests(logger, selection.Description, caller.User, caller.Origin);
-            var runs = await tests.RunAsync(snapshot, session.Target, selection.Targets, configuration.Trim(), root, workspaces.Paths.Contains, new ToolProgress(progress), cancellationToken);
+            var runs = await tests.RunAsync(snapshot, session.Target, selection.Targets, configuration.Trim(), root, workspaces.Paths.Contains, new ToolProgress(progress), cancellationToken, task?.ToString());
 
             var text = new ResponseBuilder(maxTokens);
             var data = TestRenderer.Render(text, runs, selection, root);

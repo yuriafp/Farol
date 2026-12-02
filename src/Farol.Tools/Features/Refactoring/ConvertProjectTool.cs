@@ -9,6 +9,7 @@ using Farol.Engine.Conversion;
 using Farol.Engine.Packages;
 using Farol.Engine.Workspaces;
 using Farol.Tools.Infrastructure;
+using Farol.Tools.Infrastructure.Tasks;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -50,6 +51,9 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             }
 
             var session = workspaces.GetSession(workspace);
+            var task = TaskCall.Current;
+            using var claim = task is null || !apply ? null : builds.ClaimForTask(session.Target, task.ToString());
+            task?.Admit();
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
             var matches = snapshot.Projects.FindByName((project ?? string.Empty).Trim());
             var entry = (matches.Count > 0 ? matches[0] : null)
@@ -91,7 +95,7 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             {
                 written = await CodeActionEditor.ApplyAsync(files, workspaces.Paths, Tool, cancellationToken);
                 LogApplied(logger, title, written.Count, caller.User, caller.Origin);
-                (restored, restoreOutput) = await builds.RestoreAsync(session.Target, entry.FilePath, reporter, cancellationToken);
+                (restored, restoreOutput) = await builds.RestoreAsync(session.Target, entry.FilePath, reporter, cancellationToken, task is null || !apply ? null : task.ToString());
             }
             finally
             {

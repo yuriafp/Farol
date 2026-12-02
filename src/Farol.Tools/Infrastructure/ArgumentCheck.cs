@@ -54,8 +54,8 @@ internal sealed class ArgumentCheck : DelegatingMcpServerTool
         ArgumentNullException.ThrowIfNull(request);
         if (Problem(request.Params?.Arguments) is not { } problem)
         {
-            TaskAdmission.Admit(request.JsonRpcRequest);
-            return base.InvokeAsync(request, cancellationToken);
+            // A task call becomes a task when the tool admits it, after its own checks.
+            return TaskCall.RunAsync(request.JsonRpcRequest, () => base.InvokeAsync(request, cancellationToken));
         }
 
         ToolCallOutcome.Current?.Fail(ErrorCodes.InvalidArgument);

@@ -21,14 +21,15 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
     private const int TailLines = 25;
 
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _claims = new(StringComparer.OrdinalIgnoreCase);
 
     private TimeSpan Timeout => TimeSpan.FromMinutes(Math.Max(1, options.Value.BuildTimeoutMinutes));
 
     /// <summary>Builds the whole workspace, or one project file and the projects it references.</summary>
     public async Task<BuildResult> BuildAsync(
-        WorkspaceSnapshot snapshot, WorkspaceTarget target, string? projectFile, string configuration, IProgress<string>? progress, CancellationToken cancellationToken)
+        WorkspaceSnapshot snapshot, WorkspaceTarget target, string? projectFile, string configuration, IProgress<string>? progress, CancellationToken cancellationToken, string? task = null)
     {
-        using var turn = await AcquireAsync(target, progress, cancellationToken);
+        using var turn = await AcquireAsync(target, progress, cancellationToken, task);
         return await BuildCoreAsync(snapshot, target, projectFile, configuration, progress, cancellationToken);
     }
 
@@ -36,9 +37,25 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
     /// Two MSBuild processes writing the same obj/ folders fail: one build or test run per workspace at a time, across
     /// Farol processes too, as when two clients work on the same repository.
     /// </summary>
-    internal async Task<IDisposable> AcquireAsync(WorkspaceTarget target, IProgress<string>? progress, CancellationToken cancellationToken)
+    /// <remarks>
+    /// Synchronous calls wait for each other's turn, as they always did. A task (<paramref name="task"/>, its
+    /// <see cref="ClaimForTask"/> held) never waits behind another call in this process, and a synchronous call made while
+    /// a task holds the workspace is refused with <c>conflict</c> naming it (spec 003).
+    /// </remarks>
+    internal async Task<IDisposable> AcquireAsync(WorkspaceTarget target, IProgress<string>? progress, CancellationToken cancellationToken, string? task = null)
     {
         var gate = _gates.GetOrAdd(target.Path, _ => new SemaphoreSlim(1, 1));
+        if (task is null)
+        {
+            lock (_claims)
+            {
+                if (_claims.TryGetValue(target.Path, out var holder))
+                {
+                    throw Busy(target, holder);
+                }
+            }
+        }
+
         await gate.WaitAsync(cancellationToken);
         try
         {
@@ -48,6 +65,54 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
         {
             gate.Release();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Claims the workspace for a task before it starts (and before it waits for the load), so a second task or a
+    /// synchronous build or test of the same workspace is refused with <c>conflict</c> instead of queuing behind it.
+    /// Refused when a build or test of the workspace already runs in this process. <paramref name="task"/> names the task
+    /// in those refusals.
+    /// </summary>
+    public IDisposable ClaimForTask(WorkspaceTarget target, string task)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var gate = _gates.GetOrAdd(target.Path, _ => new SemaphoreSlim(1, 1));
+        lock (_claims)
+        {
+            if (_claims.TryGetValue(target.Path, out var holder))
+            {
+                throw Busy(target, holder);
+            }
+
+            if (gate.CurrentCount == 0)
+            {
+                throw Busy(target, null);
+            }
+
+            _claims[target.Path] = task;
+        }
+
+        return new Claim(this, target.Path);
+    }
+
+    private static FarolException Busy(WorkspaceTarget target, string? task) => task is null
+        ? new FarolException(ErrorCodes.Conflict, $"A build or test run of {target.DisplayName} is already running.", "Wait for it to end, then try again.")
+        : new FarolException(ErrorCodes.Conflict, $"{task} is building or testing {target.DisplayName}.", "Follow it with tasks/get or stop it with tasks/cancel, then try again.");
+
+    private sealed class Claim(BuildRunner owner, string path) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+            {
+                lock (owner._claims)
+                {
+                    owner._claims.Remove(path);
+                }
+            }
         }
     }
 
@@ -200,11 +265,11 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
     /// Restores one project file and what it references, as a build would before compiling: Visual Studio's MSBuild when
     /// there is one (it restores classic and SDK-style projects alike), else <c>dotnet restore</c>.
     /// </summary>
-    public async Task<(bool Succeeded, string? Output)> RestoreAsync(WorkspaceTarget target, string projectFile, IProgress<string>? progress, CancellationToken cancellationToken)
+    public async Task<(bool Succeeded, string? Output)> RestoreAsync(WorkspaceTarget target, string projectFile, IProgress<string>? progress, CancellationToken cancellationToken, string? task = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectFile);
-        using var turn = await AcquireAsync(target, progress, cancellationToken);
+        using var turn = await AcquireAsync(target, progress, cancellationToken, task);
         var directory = Path.GetDirectoryName(projectFile)!;
         ProcessSpec spec;
         if ((await toolchain.ProbeAsync(target.Directory, cancellationToken)).PreferredVisualStudio is { MSBuildPath: { } msbuild })
