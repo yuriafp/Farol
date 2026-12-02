@@ -5,6 +5,14 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- MCP tasks (specification 2025-11-25, experimental): `dotnet_build`, `dotnet_test`, `dotnet_workspace` and
+  `dotnet_convert_project` declare `execution.taskSupport: "optional"`, and a client that sends `task` with the call
+  gets a task at once, then follows it with `tasks/get`, `tasks/list`, `tasks/result`, `tasks/cancel` and
+  `notifications/tasks/status`. An ended task keeps its result in memory for `Farol:TaskRetentionMinutes` (default 60)
+  or the client's shorter `ttl`; `Farol:Tasks=false` turns tasks off. Calls without `task` behave as before.
+
 ### Changed
 
 - The server instructions name the refactoring tools and `dotnet_convert_project`, and when to use them; the migration

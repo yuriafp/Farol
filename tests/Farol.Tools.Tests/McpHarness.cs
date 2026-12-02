@@ -28,7 +28,18 @@ public sealed class McpHarness : IAsyncDisposable
     public static async Task<McpHarness> StartAsync(string rootDirectory, CancellationToken cancellationToken, Action<FarolEngineOptions>? configure = null)
     {
         Pipe clientToServer = new(), serverToClient = new();
+        var host = await StartServerAsync(rootDirectory, clientToServer.Reader.AsStream(), serverToClient.Writer.AsStream(), cancellationToken, configure);
 
+        var client = await McpClient.CreateAsync(
+            new StreamClientTransport(clientToServer.Writer.AsStream(), serverToClient.Reader.AsStream()),
+            cancellationToken: cancellationToken);
+
+        return new McpHarness(host, client);
+    }
+
+    /// <summary>The Farol server, as the host builds it, reading <paramref name="input"/> and writing <paramref name="output"/>.</summary>
+    internal static async Task<IHost> StartServerAsync(string rootDirectory, Stream input, Stream output, CancellationToken cancellationToken, Action<FarolEngineOptions>? configure = null)
+    {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(CallerContext.LocalProcess);
@@ -41,18 +52,13 @@ public sealed class McpHarness : IAsyncDisposable
         });
         builder.Services
             .AddMcpServer()
-            .WithStreamServerTransport(clientToServer.Reader.AsStream(), serverToClient.Writer.AsStream())
+            .WithStreamServerTransport(input, output)
             .WithFarolTools()
             .WithPromptsFromAssembly(ToolsAssembly.Assembly);
 
         var host = builder.Build();
         await host.StartAsync(cancellationToken);
-
-        var client = await McpClient.CreateAsync(
-            new StreamClientTransport(clientToServer.Writer.AsStream(), serverToClient.Reader.AsStream()),
-            cancellationToken: cancellationToken);
-
-        return new McpHarness(host, client);
+        return host;
     }
 
     public async Task<(bool IsError, string Text)> CallAsync(string tool, Dictionary<string, object?> arguments, CancellationToken cancellationToken)

@@ -1,4 +1,5 @@
 using Farol.Tools.Infrastructure;
+using Farol.Tools.Infrastructure.Tasks;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
@@ -39,6 +40,7 @@ public static class ToolsMcpServerBuilderExtensions
             }
         }
 
-        return builder;
+        // Build, test, load and convert also run as MCP tasks when a client asks (spec 003).
+        return builder.WithFarolTasks();
     }
 }

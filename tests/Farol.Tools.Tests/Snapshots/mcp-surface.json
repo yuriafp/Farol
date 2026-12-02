@@ -1149,5 +1149,22 @@
       "name": "verify_changes",
       "arguments": []
     }
-  ]
+  ],
+  "tasks": {
+    "capability": {
+      "list": {},
+      "cancel": {},
+      "requests": {
+        "tools": {
+          "call": {}
+        }
+      }
+    },
+    "tools": [
+      "dotnet_build: optional",
+      "dotnet_convert_project: optional",
+      "dotnet_test: optional",
+      "dotnet_workspace: optional"
+    ]
+  }
 }

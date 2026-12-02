@@ -43,6 +43,13 @@
   notifications are optional for the receiver, so clients keep polling. Unchanged: unknown, expired and terminal-cancel
   cases are `-32602`; ids are cryptographically random; over stdio the session is the requestor, so `tasks.list` is
   declared and lists only that session's tasks.
+- 2026-12-02 — **Slice 1 decisions, within the approved text.** A call becomes a task once it passes the checks a
+  synchronous call makes before working (in slice 1, the argument check; slice 2 adds `--read-only` and `conflict`), so
+  a refused call answers as without a task. `tasks/result` of a cancelled task returns the tool's result when the tool
+  still returned one (a convert that restored its files), else an `isError` result saying the task was cancelled.
+  `pollInterval` is 1 s; `tasks/list` pages hold 50 tasks. The filters send their answers without the transport context
+  the SDK keeps to itself: right over stdio, the only transport today; an HTTP transport would need the SDK's own task
+  support (see Deferred Decisions).
 
 ## Problem
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Farol.Core;
 using Farol.Core.Usage;
+using Farol.Tools.Infrastructure.Tasks;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -53,6 +54,7 @@ internal sealed class ArgumentCheck : DelegatingMcpServerTool
         ArgumentNullException.ThrowIfNull(request);
         if (Problem(request.Params?.Arguments) is not { } problem)
         {
+            TaskAdmission.Admit(request.JsonRpcRequest);
             return base.InvokeAsync(request, cancellationToken);
         }
 

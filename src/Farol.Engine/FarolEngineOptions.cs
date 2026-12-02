@@ -70,6 +70,20 @@ public sealed class FarolEngineOptions
     /// <summary>Where indexes live; defaults to Farol/index under the local application data folder.</summary>
     public string? IndexDirectory { get; set; }
 
+    /// <summary>
+    /// Whether the server offers MCP tasks for its long operations (spec 003). False declares no task capability, and every
+    /// call runs synchronously.
+    /// </summary>
+    public bool Tasks { get; set; } = true;
+
+    /// <summary>
+    /// How long an ended task keeps its result, in minutes (1 to <see cref="MaxTaskRetentionMinutes"/>). A client's shorter
+    /// <c>ttl</c> wins; a longer one is capped at this. Running tasks are never dropped.
+    /// </summary>
+    public int TaskRetentionMinutes { get; set; } = 60;
+
+    public const int MaxTaskRetentionMinutes = 1440;
+
     /// <summary>Global MSBuild properties for design-time builds, e.g. Configuration=Release.</summary>
     public IDictionary<string, string> MSBuildProperties { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }

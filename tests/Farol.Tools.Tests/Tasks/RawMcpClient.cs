@@ -1,0 +1,167 @@
+using System.Collections.Concurrent;
+using System.IO.Pipelines;
+using System.Text;
+using System.Text.Json.Nodes;
+using Farol.Engine;
+using Microsoft.Extensions.Hosting;
+using Xunit;
+
+namespace Farol.Tools.Tests.Tasks;
+
+/// <summary>
+/// A bare JSON-RPC client for the Farol server over in-memory pipes. The SDK's client has no task types and drops the
+/// fields it does not know (<c>capabilities.tasks</c>, <c>execution</c>), so task tests speak the protocol directly.
+/// </summary>
+public sealed class RawMcpClient : IAsyncDisposable
+{
+    private readonly IHost _host;
+    private readonly StreamWriter _writer;
+    private readonly StreamReader _reader;
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonObject>> _pending = new();
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Task _reading;
+    private readonly SemaphoreSlim _writing = new(1, 1);
+    private int _nextId;
+
+    private RawMcpClient(IHost host, Stream toServer, Stream fromServer)
+    {
+        _host = host;
+        _writer = new StreamWriter(toServer, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+        _reader = new StreamReader(fromServer, Encoding.UTF8);
+        _reading = Task.Run(ReadAsync);
+    }
+
+    /// <summary>Every notification the server sent, in order.</summary>
+    public ConcurrentQueue<JsonObject> Notifications { get; } = new();
+
+    /// <summary>The <c>initialize</c> result.</summary>
+    public JsonObject Initialized { get; private set; } = [];
+
+    public static async Task<RawMcpClient> StartAsync(string rootDirectory, CancellationToken cancellationToken, Action<FarolEngineOptions>? configure = null)
+    {
+        Pipe clientToServer = new(), serverToClient = new();
+        var host = await McpHarness.StartServerAsync(rootDirectory, clientToServer.Reader.AsStream(), serverToClient.Writer.AsStream(), cancellationToken, configure);
+        var client = new RawMcpClient(host, clientToServer.Writer.AsStream(), serverToClient.Reader.AsStream());
+        var initialize = await client.RequestAsync("initialize", new JsonObject
+        {
+            ["protocolVersion"] = "2025-11-25",
+            ["capabilities"] = new JsonObject(),
+            ["clientInfo"] = new JsonObject { ["name"] = "raw-test-client", ["version"] = "1.0" },
+        }, cancellationToken);
+        client.Initialized = (JsonObject)initialize["result"]!;
+        await client.NotifyAsync("notifications/initialized", null, cancellationToken);
+        return client;
+    }
+
+    /// <summary>Sends a request and returns the whole response message (<c>result</c> or <c>error</c>).</summary>
+    public async Task<JsonObject> RequestAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
+    {
+        var id = $"r{Interlocked.Increment(ref _nextId)}";
+        var response = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[id] = response;
+        var message = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method };
+        if (parameters is not null)
+        {
+            message["params"] = parameters;
+        }
+
+        await WriteAsync(message, cancellationToken);
+        return await response.Task.WaitAsync(cancellationToken);
+    }
+
+    /// <summary>Sends a request and returns its result, failing on an error.</summary>
+    public async Task<JsonObject> ResultAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
+    {
+        var response = await RequestAsync(method, parameters, cancellationToken);
+        Assert.True(response["result"] is JsonObject, $"{method} answered {response.ToJsonString()}");
+        return (JsonObject)response["result"]!;
+    }
+
+    public Task NotifyAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
+    {
+        var message = new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method };
+        if (parameters is not null)
+        {
+            message["params"] = parameters;
+        }
+
+        return WriteAsync(message, cancellationToken);
+    }
+
+    /// <summary>A <c>tools/call</c>'s params, with <c>task</c> when <paramref name="task"/> is given.</summary>
+    public static JsonObject Call(string tool, JsonObject? arguments = null, JsonObject? task = null)
+    {
+        var call = new JsonObject { ["name"] = tool, ["arguments"] = arguments ?? [] };
+        if (task is not null)
+        {
+            call["task"] = task;
+        }
+
+        return call;
+    }
+
+    /// <summary>Polls <c>tasks/get</c> until the task leaves <c>working</c>.</summary>
+    public async Task<JsonObject> WaitForEndAsync(string taskId, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var task = await ResultAsync("tasks/get", new JsonObject { ["taskId"] = taskId }, cancellationToken);
+            if ((string?)task["status"] != "working")
+            {
+                return task;
+            }
+
+            await Task.Delay(50, cancellationToken);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        _writer.Dispose();
+        await _host.StopAsync();
+        _host.Dispose();
+        try
+        {
+            await _reading;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+        {
+        }
+
+        _stop.Dispose();
+    }
+
+    private async Task WriteAsync(JsonObject message, CancellationToken cancellationToken)
+    {
+        await _writing.WaitAsync(cancellationToken);
+        try
+        {
+            await _writer.WriteLineAsync(message.ToJsonString().AsMemory(), cancellationToken);
+        }
+        finally
+        {
+            _writing.Release();
+        }
+    }
+
+    private async Task ReadAsync()
+    {
+        while (await _reader.ReadLineAsync(_stop.Token) is { } line)
+        {
+            if (JsonNode.Parse(line) is not JsonObject message)
+            {
+                continue;
+            }
+
+            if (message["id"] is JsonValue id && message["method"] is null && _pending.TryRemove(id.ToString(), out var response))
+            {
+                response.TrySetResult(message);
+            }
+            else if (message["id"] is null)
+            {
+                Notifications.Enqueue(message);
+            }
+        }
+    }
+}

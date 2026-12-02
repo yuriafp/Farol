@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Farol.Core.Execution;
 using Farol.Testing;
+using Farol.Tools.Tests.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Server;
@@ -150,6 +151,21 @@ public sealed partial class DistributionTests
                 ["arguments"] = new JsonArray([.. (p.ProtocolPrompt.Arguments ?? []).Select(a => (JsonNode)$"{a.Name}{(a.Required == true ? "" : "?")}")]),
             })]),
         };
+
+        // The SDK's client drops what it has no type for: the task capability and the tools' execution field (spec 003).
+        await using (var raw = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct))
+        {
+            var listed = (JsonArray)(await raw.ResultAsync("tools/list", null, Ct))["tools"]!;
+            surface["tasks"] = new JsonObject
+            {
+                ["capability"] = raw.Initialized["capabilities"]?["tasks"]?.DeepClone(),
+                ["tools"] = new JsonArray([.. listed.OfType<JsonObject>()
+                    .Where(t => t["execution"] is not null)
+                    .OrderBy(t => (string?)t["name"], StringComparer.Ordinal)
+                    .Select(t => (JsonNode)$"{t["name"]}: {t["execution"]!["taskSupport"]}")]),
+            };
+        }
+
         var actual = surface.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).ReplaceLineEndings("\n") + "\n";
 
         var snapshot = Path.Combine(TestPaths.RepoRoot, "tests", "Farol.Tools.Tests", "Snapshots", "mcp-surface.json");
