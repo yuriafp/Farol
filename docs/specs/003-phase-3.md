@@ -62,6 +62,15 @@
   restores, so a build or test task is refused meanwhile; it still waits for a synchronous build or test, as in 0.2.0.
   At shutdown, running tasks are cancelled and get up to 10 s to end; a cancelled task whose call still runs is not
   dropped by retention.
+- 2026-12-02 — **Exit findings and the developer's decision.** The eval round without the plugin (AC-85,
+  [results](../../evals/results/2026-12-02-skills-without-plugin-haiku.md)) matched the plugin round: 100% in both arms
+  and the same tokens, and no run read a skill in either arm. The benchmarks met the task targets on both corpora
+  (creation p95 11 ms and 8 ms, `tasks/get` p95 24 ms and 13 ms). The smoke test found that Claude Code 2.1.312
+  speaks MCP 2026-07-28 and declares the `io.modelcontextprotocol/tasks` extension. That extension replaces the
+  2025-11-25 tasks this spec implements: the server decides which calls become tasks, the result comes inline in
+  `tasks/get`, and `tasks/result` and `tasks/list` are gone. So Claude Code calls Farol's tools synchronously, as
+  before. **Decision (developer):** release 0.3.0 with the 2025-11-25 tasks, record that no client in hand uses them,
+  and defer the extension (Deferred Decisions).
 
 ## Problem
 
@@ -224,6 +233,7 @@ task capability and runs every call synchronously).
 |---|---|---|
 | The Skills over MCP extension | Skills as resources and prompts only | The extension leaves beta or the SDK supports it |
 | Tasks through the SDK's own types | Farol's implementation over message filters, isolated in one place | An SDK release ships Tasks |
+| The Tasks extension of MCP 2026-07-28 (`io.modelcontextprotocol/tasks`), which Claude Code declares | The 2025-11-25 tasks only; clients of the extension get synchronous calls | The next spec, or an SDK release that ships the extension |
 | Tasks that ask the client for input | None of the four tools needs input | A tool needs to ask (for example a convert that wants a choice) |
 
 ## Open Questions

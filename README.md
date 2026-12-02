@@ -4,7 +4,7 @@
 
 Farol is an open-source [Model Context Protocol](https://modelcontextprotocol.io) server that gives AI coding agents (Claude Code, GitHub Copilot, Cursor, Codex) compiler-accurate understanding of C# and VB.NET solutions, including the legacy ones other tools skip: classic `.csproj`/`.vbproj`, `packages.config`, WebForms, WCF, ASMX, WinForms and WPF.
 
-**Status:** [`Farol.Mcp` 0.2.0](https://www.nuget.org/packages/Farol.Mcp/0.2.0) on NuGet. Phase 2 is done: 23 tools, with refactorings (rename, change signature, move type, extract method), project conversion (SDK-style, PackageReference), the projects' analyzers in `dotnet_check`, loads without Visual Studio (heuristic on Linux or with the .NET SDK alone, and from a binary log), a persistent index that answers navigation while a solution loads, structured output and an MCP Registry listing. The benchmarks meet every target of both phases on a 4-core CI machine ([benchmarks](benchmarks/README.md)); the Phase 2 eval round with Claude Haiku 5.5 succeeded in every run of both arms, with 20% fewer tokens for Farol ([results](evals/results/2026-11-25-phase2-haiku.md)); the package is smoke-tested on Linux with the legacy fixture loaded heuristically. Phase 1, the MVP, met both its exit criteria ([eval results](evals/results/2026-10-07-haiku.md), [real use](docs/real-use/2026-10-23.md)). Scope: [spec 001](docs/specs/001-mvp.md), [spec 002](docs/specs/002-phase-2.md) · progress: [Phase 1 plan](docs/plans/phase-1.md), [Phase 2 plan](docs/plans/phase-2.md).
+**Status:** [`Farol.Mcp` 0.3.0](https://www.nuget.org/packages/Farol.Mcp/0.3.0) on NuGet. Phase 3 is done. `dotnet_build`, `dotnet_test`, `dotnet_workspace` and `dotnet_convert_project` run as MCP tasks (specification 2025-11-25) for clients that ask: progress, cancel and result without holding the call. The playbook is three skills (`modernize`, `maintain-legacy`, `refactor`), served to every client as resources and prompts, not only through the Claude Code plugin. The task targets are met on both benchmark corpora, and an eval round without the plugin matched the plugin round ([results](evals/results/2026-12-02-skills-without-plugin-haiku.md)). Claude Code 2.1.312 uses the newer tasks extension of MCP 2026-07-28 rather than 2025-11-25 tasks, so it calls these tools synchronously, as before. Phase 2 brought 23 tools with refactorings, project conversion, analyzers in `dotnet_check`, loads without Visual Studio, a persistent index, structured output and an MCP Registry listing. The benchmarks meet every target on a 4-core CI machine ([benchmarks](benchmarks/README.md)). Phase 1, the MVP, met both its exit criteria ([eval results](evals/results/2026-10-07-haiku.md), [real use](docs/real-use/2026-10-23.md)). Scope: [spec 001](docs/specs/001-mvp.md), [spec 002](docs/specs/002-phase-2.md), [spec 003](docs/specs/003-phase-3.md) · progress: [Phase 1 plan](docs/plans/phase-1.md), [Phase 2 plan](docs/plans/phase-2.md), [Phase 3 plan](docs/plans/phase-3.md).
 
 ## Tools
 
@@ -64,7 +64,7 @@ To add only the server, without the plugin's skills and hook, put this in the `.
   "mcpServers": {
     "farol": {
       "command": "dotnet",
-      "args": ["dnx", "Farol.Mcp@0.2.0", "--yes"]
+      "args": ["dnx", "Farol.Mcp@0.3.0", "--yes"]
     }
   }
 }
@@ -80,7 +80,7 @@ Add the server to a `.mcp.json` next to the solution (or to `%USERPROFILE%\.mcp.
     "farol": {
       "type": "stdio",
       "command": "dotnet",
-      "args": ["dnx", "Farol.Mcp@0.2.0", "--yes"]
+      "args": ["dnx", "Farol.Mcp@0.3.0", "--yes"]
     }
   }
 }
@@ -94,7 +94,7 @@ Not yet validated for the MVP (Claude Code and Visual Studio 2026 are). The same
 
 ### Options
 
-Farol's own options go after `--`, so `dnx` doesn't read them as its own: `"args": ["dnx", "Farol.Mcp@0.2.0", "--yes", "--", "--read-only"]`. The [Configuration](#configuration) table lists them.
+Farol's own options go after `--`, so `dnx` doesn't read them as its own: `"args": ["dnx", "Farol.Mcp@0.3.0", "--yes", "--", "--read-only"]`. The [Configuration](#configuration) table lists them.
 
 ### As a .NET tool
 

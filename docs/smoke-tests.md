@@ -66,7 +66,7 @@ Setup: a `.mcp.json` next to `Legacy.sln` in the copy, as in the README, then op
 | V3 | Ask: "Find the references to OrderCalculator.GetTotal with Farol." | Results in C# and VB with path:line, matching C3. |
 | V4 | Edit `OrderCalculator.cs` to introduce a type error, then ask: "Run dotnet_check." | The new error is reported with its path:line, and no pre-existing diagnostic. |
 | V5 | Ask for the migration plan to net10.0. | `dotnet_migration_plan` returns steps starting with Legacy.Core. |
-| V6 | Open the prompts list (`/` in the chat box). | The `explore`, `verify_changes`, `upgrade_package` and `modernize` prompts appear. |
+| V6 | Open the prompts list (`/` in the chat box). | The `explore`, `verify_changes`, `upgrade_package` and `modernize` prompts appear, and since 0.3.0 the `skill_modernize`, `skill_maintain_legacy` and `skill_refactor` prompts. |
 
 ### Scripted
 

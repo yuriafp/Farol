@@ -1,7 +1,7 @@
 {
   "name": "farol",
   "displayName": "Farol",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Compiler-accurate C# and VB code intelligence from .NET Framework to modern .NET: the Farol MCP server, a hook that checks every .cs/.vb edit for new compiler errors, and skills for modernizing, maintaining and refactoring .NET code.",
   "author": {
     "name": "Farol contributors",

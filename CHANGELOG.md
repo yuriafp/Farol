@@ -5,6 +5,10 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+Phase 3 of [spec 003](docs/specs/003-phase-3.md): MCP tasks for long operations, and skills served by the server.
+
 ### Added
 
 - MCP tasks (specification 2025-11-25, experimental): `dotnet_build`, `dotnet_test`, `dotnet_workspace` and
@@ -217,7 +221,8 @@ The first alpha.
 - A Claude Code plugin: the server, a hook that checks every `.cs` and `.vb` edit, and a .NET Framework modernization
   skill.
 
-[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/yuriafp/Farol/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/yuriafp/Farol/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/yuriafp/Farol/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/yuriafp/Farol/compare/v0.1.0-alpha.6...v0.1.0
