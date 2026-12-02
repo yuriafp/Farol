@@ -1,0 +1,21 @@
+# Phase 3 plan — spec 003
+
+Implements [spec 003](../specs/003-phase-3.md) (approved 2026-12-02). As in the earlier phases, each slice ends green:
+build without warnings, all tests passing, acceptance criteria covered by tests named after them. The phase ships as
+one release at the end (0.3.0), after the exit criteria.
+
+| # | Slice | Acceptance criteria | Status |
+|---|---|---|---|
+| 0 | SDK 2.4.0: the package, the suite, the `mcp-surface.json` snapshot and the published-package tests, with no change to the tools' contract | AC-71 | not started |
+| 1 | Tasks core: re-read the Tasks section of the MCP specification (2025-11-25) and log any difference; the task registry (ids, status, retention, the 100-task cap), the capability and `execution.taskSupport`, `tasks/get`, `tasks/result`, `tasks/list`, `tasks/cancel` and status notifications over the SDK's message filters, in one place; `Farol:Tasks` and `Farol:TaskRetentionMinutes` | AC-72, AC-78, AC-80 | not started |
+| 2 | Build and test as tasks: progress as status messages, cancel through the process tree, `conflict` between tasks and synchronous calls, `--read-only` at creation | AC-73 – AC-75, AC-79 | not started |
+| 3 | Load and convert as tasks: a load task follows a running load; a cancelled convert restores its files and reloads | AC-76, AC-77 | not started |
+| 4 | End-to-end task client: a JSON-RPC client test in the repository on the legacy fixture (Windows) and the modern one (Linux), in CI | AC-81 | not started |
+| 5 | Skills from the server: the plugin's skill split into `modernize`, `maintain-legacy` and `refactor`; embedded in the server, served as `farol://skills/<name>` resources and as three prompts; a test that they match the plugin's files | AC-82 – AC-84 | not started |
+| 6 | Exit and release: an eval round without the plugin against one with it; benchmarks; smoke tests with task creation, cancel and result in a real client if any supports tasks; docs, wiki and 0.3.0 | AC-85, AC-86 | not started |
+
+## Order
+
+The SDK moves first, alone, so a problem in it shows before any new code. The tasks core (1) comes before the tools
+that use it (2, 3), and the end-to-end client (4) proves them together. Skills (5) are independent of Tasks and can
+move earlier if a slice waits. The release (6) is last.
