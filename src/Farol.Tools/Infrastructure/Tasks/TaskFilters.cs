@@ -191,7 +191,8 @@ internal static class TaskFilters
         created["status"] = FarolTask.Working;
         created.Remove("statusMessage");
         created["lastUpdatedAt"] = created["createdAt"]!.DeepClone();
-        await AnswerAsync(context, request, new JsonObject { ["task"] = created }, cancellationToken).ConfigureAwait(false);
+        // The task runs from here on: the client gets it even if its request was cancelled meanwhile.
+        await AnswerAsync(context, request, new JsonObject { ["task"] = created }, CancellationToken.None).ConfigureAwait(false);
         _ = NotifyWhenEndedAsync(task);
     }
 

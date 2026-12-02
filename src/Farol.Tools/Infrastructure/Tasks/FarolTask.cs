@@ -128,8 +128,8 @@ internal sealed class FarolTask
     }
 
     /// <summary>
-    /// The result a tool made after the task was cancelled. The task stays <c>cancelled</c>, unless the tool could not
-    /// undo its work: then it ends <c>failed</c> (spec 003).
+    /// The result a tool made after the task was cancelled. The task stays <c>cancelled</c>, as a terminal status must
+    /// (MCP 2025-11-25); when the tool could not undo its work, the status message and the result say so (spec 003 log).
     /// </summary>
     public void RespondAfterCancel(JsonNode? result, bool failed, DateTimeOffset now)
     {
@@ -138,10 +138,8 @@ internal sealed class FarolTask
             _result = result;
             if (failed)
             {
-                Status = Failed;
-                StatusMessage = "The cancel could not undo everything; tasks/result says what is left.";
+                StatusMessage = "Cancelled, but the cancel could not undo everything; tasks/result says what is left.";
                 LastUpdatedAt = now;
-                EndedAt ??= now;
             }
         }
     }

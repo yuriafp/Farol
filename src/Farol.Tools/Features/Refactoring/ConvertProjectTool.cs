@@ -52,7 +52,8 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
 
             var session = workspaces.GetSession(workspace);
             var task = TaskCall.Current;
-            using var claim = task is null || !apply ? null : builds.ClaimForTask(session.Target, task.ToString());
+            var owner = task?.ToString() ?? $"A {Tool} call";
+            using var claim = !apply ? null : task is null ? builds.ClaimForConversion(session.Target, owner) : builds.ClaimForTask(session.Target, owner);
             task?.Admit();
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
             var matches = snapshot.Projects.FindByName((project ?? string.Empty).Trim());
@@ -98,7 +99,7 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
                 {
                     written = await CodeActionEditor.ApplyAsync(files, workspaces.Paths, Tool, cancellationToken);
                     LogApplied(logger, title, written.Count, caller.User, caller.Origin);
-                    (restored, restoreOutput) = await builds.RestoreAsync(session.Target, entry.FilePath, reporter, cancellationToken, task is null || !apply ? null : task.ToString());
+                    (restored, restoreOutput) = await builds.RestoreAsync(session.Target, entry.FilePath, reporter, cancellationToken, owner);
                 }
                 finally
                 {
@@ -161,10 +162,20 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             }
         }
 
-        await session.ReloadAsync();
+        // A reload started while the converted files were on disk may still run: let it end, then load what is there now.
+        try
+        {
+            await session.ReloadAsync();
+            await session.ReloadAsync();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            failed.Add($"the workspace reload ({ex.Message}); call dotnet_workspace with action='reload'");
+        }
+
         var text = failed.Count == 0
             ? $"cancelled: {(restored.Count == 0 ? "no file had been written" : $"restored {string.Join(", ", restored)}")}; the project is as it was, and the workspace reloaded."
-            : $"cancelled, but these files could not be restored: {string.Join(", ", failed)}. Restore them from version control; the workspace reloaded.";
+            : $"cancelled, but not everything was undone: {string.Join(", ", failed)}. Restore what is left from version control.";
         return (new CallToolResult { IsError = failed.Count > 0, Content = [new TextContentBlock { Text = text }] }, failed.Count > 0);
     }
 

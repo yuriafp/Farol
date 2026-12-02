@@ -73,7 +73,7 @@ public sealed class BuildAndTestTaskTests
             {
                 Assert.Null(refusal["task"]);
                 Assert.True((bool?)refusal["isError"]);
-                Assert.Contains($"Task {id} (dotnet_test) is building or testing", Text(refusal), StringComparison.Ordinal);
+                Assert.Contains($"Task {id} (dotnet_test) is building, testing or converting", Text(refusal), StringComparison.Ordinal);
             });
             Assert.Equal(id, (string?)Assert.Single((JsonArray)(await client.ResultAsync("tasks/list", null, Ct))["tasks"]!)!["taskId"]);
         }

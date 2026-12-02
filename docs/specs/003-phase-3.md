@@ -55,6 +55,13 @@
   the workspace exclusive (claimed before it waits for the load), so a second task or a synchronous call gets
   `conflict` naming it. A build or test of another Farol process still waits, as in 0.2.0. A convert task checks the
   project's path trust after the load (the project is known only then); the workspace's trust is checked at creation.
+- 2026-12-02 — **Second review (Sonnet) before the release, decisions.** A restore that fails after a cancel leaves the
+  task `cancelled`, not `failed`: the MCP specification forbids leaving a terminal status, and this spec's log already
+  says a cancelled task stays cancelled; the status message and `tasks/result` name what could not be undone (this
+  replaces the Edge Cases line on it). A synchronous convert with `apply=true` claims the workspace while it writes and
+  restores, so a build or test task is refused meanwhile; it still waits for a synchronous build or test, as in 0.2.0.
+  At shutdown, running tasks are cancelled and get up to 10 s to end; a cancelled task whose call still runs is not
+  dropped by retention.
 
 ## Problem
 
@@ -137,7 +144,8 @@ task capability and runs every call synchronously).
 - A load task while a load runs: a task that follows that load; cancelling the task ends the task only.
 - Cancelling a convert before it writes: nothing written. After it started writing: the original contents (kept before
   the first write) are restored, the workspace reloads, and the task ends `cancelled` with a line saying the project
-  is as it was. A restore that fails ends the task `failed`, naming the files that could not be restored.
+  is as it was. A restore that fails leaves the task `cancelled`, naming the files that could not be restored (see the
+  log, 2026-12-02).
 - The server shuts down with tasks running: their processes are killed, as today; the tasks are gone with the process.
 - A client that never fetches a result: the task is dropped after the retention time; nothing is written anywhere.
 - `tasks/result` on a task dropped meanwhile: `invalid_params` saying it expired.

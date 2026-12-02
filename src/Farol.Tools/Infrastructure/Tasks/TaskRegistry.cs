@@ -36,7 +36,10 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
     public TimeSpan Ttl(long? requested) =>
         requested is > 0 && TimeSpan.FromMilliseconds(requested.Value) < Retention ? TimeSpan.FromMilliseconds(requested.Value) : Retention;
 
-    /// <summary>The key of a session's tasks: its id, or one key for the single session of a stdio server.</summary>
+    /// <summary>
+    /// The key of a session's tasks: its id, or one key for the single session of a stdio server. A transport without
+    /// session ids serving several clients (stateless HTTP) would share that key; Farol serves stdio only.
+    /// </summary>
     public static string SessionOf(McpServer server) => server.SessionId ?? "";
 
     /// <summary>A new task id: 128 random bits, hex.</summary>
@@ -86,12 +89,19 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
         return [.. _tasks.Values.Where(t => t.Session == session).OrderByDescending(t => t.Sequence)];
     }
 
+    /// <summary>
+    /// Cancels the tasks still running and gives their calls up to 10 s to end, so a cancelled convert can put its files
+    /// back before the process exits.
+    /// </summary>
     public void Dispose()
     {
-        foreach (var task in _runs.Values.Concat(_tasks.Values).Distinct())
+        var running = _runs.Values.Concat(_tasks.Values).Distinct().ToList();
+        foreach (var task in running)
         {
             task.Cancel(Time.GetUtcNow());
         }
+
+        Task.WaitAll([.. running.Select(t => t.Finished)], TimeSpan.FromSeconds(10));
     }
 
     private void Purge()
@@ -99,13 +109,14 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
         var now = Time.GetUtcNow();
         foreach (var task in _tasks.Values)
         {
-            if (task.EndedAt is { } ended && ended + task.Ttl <= now)
+            // A cancelled task whose call still runs (a convert undoing its writes) is kept until the call returns.
+            if (task.EndedAt is { } ended && ended + task.Ttl <= now && task.Finished.IsCompleted)
             {
                 Drop(task);
             }
         }
 
-        foreach (var session in _tasks.Values.Where(t => t.EndedAt is not null).GroupBy(t => t.Session))
+        foreach (var session in _tasks.Values.Where(t => t.EndedAt is not null && t.Finished.IsCompleted).GroupBy(t => t.Session))
         {
             foreach (var task in session.OrderByDescending(t => t.EndedAt).ThenByDescending(t => t.Sequence).Skip(MaxEndedPerSession))
             {

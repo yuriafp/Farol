@@ -20,7 +20,8 @@ All notable changes to Farol are recorded in this file. The format follows
   - A load task joins a load already running (the autoload's, for one) and reports its evaluation steps; cancelling it
     leaves the load running.
   - A convert with `apply=true` cancelled after it started writing puts every file back as it was and reloads the
-    workspace, task or not; `tasks/result` says so, and a file it could not restore ends the task `failed`, naming it.
+    workspace, task or not; `tasks/result` says so, and names any file it could not restore. While a conversion writes, a
+    build or test task of the workspace is refused with `conflict`.
 
 - Skills from the server: the plugin's playbook is now three skills, `modernize`, `maintain-legacy` and `refactor`,
   and the server serves the same files to every client, as `text/markdown` resources `farol://skills/<name>` and as

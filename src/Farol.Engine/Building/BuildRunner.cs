@@ -74,7 +74,16 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
     /// Refused when a build or test of the workspace already runs in this process. <paramref name="task"/> names the task
     /// in those refusals.
     /// </summary>
-    public IDisposable ClaimForTask(WorkspaceTarget target, string task)
+    public IDisposable ClaimForTask(WorkspaceTarget target, string task) => Take(target, task, waitForRunning: false);
+
+    /// <summary>
+    /// Claims the workspace while a project conversion writes and restores, task or not, so a build or test task cannot
+    /// start in the middle of it. A synchronous build or test already running is waited for, as in 0.2.0; a task holding
+    /// the workspace refuses the conversion before it writes anything.
+    /// </summary>
+    public IDisposable ClaimForConversion(WorkspaceTarget target, string owner) => Take(target, owner, waitForRunning: true);
+
+    private Claim Take(WorkspaceTarget target, string owner, bool waitForRunning)
     {
         ArgumentNullException.ThrowIfNull(target);
         var gate = _gates.GetOrAdd(target.Path, _ => new SemaphoreSlim(1, 1));
@@ -85,12 +94,12 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
                 throw Busy(target, holder);
             }
 
-            if (gate.CurrentCount == 0)
+            if (gate.CurrentCount == 0 && !waitForRunning)
             {
                 throw Busy(target, null);
             }
 
-            _claims[target.Path] = task;
+            _claims[target.Path] = owner;
         }
 
         return new Claim(this, target.Path);
@@ -98,7 +107,7 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
 
     private static FarolException Busy(WorkspaceTarget target, string? task) => task is null
         ? new FarolException(ErrorCodes.Conflict, $"A build or test run of {target.DisplayName} is already running.", "Wait for it to end, then try again.")
-        : new FarolException(ErrorCodes.Conflict, $"{task} is building or testing {target.DisplayName}.", "Follow it with tasks/get or stop it with tasks/cancel, then try again.");
+        : new FarolException(ErrorCodes.Conflict, $"{task} is building, testing or converting {target.DisplayName}.", "Wait for it to end (a task: follow it with tasks/get, or stop it with tasks/cancel), then try again.");
 
     private sealed class Claim(BuildRunner owner, string path) : IDisposable
     {
