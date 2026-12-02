@@ -98,7 +98,7 @@ dotnet $evals run --arms baseline --runs 2 --model $haiku --out artifacts/evals/
 dotnet $evals run --tasks <ids> --model $haiku --concurrency 4 --out artifacts/evals/suite-haiku
 ```
 
-Options of `run`: `--tasks` (ids or prefixes, comma-separated), `--arms farol,baseline`, `--runs 3`,
+Options of `run`: `--tasks` (ids or prefixes, comma-separated), `--arms farol,baseline` (`farol-server` runs the server without the plugin's skills and hook), `--runs 3`,
 `--model claude-sonnet-5-5`, `--concurrency 2`, `--max-cost-usd`, `--keep-workspaces true`. Arms alternate within each
 round. Finished runs are kept: running again with the same `--out` resumes, which is also what to do after the usage
 limit stops a suite. Each run leaves `run.json`, the session transcript (`transcript.jsonl`) and the check output in
@@ -116,3 +116,5 @@ Workspaces live under `%LOCALAPPDATA%\Farol\evals\w` and are removed after each 
   arms, tokens −20%; the agent did not call the refactoring tools.
 - [2026-11-30](results/2026-11-30-refactoring-adoption-haiku.md): the refactoring tools named in the server instructions,
   Farol arm on 6 tasks, 18 runs: `dotnet_move_type` and `dotnet_convert_project` chosen in 3 of 3 runs where they fit.
+- [2026-12-02](results/2026-12-02-skills-without-plugin-haiku.md): the server without the plugin (`--arms farol-server`)
+  against the plugin on the same 6 tasks, 36 runs: both 100%, the same tokens; no run read a skill in either arm.
