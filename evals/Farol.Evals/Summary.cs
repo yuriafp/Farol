@@ -102,6 +102,12 @@ internal static class Summary
             text.AppendLine(Invariant($"| {task.Key} | {task.First().Repo} | {f.Count(r => r.Success)}/{f.Count} | {b.Count(r => r.Success)}/{b.Count} | {Tokens(MeanTokens(f))} | {Tokens(MeanTokens(b))} | {f.Count(r => r.FarolCalls > 0)}/{f.Count} |"));
         }
 
+        var serverOnly = valid.Where(r => r.Arm == FarolPlugin.ServerOnlyArm).ToList();
+        if (serverOnly.Count > 0)
+        {
+            WritePluginComparison(text, farol, serverOnly);
+        }
+
         var problems = runs.Where(r => !r.Valid || r.Exit != "completed").ToList();
         if (problems.Count > 0)
         {
@@ -119,6 +125,44 @@ internal static class Summary
         File.WriteAllText(Path.Combine(directory, "summary.md"), markdown);
         return (markdown, met);
     }
+
+    /// <summary>
+    /// Spec 003, AC-85: the Farol arm with the plugin next to the server alone (skills only as resources and prompts),
+    /// on the same tasks: success, tokens and which tools each chose.
+    /// </summary>
+    private static void WritePluginComparison(StringBuilder text, List<RunRecord> plugin, List<RunRecord> server)
+    {
+        text.AppendLine();
+        text.AppendLine("## With the plugin and with the server alone (spec 003)");
+        text.AppendLine();
+        text.AppendLine("| | Plugin | Server alone |");
+        text.AppendLine("|---|---:|---:|");
+        text.AppendLine(Invariant($"| Success rate | {Percent(Rate(plugin))} ({plugin.Count(r => r.Success)}/{plugin.Count}) | {Percent(Rate(server))} ({server.Count(r => r.Success)}/{server.Count}) |"));
+        text.AppendLine(Invariant($"| Tokens per task | {Tokens(MeanTokens(plugin))} | {Tokens(MeanTokens(server))} |"));
+        text.AppendLine(Invariant($"| Cost per task | ${Mean(plugin, r => r.CostUsd):N2} | ${Mean(server, r => r.CostUsd):N2} |"));
+        text.AppendLine(Invariant($"| Farol calls per task | {Mean(plugin, r => r.FarolCalls):N1} | {Mean(server, r => r.FarolCalls):N1} |"));
+        text.AppendLine(Invariant($"| Runs using Farol's tools | {plugin.Count(r => r.FarolCalls > 0)}/{plugin.Count} | {server.Count(r => r.FarolCalls > 0)}/{server.Count} |"));
+        text.AppendLine(Invariant($"| Runs reading a skill (Skill tool or resource) | {plugin.Count(ReadsSkill)}/{plugin.Count} | {server.Count(ReadsSkill)}/{server.Count} |"));
+        text.AppendLine();
+        text.AppendLine("Tool calls, all runs of each arm:");
+        text.AppendLine();
+        text.AppendLine("| Tool | Plugin | Server alone |");
+        text.AppendLine("|---|---:|---:|");
+        var names = plugin.Concat(server).SelectMany(r => r.ToolCalls.Keys).Distinct(StringComparer.Ordinal)
+            .OrderByDescending(n => Calls(plugin, n) + Calls(server, n)).ThenBy(n => n, StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            text.AppendLine(Invariant($"| {ShortName(name)} | {Calls(plugin, name)} | {Calls(server, name)} |"));
+        }
+    }
+
+    private static bool ReadsSkill(RunRecord run) =>
+        run.ToolCalls.ContainsKey("Skill") || run.ToolCalls.ContainsKey("ReadMcpResourceTool");
+
+    private static int Calls(List<RunRecord> runs, string tool) => runs.Sum(r => r.ToolCalls.GetValueOrDefault(tool));
+
+    private static string ShortName(string tool) =>
+        tool.StartsWith(AgentRunner.FarolToolPrefix, StringComparison.Ordinal) ? tool[AgentRunner.FarolToolPrefix.Length..] : tool;
 
     private static double Rate(List<RunRecord> runs) => runs.Count == 0 ? 0 : (double)runs.Count(r => r.Success) / runs.Count;
 

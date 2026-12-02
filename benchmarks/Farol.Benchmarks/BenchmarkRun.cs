@@ -8,7 +8,7 @@ namespace Farol.Benchmarks;
 /// One benchmark of one corpus against a running server: load, warm symbol queries, find_references, and dotnet_check
 /// after single-file edits, with the spec 001 targets (Non-Functional Requirements, AC-35); dotnet_check with the
 /// projects' analyzers (spec 002, AC-59); and, after the server stops, new servers answering from the index the first
-/// one wrote (AC-53).
+/// one wrote (AC-53); and tasks (spec 003): a tools/call with <c>task</c> answered within 200 ms, tasks/get within 50 ms.
 /// </summary>
 internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer server, int rounds, TextWriter progress)
 {
@@ -22,7 +22,11 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
 
     public Series Startup { get; } = new("Server start to the first dotnet_find_symbols answer, from the index", 2000);
 
-    public IReadOnlyList<Series> All => [SymbolQueries, FindReferences, Check, CheckWithAnalyzers, Startup];
+    public Series TaskCreation { get; } = new("Task created (tools/call with task)", 200);
+
+    public Series TaskGet { get; } = new("tasks/get", 50);
+
+    public IReadOnlyList<Series> All => [SymbolQueries, FindReferences, Check, CheckWithAnalyzers, TaskCreation, TaskGet, Startup];
 
     /// <summary>From the warm-up's end until dotnet_workspace reported the index written (the calls are timed after it).</summary>
     public TimeSpan IndexWrite { get; private set; }
@@ -99,7 +103,90 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
             await TimeEditAsync(edit, analyzers: true, cancellationToken);
         }
 
+        await MeasureTasksAsync(cancellationToken);
+
         PeakWorkingSet = server.PeakWorkingSet;
+    }
+
+    /// <summary>
+    /// Spec 003: the time to create a task and to read it. Status tasks end at once; build tasks of the loaded solution
+    /// are read while they build, then cancelled (the next build task waits until the cancelled build has stopped).
+    /// </summary>
+    private async Task MeasureTasksAsync(CancellationToken cancellationToken)
+    {
+        const int StatusTasks = 10;
+        const int BuildTasks = 3;
+        progress.WriteLine($"Tasks: {StatusTasks} status, {BuildTasks} builds cancelled...");
+        for (var i = 1; i <= StatusTasks; i++)
+        {
+            if (await CreateTaskAsync("dotnet_workspace", Arguments(("action", "status")), $"status task {i}", cancellationToken) is not { } id)
+            {
+                return;
+            }
+
+            for (var poll = 1; ; poll++)
+            {
+                var (status, elapsed) = await GetTaskAsync(id, cancellationToken);
+                TaskGet.Add($"status task {i}, read {poll}", elapsed);
+                if (status != "working")
+                {
+                    break;
+                }
+            }
+        }
+
+        for (var i = 1; i <= BuildTasks; i++)
+        {
+            string? id = null;
+            var waited = Stopwatch.StartNew();
+            while (id is null)
+            {
+                // Refused while the previous build's process stops: untimed, until it has.
+                var created = await server.CallTaskAsync("dotnet_build", new(), cancellationToken);
+                if (created.TaskId is { } taskId)
+                {
+                    TaskCreation.Add($"build task {i}", created.Elapsed);
+                    id = taskId;
+                }
+                else if (!created.Text.Contains("is building", StringComparison.Ordinal) || waited.Elapsed > TimeSpan.FromMinutes(2))
+                {
+                    Failures.Add($"build task {i}: no task: {FirstLine(created.Text)}");
+                    return;
+                }
+                else
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken);
+                }
+            }
+
+            for (var poll = 1; poll <= 5; poll++)
+            {
+                var (_, elapsed) = await GetTaskAsync(id, cancellationToken);
+                TaskGet.Add($"build task {i}, read {poll}", elapsed);
+                await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken);
+            }
+
+            await server.RequestAsync("tasks/cancel", new() { ["taskId"] = id }, cancellationToken);
+        }
+    }
+
+    private async Task<string?> CreateTaskAsync(string tool, Dictionary<string, object?> arguments, string label, CancellationToken cancellationToken)
+    {
+        var created = await server.CallTaskAsync(tool, arguments, cancellationToken);
+        if (created.TaskId is null)
+        {
+            Failures.Add($"{label}: no task: {FirstLine(created.Text)}");
+            return null;
+        }
+
+        TaskCreation.Add(label, created.Elapsed);
+        return created.TaskId;
+    }
+
+    private async Task<(string? Status, TimeSpan Elapsed)> GetTaskAsync(string id, CancellationToken cancellationToken)
+    {
+        var (result, elapsed) = await server.RequestAsync("tasks/get", new() { ["taskId"] = id }, cancellationToken);
+        return ((string?)result?["status"], elapsed);
     }
 
     /// <summary>

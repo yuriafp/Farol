@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -79,6 +81,30 @@ internal sealed class FarolServer : IAsyncDisposable
         return new ToolAnswer(clock.Elapsed, text, result.IsError is true);
     }
 
+    /// <summary>A tools/call that asks for a task (spec 003): the task's id, or the text of the answer that is not one.</summary>
+    public async Task<TaskAnswer> CallTaskAsync(string tool, Dictionary<string, object?> arguments, CancellationToken cancellationToken)
+    {
+        var parameters = new JsonObject
+        {
+            ["name"] = tool,
+            ["arguments"] = JsonSerializer.SerializeToNode(arguments),
+            ["task"] = new JsonObject(),
+        };
+        var (result, elapsed) = await RequestAsync("tools/call", parameters, cancellationToken);
+        var text = result?["content"] is JsonArray content
+            ? string.Join('\n', content.OfType<JsonObject>().Select(c => (string?)c["text"]))
+            : result?.ToJsonString() ?? "";
+        return new TaskAnswer(elapsed, (string?)result?["task"]?["taskId"], text);
+    }
+
+    /// <summary>A raw request, for the task methods the client library does not call itself.</summary>
+    public async Task<(JsonNode? Result, TimeSpan Elapsed)> RequestAsync(string method, JsonObject parameters, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
+        var response = await Client.SendRequestAsync(new JsonRpcRequest { Method = method, Params = parameters }, cancellationToken);
+        return (response.Result, clock.Elapsed);
+    }
+
     public async ValueTask DisposeAsync()
     {
         await Client.DisposeAsync();
@@ -109,3 +135,5 @@ internal sealed class FarolServer : IAsyncDisposable
 }
 
 internal sealed record ToolAnswer(TimeSpan Elapsed, string Text, bool IsError);
+
+internal sealed record TaskAnswer(TimeSpan Elapsed, string? TaskId, string Text);

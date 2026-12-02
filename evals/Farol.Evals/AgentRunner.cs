@@ -40,7 +40,7 @@ internal static class AgentRunner
     public const string FarolToolPrefix = "mcp__plugin_farol_farol__";
 
     private static readonly string[] Tools =
-        ["Task", "Bash", "PowerShell", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "Skill", "ToolSearch", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "TaskStop"];
+        ["Task", "Bash", "PowerShell", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "Skill", "ListMcpResourcesTool", "ReadMcpResourceTool", "ToolSearch", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "TaskStop"];
 
     public static async Task<AgentOutcome> RunAsync(
         EvalTask task, string workspace, string? plugin, string model, string transcriptPath, string stderrPath, CancellationToken cancellationToken)

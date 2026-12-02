@@ -12,6 +12,11 @@ internal static class Suite
         var tasks = EvalTask.Load(root, options.GetValueOrDefault("tasks"));
         using var repositories = new Repositories(root, home);
         var arms = (options.GetValueOrDefault("arms") ?? "farol,baseline").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (arms.FirstOrDefault(a => a != "baseline" && !FarolPlugin.IsFarol(a)) is { } unknown)
+        {
+            throw new ArgumentException($"Unknown arm '{unknown}': the arms are farol, {FarolPlugin.ServerOnlyArm} and baseline.");
+        }
+
         var runs = int.Parse(options.GetValueOrDefault("runs") ?? "3", CultureInfo.InvariantCulture);
         var model = options.GetValueOrDefault("model") ?? "claude-sonnet-5-5";
         var concurrency = int.Parse(options.GetValueOrDefault("concurrency") ?? "2", CultureInfo.InvariantCulture);
@@ -19,7 +24,7 @@ internal static class Suite
         var keep = options.GetValueOrDefault("keep-workspaces") == "true";
         var output = Path.GetFullPath(options.GetValueOrDefault("out") ?? Path.Combine(root, "artifacts", "evals", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)));
         Directory.CreateDirectory(output);
-        var plugin = arms.Contains("farol") ? FarolPlugin.Prepare(root, output) : null;
+        var plugins = arms.Where(FarolPlugin.IsFarol).ToDictionary(a => a, a => FarolPlugin.Prepare(root, output, serverOnly: a == FarolPlugin.ServerOnlyArm), StringComparer.Ordinal);
 
         // Arms alternate within each round, so time of day and load treat both alike. Finished runs are kept (resume); one
         // that does not count (usage limit, interrupted, failed before the session) runs again.
@@ -48,7 +53,7 @@ internal static class Suite
                 {
                     try
                     {
-                        var record = await ExecuteAsync(repositories, task, arm, round, model, plugin, output, keep, cancellationToken);
+                        var record = await ExecuteAsync(repositories, task, arm, round, model, plugins.GetValueOrDefault(arm), output, keep, cancellationToken);
                         InterlockedAdd(ref spent, record.CostUsd);
                         if (record.RateLimited)
                         {
@@ -136,7 +141,7 @@ internal static class Suite
         {
             workspace = await repositories.CreateAsync(task.Definition.Repo, cancellationToken);
             var outcome = await AgentRunner.RunAsync(
-                task, workspace.Directory, arm == "farol" ? plugin : null, model, Path.Combine(directory, "transcript.jsonl"), Path.Combine(directory, "stderr.txt"), cancellationToken);
+                task, workspace.Directory, plugin, model, Path.Combine(directory, "transcript.jsonl"), Path.Combine(directory, "stderr.txt"), cancellationToken);
             var checks = outcome.Exit == "cancelled" ? [] : await Grader.GradeAsync(task, workspace, outcome.Answer, Path.Combine(directory, "grading.txt"), cancellationToken);
             record = new RunRecord(
                 task.Id, task.Definition.Job, task.Definition.Repo, arm, round, model, started.ToString("O", CultureInfo.InvariantCulture), outcome.Duration.TotalSeconds,
@@ -160,7 +165,7 @@ internal static class Suite
         await File.WriteAllTextAsync(Path.Combine(directory, "run.json"), JsonSerializer.Serialize(record, RunJson.Default.RunRecord), CancellationToken.None);
         Console.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
-            $"{task.Id,-28} {arm,-8} #{round}  {(record.Success ? "pass" : "FAIL")}  {record.Tokens.Total / 1000.0,7:N0}k tokens  ${record.CostUsd,5:N2}  {record.DurationSeconds / 60,4:N1} min  {record.FarolCalls,2} farol calls  {record.Error ?? record.IsolationProblem ?? (record.Exit == "completed" ? string.Empty : record.Exit)}"));
+            $"{task.Id,-28} {arm,-12} #{round}  {(record.Success ? "pass" : "FAIL")}  {record.Tokens.Total / 1000.0,7:N0}k tokens  ${record.CostUsd,5:N2}  {record.DurationSeconds / 60,4:N1} min  {record.FarolCalls,2} farol calls  {record.Error ?? record.IsolationProblem ?? (record.Exit == "completed" ? string.Empty : record.Exit)}"));
         return record;
     }
 
@@ -191,10 +196,18 @@ internal static class Suite
     }
 }
 
-/// <summary>The Farol arm's plugin: the repository's plugin, its MCP server pointed at a copy of the host built here.</summary>
+/// <summary>
+/// The Farol arms' plugin: the repository's plugin, its MCP server pointed at a copy of the host built here. The
+/// <c>farol-server</c> arm gets the server alone (spec 003, AC-85): no plugin skills and no hook, so the agent finds
+/// the skills only as the server's resources and prompts.
+/// </summary>
 internal static class FarolPlugin
 {
-    public static string Prepare(string root, string output)
+    public const string ServerOnlyArm = "farol-server";
+
+    public static bool IsFarol(string arm) => arm is "farol" or ServerOnlyArm;
+
+    public static string Prepare(string root, string output, bool serverOnly = false)
     {
         var host = Path.Combine(root, "src", "Farol.Host", "bin", Arguments.Configuration, "net10.0");
         if (!File.Exists(Path.Combine(host, "Farol.Host.dll")))
@@ -205,8 +218,13 @@ internal static class FarolPlugin
         // A copy, so rebuilding Farol during a suite never pulls the server from under a run.
         var server = Path.Combine(output, "farol");
         CopyDirectory(host, server);
-        var plugin = Path.Combine(output, "plugin");
+        var plugin = Path.Combine(output, serverOnly ? "plugin-server" : "plugin");
         CopyDirectory(Path.Combine(root, "plugins", "farol"), plugin);
+        if (serverOnly)
+        {
+            Directory.Delete(Path.Combine(plugin, "skills"), recursive: true);
+            Directory.Delete(Path.Combine(plugin, "hooks"), recursive: true);
+        }
         var mcp = new JsonObject
         {
             ["mcpServers"] = new JsonObject
@@ -266,7 +284,7 @@ internal static class Arguments
 
     public static int Usage()
     {
-        Console.Error.WriteLine("Usage: Farol.Evals run|validate [--tasks <ids>] [--arms farol,baseline] [--runs 3] [--model <model>] [--concurrency 2] [--out <dir>] [--max-cost-usd <usd>]");
+        Console.Error.WriteLine("Usage: Farol.Evals run|validate [--tasks <ids>] [--arms farol,farol-server,baseline] [--runs 3] [--model <model>] [--concurrency 2] [--out <dir>] [--max-cost-usd <usd>]");
         Console.Error.WriteLine("       Farol.Evals report --out <dir>");
         return 2;
     }

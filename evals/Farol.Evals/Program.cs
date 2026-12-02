@@ -3,7 +3,7 @@ using Farol.Evals;
 
 // The eval suite of spec 001's exit criterion (evals/README.md): each task runs in Claude Code with Farol's plugin and
 // without it (grep + build), from fresh workspaces, and checks decide every run.
-//   Farol.Evals run [--tasks <ids or prefixes>] [--arms farol,baseline] [--runs 3] [--model <model>] [--concurrency 2]
+//   Farol.Evals run [--tasks <ids or prefixes>] [--arms farol,farol-server,baseline] [--runs 3] [--model <model>] [--concurrency 2]
 //                   [--out <directory>] [--max-cost-usd <usd>] [--keep-workspaces true]
 //   Farol.Evals validate [--tasks ...]      proves each task's checks: they fail on an untouched workspace and pass on
 //                                           the reference answer and change

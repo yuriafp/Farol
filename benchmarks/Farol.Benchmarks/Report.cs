@@ -51,7 +51,7 @@ internal static class Report
             text.AppendLine();
         }
 
-        text.AppendLine(run.Passed ? "**AC-35, AC-53, AC-59: every target met.**" : "**AC-35, AC-53, AC-59: not met.**");
+        text.AppendLine(run.Passed ? "**AC-35, AC-53, AC-59 and the task targets of spec 003: every target met.**" : "**AC-35, AC-53, AC-59 and the task targets of spec 003: not met.**");
         return text.ToString();
     }
 
@@ -98,7 +98,7 @@ internal static class Report
         var series = run.All;
         var results = string.Join("; ", series.Select(s => Invariant($"{s.Name} p95 {Ms(s.P95)} (target {Ms(s.TargetMilliseconds)})")))
             + Invariant($"; peak memory {Gb(run.PeakWorkingSet)}; load {run.Load.TotalSeconds:N0} s; warm-up {run.WarmUp.TotalSeconds:N0} s; index {run.IndexWrite.TotalSeconds:N0} s; tools/list {Ms(server.ToolsListed.TotalMilliseconds)}; {Environment.ProcessorCount} logical processors.");
-        yield return Command("notice", Invariant($"AC-35, AC-53, AC-59 on {corpus.Name}: {(run.Passed ? "met" : "not met")}"), results);
+        yield return Command("notice", Invariant($"AC-35, AC-53, AC-59, spec 003 tasks on {corpus.Name}: {(run.Passed ? "met" : "not met")}"), results);
 
         foreach (var missed in series.Where(s => s.Samples.Count > 0 && !s.Passed))
         {
