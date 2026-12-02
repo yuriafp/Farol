@@ -1,20 +1,22 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO.Pipelines;
 using System.Text;
 using System.Text.Json.Nodes;
 using Farol.Engine;
+using Farol.Testing;
 using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace Farol.Tools.Tests.Tasks;
 
 /// <summary>
-/// A bare JSON-RPC client for the Farol server over in-memory pipes. The SDK's client has no task types and drops the
+/// A bare JSON-RPC client for the Farol server, over in-memory pipes or the real host's stdio. The SDK's client has no task types and drops the
 /// fields it does not know (<c>capabilities.tasks</c>, <c>execution</c>), so task tests speak the protocol directly.
 /// </summary>
 public sealed class RawMcpClient : IAsyncDisposable
 {
-    private readonly IHost _host;
+    private readonly Func<Task> _stopServer;
     private readonly StreamWriter _writer;
     private readonly StreamReader _reader;
     private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonObject>> _pending = new();
@@ -23,9 +25,9 @@ public sealed class RawMcpClient : IAsyncDisposable
     private readonly SemaphoreSlim _writing = new(1, 1);
     private int _nextId;
 
-    private RawMcpClient(IHost host, Stream toServer, Stream fromServer)
+    private RawMcpClient(Func<Task> stopServer, Stream toServer, Stream fromServer)
     {
-        _host = host;
+        _stopServer = stopServer;
         _writer = new StreamWriter(toServer, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         _reader = new StreamReader(fromServer, Encoding.UTF8);
         _reading = Task.Run(ReadAsync);
@@ -41,7 +43,63 @@ public sealed class RawMcpClient : IAsyncDisposable
     {
         Pipe clientToServer = new(), serverToClient = new();
         var host = await McpHarness.StartServerAsync(rootDirectory, clientToServer.Reader.AsStream(), serverToClient.Writer.AsStream(), cancellationToken, configure);
-        var client = new RawMcpClient(host, clientToServer.Writer.AsStream(), serverToClient.Reader.AsStream());
+        var client = new RawMcpClient(
+            async () =>
+            {
+                await host.StopAsync();
+                host.Dispose();
+            },
+            clientToServer.Writer.AsStream(),
+            serverToClient.Reader.AsStream());
+        await client.InitializeAsync(cancellationToken);
+        return client;
+    }
+
+    /// <summary>The Farol host as a client launches it: <c>dotnet Farol.Host.dll</c> with <paramref name="arguments"/>, over stdio.</summary>
+    public static async Task<RawMcpClient> StartProcessAsync(IEnumerable<string> arguments, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        start.ArgumentList.Add(StdioEndToEndTests.HostAssemblyPath());
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        foreach (var (name, _) in ServerEnvironment.WithoutUsageLog())
+        {
+            start.Environment.Remove(name);
+        }
+
+        var process = Process.Start(start)!;
+        process.ErrorDataReceived += (_, _) => { };
+        process.BeginErrorReadLine();
+        var client = new RawMcpClient(
+            async () =>
+            {
+                // Disposing the writer closed stdin: the host ends.
+                if (!process.WaitForExit(TimeSpan.FromSeconds(10)))
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+
+                await process.WaitForExitAsync();
+                process.Dispose();
+            },
+            process.StandardInput.BaseStream,
+            process.StandardOutput.BaseStream);
+        await client.InitializeAsync(cancellationToken);
+        return client;
+    }
+
+    private async Task InitializeAsync(CancellationToken cancellationToken)
+    {
+        var client = this;
         var initialize = await client.RequestAsync("initialize", new JsonObject
         {
             ["protocolVersion"] = "2025-11-25",
@@ -50,7 +108,6 @@ public sealed class RawMcpClient : IAsyncDisposable
         }, cancellationToken);
         client.Initialized = (JsonObject)initialize["result"]!;
         await client.NotifyAsync("notifications/initialized", null, cancellationToken);
-        return client;
     }
 
     /// <summary>Sends a request and returns the whole response message (<c>result</c> or <c>error</c>).</summary>
@@ -119,8 +176,7 @@ public sealed class RawMcpClient : IAsyncDisposable
     {
         await _stop.CancelAsync();
         _writer.Dispose();
-        await _host.StopAsync();
-        _host.Dispose();
+        await _stopServer();
         try
         {
             await _reading;

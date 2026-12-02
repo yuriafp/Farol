@@ -178,7 +178,7 @@ public sealed partial class StdioEndToEndTests(ModernCopyFixture fixture) : ICla
     private static partial Regex ConfigurationSwitch();
 
     // The host is built alongside the tests (see the project reference); run the same configuration.
-    private static string HostAssemblyPath()
+    internal static string HostAssemblyPath()
     {
         // BaseDirectory is ".../bin/<configuration>/net10.0/" (with a trailing separator).
         var targetFrameworkDirectory = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
