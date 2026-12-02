@@ -6,7 +6,7 @@ one release at the end (0.3.0), after the exit criteria.
 
 | # | Slice | Acceptance criteria | Status |
 |---|---|---|---|
-| 0 | SDK 2.4.0: the package, the suite, the `mcp-surface.json` snapshot and the published-package tests, with no change to the tools' contract | AC-71 | not started |
+| 0 | SDK 2.4.0: the package, the suite, the `mcp-surface.json` snapshot and the published-package tests, with no change to the tools' contract | AC-71 | done (2026-12-02: `ServerInfo` is nullable in 2.4.0, three tests adjusted; suite 382 passed, 4 skipped) |
 | 1 | Tasks core: re-read the Tasks section of the MCP specification (2025-11-25) and log any difference; the task registry (ids, status, retention, the 100-task cap), the capability and `execution.taskSupport`, `tasks/get`, `tasks/result`, `tasks/list`, `tasks/cancel` and status notifications over the SDK's message filters, in one place; `Farol:Tasks` and `Farol:TaskRetentionMinutes` | AC-72, AC-78, AC-80 | not started |
 | 2 | Build and test as tasks: progress as status messages, cancel through the process tree, `conflict` between tasks and synchronous calls, `--read-only` at creation | AC-73 – AC-75, AC-79 | not started |
 | 3 | Load and convert as tasks: a load task follows a running load; a cancelled convert restores its files and reloads | AC-76, AC-77 | not started |

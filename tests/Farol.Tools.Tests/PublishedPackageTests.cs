@@ -30,7 +30,7 @@ public sealed class PublishedPackageTests
         var tools = (await client.ListToolsAsync(cancellationToken: Ct)).Select(t => t.Name).ToHashSet();
         var prompts = (await client.ListPromptsAsync(cancellationToken: Ct)).Select(p => p.Name).ToHashSet();
 
-        Assert.Equal(("farol", PluginVersion()), (client.ServerInfo.Name, client.ServerInfo.Version));
+        Assert.Equal(("farol", PluginVersion()), (client.ServerInfo?.Name, client.ServerInfo?.Version));
         Assert.Superset(new HashSet<string> { "dotnet_workspace", "dotnet_overview", "dotnet_find_references", "dotnet_check", "dotnet_build", "dotnet_test" }, tools);
         Assert.Superset(new HashSet<string> { "explore", "verify_changes", "upgrade_package", "modernize" }, prompts);
     }

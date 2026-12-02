@@ -29,7 +29,7 @@ public sealed partial class StdioEndToEndTests(ModernCopyFixture fixture) : ICla
         });
         await using var client = await McpClient.CreateAsync(transport, cancellationToken: ct);
 
-        Assert.Equal("farol", client.ServerInfo.Name);
+        Assert.Equal("farol", client.ServerInfo?.Name);
         Assert.Contains("dotnet_overview", client.ServerInstructions, StringComparison.Ordinal);
 
         var tools = await client.ListToolsAsync(cancellationToken: ct);

@@ -113,7 +113,7 @@ public sealed partial class DistributionTests
                     EnvironmentVariables = ServerEnvironment.WithoutUsageLog(),
                 }),
                 cancellationToken: Ct);
-            Assert.Equal(("farol", Version), (client.ServerInfo.Name, client.ServerInfo.Version));
+            Assert.Equal(("farol", Version), (client.ServerInfo?.Name, client.ServerInfo?.Version));
             Assert.Equal(23, (await client.ListToolsAsync(cancellationToken: Ct)).Count);
             Assert.Equal(4, (await client.ListPromptsAsync(cancellationToken: Ct)).Count);
         }

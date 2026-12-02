@@ -33,6 +33,16 @@
   notification per second per task; the prompt names; task ids scoped to their session; the `Farol:Tasks` switch; the
   200 ms and 50 ms targets; at most 100 ended tasks per session. The plugin's `farol` skill becomes the three skills.
 - 2026-12-02 — **Approved by the developer.** Plan: [Phase 3 plan](../plans/phase-3.md).
+- 2026-12-02 — **The MCP specification's Tasks section (2025-11-25, experimental), read before slice 1.** Differences
+  from the approved text, applied as the specification says: a task-augmented call to a tool without task support is
+  answered `-32601` (Method not found), not `invalid_params`; `ttl` and `pollInterval` are milliseconds, and the actual
+  `ttl` is in every task response; a tool result with `isError` ends the task `failed`, and `tasks/result` returns
+  that same `CallToolResult` (a JSON-RPC error is returned as that error); `tasks/result` carries
+  `_meta["io.modelcontextprotocol/related-task"] = {taskId}`, `tasks/get`, `tasks/list`, `tasks/cancel` and the status
+  notification do not; `tasks/cancel` sets `cancelled` before it answers, and a cancelled task stays cancelled; status
+  notifications are optional for the receiver, so clients keep polling. Unchanged: unknown, expired and terminal-cancel
+  cases are `-32602`; ids are cryptographically random; over stdio the session is the requestor, so `tasks.list` is
+  declared and lists only that session's tasks.
 
 ## Problem
 
@@ -86,7 +96,7 @@ difference in this log before code.
 |---|---|
 | `initialize` result | `capabilities.tasks` with `list`, `cancel` and `requests.tools.call` |
 | `tools/list` | `execution.taskSupport: "optional"` on the four tools; the others declare nothing (`forbidden` by default) |
-| `tools/call` with `task: { ttl? }` | for the four tools: a `CreateTaskResult` with the task (`taskId`, `status: working`, `createdAt`, `ttl`, `pollInterval`); for any other tool: an `invalid_params` error |
+| `tools/call` with `task: { ttl? }` | for the four tools: a `CreateTaskResult` with the task (`taskId`, `status: working`, `createdAt`, `ttl`, `pollInterval`); for any other tool: `-32601` (Method not found) |
 | `tasks/get` | the task's current state; unknown or expired id: `invalid_params` |
 | `tasks/result` | waits until the task ends, then returns the tool's result exactly as a synchronous call would (a failed tool: the same `isError` result) |
 | `tasks/list` | the session's tasks, newest first, paginated |
@@ -166,8 +176,8 @@ task capability and runs every call synchronously).
   `invalid_params` (expired), and `tasks/list` no longer lists it.
 - **AC-79** — Given `--read-only`, then a task-augmented build, test or convert with `apply=true` is refused at
   creation with the read-only message, and no task is created.
-- **AC-80** — Given a task-augmented call to a tool without task support, then the answer is `invalid_params`; given a
-  call without `task`, then every tool behaves as in 0.2.0.
+- **AC-80** — Given a task-augmented call to a tool without task support, then the answer is `-32601` (Method not found);
+  given a call without `task`, then every tool behaves as in 0.2.0.
 - **AC-81** — Given a client test in the repository speaking JSON-RPC over stdio, then it creates, follows, cancels and
   fetches build and test tasks on the legacy fixture on Windows and on the modern fixture on Linux, in CI.
 
