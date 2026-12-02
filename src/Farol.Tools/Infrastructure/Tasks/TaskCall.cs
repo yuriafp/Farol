@@ -26,6 +26,22 @@ internal sealed class TaskCall(string id, string tool)
     /// <summary>The call passed its checks: the client gets its task now.</summary>
     public void Admit() => _admitted.TrySetResult();
 
+    /// <summary>The result the tool still made after a cancel (see <see cref="EndAfterCancel"/>).</summary>
+    public CallToolResult? ResultAfterCancel { get; private set; }
+
+    /// <summary>Whether the tool could not undo its work after the cancel: the task then ends <c>failed</c>.</summary>
+    public bool FailedAfterCancel { get; private set; }
+
+    /// <summary>
+    /// A tool that undoes its work when cancelled (a convert restoring its files) says how that went. The SDK answers a
+    /// cancelled call with nothing, so the result reaches <c>tasks/result</c> this way.
+    /// </summary>
+    public void EndAfterCancel(CallToolResult result, bool failed)
+    {
+        ResultAfterCancel = result;
+        FailedAfterCancel = failed;
+    }
+
     /// <summary>How refusals name the task.</summary>
     public override string ToString() => $"Task {Id} ({Tool})";
 

@@ -17,6 +17,10 @@ All notable changes to Farol are recorded in this file. The format follows
   - A call refused by its checks (arguments, `--read-only`) gets the answer it gets without `task`, and no task.
   - While a build, test or convert task holds a workspace, another build or test of it, task or not, is refused with
     `conflict` naming the task, instead of waiting behind it; synchronous calls still wait for each other.
+  - A load task joins a load already running (the autoload's, for one) and reports its evaluation steps; cancelling it
+    leaves the load running.
+  - A convert with `apply=true` cancelled after it started writing puts every file back as it was and reloads the
+    workspace, task or not; `tasks/result` says so, and a file it could not restore ends the task `failed`, naming it.
 
 ### Changed
 

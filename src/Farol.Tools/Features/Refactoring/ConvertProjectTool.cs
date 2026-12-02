@@ -91,23 +91,34 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             IReadOnlyList<string> written;
             bool restored;
             string? restoreOutput;
+            ConversionDelta delta;
             try
             {
-                written = await CodeActionEditor.ApplyAsync(files, workspaces.Paths, Tool, cancellationToken);
-                LogApplied(logger, title, written.Count, caller.User, caller.Origin);
-                (restored, restoreOutput) = await builds.RestoreAsync(session.Target, entry.FilePath, reporter, cancellationToken, task is null || !apply ? null : task.ToString());
-            }
-            finally
-            {
-                // Whatever was written, or failed to be, the workspace reads the project files again.
-                reporter.Report("reloading the workspace");
-                _ = session.ReloadAsync();
-            }
+                try
+                {
+                    written = await CodeActionEditor.ApplyAsync(files, workspaces.Paths, Tool, cancellationToken);
+                    LogApplied(logger, title, written.Count, caller.User, caller.Origin);
+                    (restored, restoreOutput) = await builds.RestoreAsync(session.Target, entry.FilePath, reporter, cancellationToken, task is null || !apply ? null : task.ToString());
+                }
+                finally
+                {
+                    // Whatever was written, or failed to be, the workspace reads the project files again.
+                    reporter.Report("reloading the workspace");
+                    _ = session.ReloadAsync();
+                }
 
-            await session.ReloadAsync().WaitAsync(cancellationToken);
-            var updated = await session.GetSnapshotAsync(wait: true, cancellationToken);
-            var after = await ConversionComparison.CaptureAsync(updated, context, entry.FilePath, cancellationToken);
-            var delta = ConversionComparison.Compare(before, after);
+                await session.ReloadAsync().WaitAsync(cancellationToken);
+                var updated = await session.GetSnapshotAsync(wait: true, cancellationToken);
+                var after = await ConversionComparison.CaptureAsync(updated, context, entry.FilePath, cancellationToken);
+                delta = ConversionComparison.Compare(before, after);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Cancelled once writing started: the project goes back to how it was (spec 003, AC-77).
+                var (undone, failed) = await UndoAsync(session, files, root);
+                TaskCall.Current?.EndAfterCancel(undone, failed);
+                throw;
+            }
 
             text.Line($"applied {title}: wrote {string.Join(", ", written.Select(p => DisplayPath.From(root, p)))}");
             ChangeResponse.Notes(text, conversion.Notes, []);
@@ -125,6 +136,37 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             var diff = ChangeResponse.Diff(text, changes, root);
             return ToolOutput.Of(text.ToString(), new ConvertOutput(title, "applied", fileItems, conversion.Notes, diff, reload));
         });
+
+    /// <summary>
+    /// Puts back the original content of every file the conversion writes or deletes, then reloads the workspace. Says
+    /// which files could not be restored; those make the result an error.
+    /// </summary>
+    private static async Task<(CallToolResult Result, bool Failed)> UndoAsync(WorkspaceSession session, IReadOnlyList<FileEdit> files, string root)
+    {
+        var restored = new List<string>();
+        var failed = new List<string>();
+        foreach (var file in files.Where(f => f.OldText is not null))
+        {
+            try
+            {
+                if (!File.Exists(file.FilePath) || await File.ReadAllTextAsync(file.FilePath, CancellationToken.None) != file.OldText)
+                {
+                    await File.WriteAllTextAsync(file.FilePath, file.OldText, file.Encoding, CancellationToken.None);
+                    restored.Add(DisplayPath.From(root, file.FilePath));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failed.Add($"{DisplayPath.From(root, file.FilePath)} ({ex.Message})");
+            }
+        }
+
+        await session.ReloadAsync();
+        var text = failed.Count == 0
+            ? $"cancelled: {(restored.Count == 0 ? "no file had been written" : $"restored {string.Join(", ", restored)}")}; the project is as it was, and the workspace reloaded."
+            : $"cancelled, but these files could not be restored: {string.Join(", ", failed)}. Restore them from version control; the workspace reloaded.";
+        return (new CallToolResult { IsError = failed.Count > 0, Content = [new TextContentBlock { Text = text }] }, failed.Count > 0);
+    }
 
     private static ReloadOutput Render(ResponseBuilder text, ConversionDelta delta, bool restored)
     {

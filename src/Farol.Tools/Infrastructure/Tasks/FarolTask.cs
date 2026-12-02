@@ -127,6 +127,25 @@ internal sealed class FarolTask
         }
     }
 
+    /// <summary>
+    /// The result a tool made after the task was cancelled. The task stays <c>cancelled</c>, unless the tool could not
+    /// undo its work: then it ends <c>failed</c> (spec 003).
+    /// </summary>
+    public void RespondAfterCancel(JsonNode? result, bool failed, DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            _result = result;
+            if (failed)
+            {
+                Status = Failed;
+                StatusMessage = "The cancel could not undo everything; tasks/result says what is left.";
+                LastUpdatedAt = now;
+                EndedAt ??= now;
+            }
+        }
+    }
+
     /// <summary>The call ended with a JSON-RPC error, or without an answer.</summary>
     public void Fail(JsonRpcErrorDetail error, DateTimeOffset now)
     {

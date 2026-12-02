@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
@@ -170,7 +171,7 @@ internal static class TaskFilters
         var admitted = taskCall.Admitted;
         context.JsonRpcMessage = new JsonRpcRequest { Id = task.RunId, Method = request.Method, Params = call, Context = request.Context };
         registry.Track(task);
-        var run = RunAsync(next, context, task, registry);
+        var run = RunAsync(next, context, task, taskCall, registry);
 
         // Admission completes its waiters asynchronously, so a call that ends at once can finish first: what counts is
         // whether it was admitted, not which one completed first.
@@ -195,7 +196,7 @@ internal static class TaskFilters
     }
 
     /// <summary>Runs the call to its end in the background; its response is kept by <see cref="Outgoing"/>.</summary>
-    private static async Task RunAsync(McpMessageHandler next, MessageContext context, FarolTask task, TaskRegistry registry)
+    private static async Task RunAsync(McpMessageHandler next, MessageContext context, FarolTask task, TaskCall call, TaskRegistry registry)
     {
         await Task.Yield();
         try
@@ -220,6 +221,11 @@ internal static class TaskFilters
         }
         finally
         {
+            if (call.ResultAfterCancel is { } late)
+            {
+                task.RespondAfterCancel(JsonSerializer.SerializeToNode(late, McpJsonUtilities.DefaultOptions), call.FailedAfterCancel, registry.Time.GetUtcNow());
+            }
+
             task.MarkFinished(registry.Time.GetUtcNow());
             registry.Finished(task);
         }
