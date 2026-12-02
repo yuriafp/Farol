@@ -116,7 +116,8 @@ public sealed partial class DistributionTests
                 cancellationToken: Ct);
             Assert.Equal(("farol", Version), (client.ServerInfo?.Name, client.ServerInfo?.Version));
             Assert.Equal(23, (await client.ListToolsAsync(cancellationToken: Ct)).Count);
-            Assert.Equal(4, (await client.ListPromptsAsync(cancellationToken: Ct)).Count);
+            Assert.Equal(7, (await client.ListPromptsAsync(cancellationToken: Ct)).Count);
+            Assert.Equal(3, (await client.ListResourcesAsync(cancellationToken: Ct)).Count);
         }
         finally
         {
@@ -141,6 +142,7 @@ public sealed partial class DistributionTests
         await using var harness = await McpHarness.StartAsync(TestPaths.ModernDirectory, Ct);
         var tools = await harness.Client.ListToolsAsync(cancellationToken: Ct);
         var prompts = await harness.Client.ListPromptsAsync(cancellationToken: Ct);
+        var resources = await harness.Client.ListResourcesAsync(cancellationToken: Ct);
 
         var surface = new JsonObject
         {
@@ -150,6 +152,7 @@ public sealed partial class DistributionTests
                 ["name"] = p.Name,
                 ["arguments"] = new JsonArray([.. (p.ProtocolPrompt.Arguments ?? []).Select(a => (JsonNode)$"{a.Name}{(a.Required == true ? "" : "?")}")]),
             })]),
+            ["resources"] = new JsonArray([.. resources.OrderBy(r => r.Uri, StringComparer.Ordinal).Select(r => (JsonNode)$"{r.Uri} ({r.MimeType})")]),
         };
 
         // The SDK's client drops what it has no type for: the task capability and the tools' execution field (spec 003).

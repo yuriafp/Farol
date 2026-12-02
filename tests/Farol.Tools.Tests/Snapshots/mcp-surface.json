@@ -1139,6 +1139,18 @@
       ]
     },
     {
+      "name": "skill_maintain_legacy",
+      "arguments": []
+    },
+    {
+      "name": "skill_modernize",
+      "arguments": []
+    },
+    {
+      "name": "skill_refactor",
+      "arguments": []
+    },
+    {
       "name": "upgrade_package",
       "arguments": [
         "package",
@@ -1149,6 +1161,11 @@
       "name": "verify_changes",
       "arguments": []
     }
+  ],
+  "resources": [
+    "farol://skills/maintain-legacy (text/markdown)",
+    "farol://skills/modernize (text/markdown)",
+    "farol://skills/refactor (text/markdown)"
   ],
   "tasks": {
     "capability": {

@@ -22,8 +22,13 @@ All notable changes to Farol are recorded in this file. The format follows
   - A convert with `apply=true` cancelled after it started writing puts every file back as it was and reloads the
     workspace, task or not; `tasks/result` says so, and a file it could not restore ends the task `failed`, naming it.
 
+- Skills from the server: the plugin's playbook is now three skills, `modernize`, `maintain-legacy` and `refactor`,
+  and the server serves the same files to every client, as `text/markdown` resources `farol://skills/<name>` and as
+  the prompts `skill_modernize`, `skill_maintain_legacy` and `skill_refactor`. The four earlier prompts are unchanged.
+
 ### Changed
 
+- The plugin's `farol` skill is split into the three skills above; the server instructions point at them.
 - The server instructions name the refactoring tools and `dotnet_convert_project`, and when to use them; the migration
   plan's conversion tasks and the plugin's playbook point at them. In evals, the agent now moves types and converts
   packages.config through Farol in every run where those tools fit ([results](evals/results/2026-11-30-refactoring-adoption-haiku.md)).

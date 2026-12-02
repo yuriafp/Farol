@@ -90,7 +90,9 @@ public sealed class PluginTests
         var modernize = await harness.Client.GetPromptAsync("modernize", new Dictionary<string, object?> { ["targetFramework"] = "net8.0" }, cancellationToken: Ct);
         var upgrade = await harness.Client.GetPromptAsync("upgrade_package", new Dictionary<string, object?> { ["package"] = "Newtonsoft.Json" }, cancellationToken: Ct);
 
-        Assert.Equal(["explore", "modernize", "upgrade_package", "verify_changes"], prompts.Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["explore", "modernize", "skill_maintain_legacy", "skill_modernize", "skill_refactor", "upgrade_package", "verify_changes"],
+            prompts.Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Contains(prompts.Single(p => p.Name == "upgrade_package").ProtocolPrompt.Arguments!, a => a.Name == "package" && a.Required == true);
         var modernizeText = Assert.IsType<TextContentBlock>(Assert.Single(modernize.Messages).Content).Text;
         Assert.Contains("dotnet_portability targetFramework=net8.0", modernizeText, StringComparison.Ordinal);

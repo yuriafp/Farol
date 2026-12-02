@@ -10,4 +10,11 @@
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" />
   </ItemGroup>
+
+  <!-- The skills the server serves are the plugin's files, byte for byte (spec 003, AC-84). -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../plugins/farol/skills/modernize/SKILL.md" LogicalName="Farol.Skills.modernize.md" />
+    <EmbeddedResource Include="../../plugins/farol/skills/maintain-legacy/SKILL.md" LogicalName="Farol.Skills.maintain-legacy.md" />
+    <EmbeddedResource Include="../../plugins/farol/skills/refactor/SKILL.md" LogicalName="Farol.Skills.refactor.md" />
+  </ItemGroup>
 </Project>

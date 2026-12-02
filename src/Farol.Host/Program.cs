@@ -53,7 +53,8 @@ var server = builder.Services
     })
     .WithStdioServerTransport()
     .WithFarolTools()
-    .WithPromptsFromAssembly(ToolsAssembly.Assembly);
+    .WithPromptsFromAssembly(ToolsAssembly.Assembly)
+    .WithResourcesFromAssembly(ToolsAssembly.Assembly);
 
 if (usage.Enabled)
 {

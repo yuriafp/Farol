@@ -9,6 +9,7 @@ internal static class ServerInstructions
         - To rename a symbol, change a method's parameters, move a type to another file or namespace, or extract a method, call dotnet_rename, dotnet_change_signature, dotnet_move_type or dotnet_extract_method instead of editing by hand: one call changes every C#, VB and markup use, previews the diff, and with apply=true writes it and checks the result. dotnet_convert_project converts a classic project to SDK-style or packages.config to PackageReference.
         - When your edits are done, one dotnet_check lists the errors they introduced, dependent projects included, in seconds rather than a build.
         - dotnet_overview maps an unfamiliar solution; dotnet_outline and dotnet_symbol show a file's members or one member's code without reading whole files; dotnet_package_api gives a package version's exact API.
+        - Playbooks for modernizing .NET Framework code, maintaining legacy code and refactoring: the resources farol://skills/modernize, farol://skills/maintain-legacy and farol://skills/refactor, or the prompts skill_modernize, skill_maintain_legacy and skill_refactor.
         - Symbols: a name, Type.Member, an id from a result, or path:line. Paths are relative to the root, as responses write them, or to the workspace's folder.
         """;
 

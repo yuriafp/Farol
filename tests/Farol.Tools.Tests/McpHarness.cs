@@ -54,7 +54,8 @@ public sealed class McpHarness : IAsyncDisposable
             .AddMcpServer()
             .WithStreamServerTransport(input, output)
             .WithFarolTools()
-            .WithPromptsFromAssembly(ToolsAssembly.Assembly);
+            .WithPromptsFromAssembly(ToolsAssembly.Assembly)
+            .WithResourcesFromAssembly(ToolsAssembly.Assembly);
 
         var host = builder.Build();
         await host.StartAsync(cancellationToken);

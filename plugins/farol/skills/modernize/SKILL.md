@@ -1,11 +1,13 @@
 ---
-name: farol
+name: modernize
 description: >
-  Playbook for modernizing .NET Framework code with Farol: what is legacy, what breaks on modern .NET, the web.config
-  mapping and a migration plan, in that order.
+  Modernizing .NET Framework code with Farol: what is legacy, what breaks on modern .NET, the web.config mapping and a
+  migration plan, in that order, then the project conversions.
 ---
 
 # Modernizing .NET Framework code with Farol
+
+Assess before changing anything:
 
 1. `dotnet_legacy_inventory`: what is legacy and where (classic projects, packages.config, WebForms, ASMX, WCF,
    WinForms, WPF, BinaryFormatter, System.Configuration…), with counts and the files where it concentrates.
@@ -16,19 +18,15 @@ description: >
 4. `dotnet_migration_plan`: steps bottom-up by project dependency, each with an approach, a size and file:line tasks.
    `write=true` saves `docs/modernization/assessment.md`, `plan.md` and `tasks.md` (ticked tasks survive regeneration).
 
-While changing code:
+Then, step by step:
 
-- Convert project files with `dotnet_convert_project` (`kind=sdk_style` keeps the .NET Framework target;
-  `kind=package_reference` moves packages.config), and move code with `dotnet_rename`, `dotnet_change_signature`,
-  `dotnet_move_type` and `dotnet_extract_method`: each previews a diff, updates C#, VB and markup uses together, and
-  with `apply=true` writes it and checks the result.
-- Before deleting a member that looks unused, check `dotnet_find_references`: WebForms markup (`OnClick="..."`),
-  .asmx/.svc files and XAML event handlers reference code the compiler never sees.
+- Convert project files with `dotnet_convert_project`: `kind=sdk_style` keeps the .NET Framework target,
+  `kind=package_reference` moves packages.config. It previews a diff; `apply=true` writes it, restores, reloads and
+  compares the project with before (same files, references and packages, no new error).
+- Move code with the refactoring tools (see the `refactor` skill), and check each step with `dotnet_check`,
+  `dotnet_build` and `dotnet_test` with `affectedBy='changes'`.
 - Before calling a package API you are not certain about, read it with `dotnet_package_api` (the exact version's
-  signatures and docs); `dotnet_packages` shows resolved versions and vulnerable or deprecated packages.
-- The plugin's hook checks each .cs/.vb edit and puts new compiler errors in front of you. `dotnet_build` picks Visual
-  Studio's MSBuild for classic projects, where `dotnet build` fails; `dotnet_test` with `affectedBy='changes'` runs only
-  the tests that reach your edits.
+  signatures and docs).
 
 Classic .NET Framework projects need Windows with Visual Studio 2022+ or Build Tools for full fidelity;
 `dotnet_workspace` says when they load with less.
