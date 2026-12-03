@@ -4,8 +4,8 @@
 **Date:** 2026-12-02
 
 > Source: the deferred decision of [spec 003](003-phase-3.md) on the 2026-07-28 tasks extension, which Claude Code
-> declares. The developer confirmed it on 2026-12-02 ("pode começar o spec da extensão de tasks"), and the `/spec`
-> questioning rounds followed. Every developer answer is a requirement. Items marked *filled* fill gaps the rounds did
+> declares. I confirmed it on 2026-12-02 ("pode começar o spec da extensão de tasks"), and the `/spec`
+> questioning rounds followed. Every answer I gave is a requirement. Items marked *filled* fill gaps the rounds did
 > not ask about and are confirmed at review.
 
 ## Process log
@@ -39,7 +39,7 @@
   - **Claude Code 2.1.312.** A proxy on Farol's stdio (2026-12-02) showed that it declares the extension on
     `server/discover`, `subscriptions/listen`, `tools/list`, `prompts/list` and `resources/list`, but **not on
     `tools/call`**. So today it cannot get a task from any server.
-- 2026-12-02 — **Round 1.** The developer took every recommendation.
+- 2026-12-02 — **Round 1.** I took every recommendation.
   - Implement the extension, even though no client in hand would get a task from it today. Re-check Claude Code at the
     release and record what it does.
   - Keep the 2025-11-25 tasks: each request gets the form it asks for.
@@ -48,7 +48,7 @@
   - `input_required` and `tasks/update` are out of scope beyond what the extension requires. `tasks/update`
     acknowledges and ignores its answers, since no tool asks for input.
   - The release is **0.4.0**.
-- 2026-12-02 — **Round 2.** The developer answered "continue", taken as accepting every recommendation.
+- 2026-12-02 — **Round 2.** I answered "continue", taken as accepting every recommendation.
   - **Which form a `tasks/*` request gets.** A request with protocol version 2026-07-28 gets the extension's form,
     or -32021 if it does not declare the extension. Other requests get the 2025-11-25 form. `tasks/result` and
     `tasks/list` under 2026-07-28 get -32601.
@@ -66,7 +66,7 @@
     notifications are deferred.
   - **Cancel.** A cancelled extension task has no `result`. What the convert undid, or could not undo, goes in
     `statusMessage`. The status becomes `cancelled` at once, as in 0.3.0, which the extension allows.
-- 2026-12-02 — **Round 3.** The developer took every recommendation.
+- 2026-12-02 — **Round 3.** I took every recommendation.
   - **When the threshold counts.** A call becomes a task once it has passed its checks and has run for the
     threshold. Time spent waiting behind another synchronous build counts, and the status message says the task
     waits.

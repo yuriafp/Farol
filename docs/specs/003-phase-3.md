@@ -3,8 +3,8 @@
 **Status:** Approved (2026-12-02)
 **Date:** 2026-12-01
 
-> Source: the post-0.2.0 candidates from the 2026-11-24 article on MCP Tasks and Skills over MCP, confirmed by the
-> developer on 2026-12-01 ("pode seguir assim"), plus `/spec` questioning rounds. Every developer answer is a
+> Source: the post-0.2.0 candidates from the 2026-11-24 article on MCP Tasks and Skills over MCP, which I confirmed
+> on 2026-12-01 ("pode seguir assim"), plus `/spec` questioning rounds. Every answer I gave is a
 > requirement. Items marked fill gaps the rounds did not ask about and are confirmed at review.
 
 ## Process log
@@ -28,11 +28,11 @@
 - 2026-12-01 — **Round 4.** Cancelling `dotnet_convert_project` after it started writing restores the files and
   reloads; a load task during a running load follows that load (cancelling the task leaves the load running); the four
   existing prompts stay and the three skills are added as resources and as three new prompts.
-- 2026-12-02 — **Review.** The developer accepted every item the draft proposed ("pode seguir com as sugestões"):
+- 2026-12-02 — **Review.** I accepted every item the draft proposed ("pode seguir com as sugestões"):
   a client's shorter `ttl` wins; slice 1 re-reads the Tasks section of the MCP specification first; at most one status
   notification per second per task; the prompt names; task ids scoped to their session; the `Farol:Tasks` switch; the
   200 ms and 50 ms targets; at most 100 ended tasks per session. The plugin's `farol` skill becomes the three skills.
-- 2026-12-02 — **Approved by the developer.** Plan: [Phase 3 plan](../plans/phase-3.md).
+- 2026-12-02 — **Approved by me.** Plan: [Phase 3 plan](../plans/phase-3.md).
 - 2026-12-02 — **The MCP specification's Tasks section (2025-11-25, experimental), read before slice 1.** Differences
   from the approved text, applied as the specification says: a task-augmented call to a tool without task support is
   answered `-32601` (Method not found), not `invalid_params`; `ttl` and `pollInterval` are milliseconds, and the actual
@@ -62,14 +62,14 @@
   restores, so a build or test task is refused meanwhile; it still waits for a synchronous build or test, as in 0.2.0.
   At shutdown, running tasks are cancelled and get up to 10 s to end; a cancelled task whose call still runs is not
   dropped by retention.
-- 2026-12-02 — **Exit findings and the developer's decision.** The eval round without the plugin (AC-85,
+- 2026-12-02 — **Exit findings and my decision.** The eval round without the plugin (AC-85,
   [results](../../evals/results/2026-12-02-skills-without-plugin-haiku.md)) matched the plugin round: 100% in both arms
   and the same tokens, and no run read a skill in either arm. The benchmarks met the task targets on both corpora
   (creation p95 11 ms and 8 ms, `tasks/get` p95 24 ms and 13 ms). The smoke test found that Claude Code 2.1.312
   speaks MCP 2026-07-28 and declares the `io.modelcontextprotocol/tasks` extension. That extension replaces the
   2025-11-25 tasks this spec implements: the server decides which calls become tasks, the result comes inline in
   `tasks/get`, and `tasks/result` and `tasks/list` are gone. So Claude Code calls Farol's tools synchronously, as
-  before. **Decision (developer):** release 0.3.0 with the 2025-11-25 tasks, record that no client in hand uses them,
+  before. **Decision:** release 0.3.0 with the 2025-11-25 tasks, record that no client in hand uses them,
   and defer the extension (Deferred Decisions).
 
 ## Problem

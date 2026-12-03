@@ -5,11 +5,11 @@
 
 > Source: the items spec 001 left for Phase 2 (persistent index, alternative loaders, project analyzers in `check`, the
 > MCP Registry) and three items it left out of the MVP (dedicated refactorings, project conversions, structured output),
-> all chosen by the developer on 2026-11-17, plus `/spec` questioning rounds. Every developer answer is a requirement.
+> all chosen by me on 2026-11-17, plus `/spec` questioning rounds. Every answer I gave is a requirement.
 
 ## Process log
 
-- 2026-11-17 — **Scope chosen by the developer**: all seven items above. Round 1: one release at the end of the phase
+- 2026-11-17 — **Scope chosen by me**: all seven items above. Round 1: one release at the end of the phase
   (not a release per item); the index lives in the user's local application data, per solution, never in the
   repository; the alternative loaders target Windows without Visual Studio or Build Tools, and Linux (CI and dev
   containers), with macOS following Linux without dedicated testing; refactorings and conversions follow
@@ -48,7 +48,7 @@
   says what is missing. One tool per refactoring: `dotnet_rename`, `dotnet_change_signature`, `dotnet_move_type`,
   `dotnet_extract_method`, and `dotnet_convert_project` (`kind=sdk_style|package_reference`): 23 tools.
 - 2026-11-17 — **Draft written, In Review.** Items marked **(proposed)** fill gaps the rounds did not ask about.
-- 2026-11-17 — **Approved by the developer**, with the **(proposed)** items as written. One correction of fact at
+- 2026-11-17 — **Approved by me**, with the **(proposed)** items as written. One correction of fact at
   approval: the benchmarks have no synthetic solution; the startup target is measured on their corpora (Umbraco, 0.77M
   lines, and DNN Platform, 0.58M lines of C# and VB).
 - 2026-11-17 — **Slice 0 done** ([results](../spikes/phase-2-results.md)): `dotnet_rename` uses Roslyn's `Renamer`, and
@@ -209,8 +209,8 @@
 - 2026-11-30 — **AC-59 scope.** The benchmarks of slice 10 missed AC-59 with the analyzers on every file a check binds:
   a changed declaration bound 15 files on Umbraco and 23 on DNN Platform, and analyzing them took 5.7 s and 7.3 s at p95
   while every other edit stayed under 2 s (one analysis per compilation, files side by side, and the load's analyzer
-  diagnostics awaited only when the pass finds something did not close the gap). Decided by the agent under the
-  developer's standing go-ahead: with `scope=changed` (the default, and the plugin's hook) the analyzers run on the
+  diagnostics awaited only when the pass finds something did not close the gap). I decided it under my standing
+  go-ahead: with `scope=changed` (the default, and the plugin's hook) the analyzers run on the
   edited files only; the files bound to a changed declaration keep the compiler's check, which finds what the change
   broke there. `scope=file` and `scope=project` are unchanged.
 - 2026-11-30 — **Slice 10 done** (exit criteria). Benchmarks (CI, `windows-2025`, 4 cores), Umbraco CMS 18.2.0 / DNN

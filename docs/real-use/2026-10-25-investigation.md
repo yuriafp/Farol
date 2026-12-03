@@ -1,14 +1,14 @@
 # Why agents in Claude Code did not use Farol, 2026-10-25
 
-A follow-up to the [real-use results](2026-10-23.md), which the developer asked for before 0.1.0-alpha.5: apart from
+A follow-up to the [real-use results](2026-10-23.md), which I asked for before 0.1.0-alpha.5: apart from
 the plugin's hook, agents in Claude Code made 2 calls to Farol in ten days. Sources: the two Claude Code sessions of
-the period, read from their transcripts on the developer's machine (a game repository, 10-13 to 10-23, and a fork of
+the period, read from their transcripts on my machine (a game repository, 10-13 to 10-23, and a fork of
 an open-source game server, 10-16 to 10-25), and reproductions with 0.1.0-alpha.4 on a local clone of the fork.
 
 ## Findings
 
-1. **The hook's failures never reached the agent.** Both sessions were opened in the folder that holds all of the
-   developer's repositories, where the hook's `dotnet_check` found 37 solutions and failed with `workspace_ambiguous`.
+1. **The hook's failures never reached the agent.** Both sessions were opened in the folder that holds all of
+   my repositories, where the hook's `dotnet_check` found 37 solutions and failed with `workspace_ambiguous`.
    Claude Code records a failing `mcp_tool` hook as a non-blocking hook error, which the agent does not see: 210 of them
    in the game session and 31 in the fork session, and neither agent ever mentioned one. Opened in either repository,
    the hook still fails (2 and 4 candidates; see the results, finding 1).
@@ -21,14 +21,14 @@ an open-source game server, 10-16 to 10-25), and reproductions with 0.1.0-alpha.
    newest SDK installed: 11.0.100-rc.2, which came with Visual Studio 18.12 Insiders on 10-13. That SDK's Razor source
    generator references Microsoft.CodeAnalysis 5.12, and Farol runs 5.9, so the generator does not run inside Farol and
    the half of every Blazor component it generates is missing. On a clone of the fork, the load has 598 errors with SDK
-   11 RC and none with SDK 10.0.401 pinned in `global.json`, and `dotnet build` succeeds with either. In the
-   developer's checkout that day, `dotnet_check` with `includeExisting` listed 12,826 errors that existed at load, and
+   11 RC and none with SDK 10.0.401 pinned in `global.json`, and `dotnet build` succeeds with either. In
+   my checkout that day, `dotnet_check` with `includeExisting` listed 12,826 errors that existed at load, and
    the agent concluded that Farol had not resolved the package references and ran a real build. Farol's load issues
    named nothing. No Roslyn newer than 5.9 is on nuget.org yet; .NET 11 ships in November 2026, and from then on
    every solution that uses Razor or another SDK generator loads this way for developers on SDK 11.
 4. **Farol locked the solution's own generators, and the build failed.** The fork's projects reference three generator
    projects of the same solution as analyzers (`OutputItemType="Analyzer"`), from their `bin\Debug` folders. Farol
-   loads those assemblies into its process and holds the files, so the developer's Debug build could not replace them
+   loads those assemblies into its process and holds the files, so my Debug build could not replace them
    (MSB3026 and MSB3061: the file "is locked by Farol.Host"); the agent built in Release instead. Reproduced on the
    clone with a build of one generator while Farol held the workspace.
 5. **The game session mostly wrote new code, and never loaded Farol's tools.** 137 `Write` and 296 `Edit` calls,
