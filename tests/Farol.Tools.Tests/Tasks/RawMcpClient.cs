@@ -24,6 +24,7 @@ public sealed class RawMcpClient : IAsyncDisposable
     private readonly Task _reading;
     private readonly SemaphoreSlim _writing = new(1, 1);
     private int _nextId;
+    private bool _modern;
 
     private RawMcpClient(Func<Task> stopServer, Stream toServer, Stream fromServer)
     {
@@ -36,10 +37,24 @@ public sealed class RawMcpClient : IAsyncDisposable
     /// <summary>Every notification the server sent, in order.</summary>
     public ConcurrentQueue<JsonObject> Notifications { get; } = new();
 
-    /// <summary>The <c>initialize</c> result.</summary>
+    /// <summary>
+    /// In protocol 2026-07-28 mode, whether requests declare the tasks extension (<c>io.modelcontextprotocol/tasks</c>)
+    /// in their client capabilities.
+    /// </summary>
+    public bool DeclaresTasks { get; set; } = true;
+
+    /// <summary>In protocol 2026-07-28 mode, whether <c>tools/call</c> declares the extension too (Claude Code 2.1.312 does not).</summary>
+    public bool DeclaresTasksOnCalls { get; set; } = true;
+
+    /// <summary>The <c>initialize</c> result, or in protocol 2026-07-28 mode the <c>server/discover</c> result.</summary>
     public JsonObject Initialized { get; private set; } = [];
 
-    public static async Task<RawMcpClient> StartAsync(string rootDirectory, CancellationToken cancellationToken, Action<FarolEngineOptions>? configure = null)
+    /// <summary>
+    /// A client over in-memory pipes. With <paramref name="modern"/>, it speaks protocol 2026-07-28: no
+    /// <c>initialize</c>, a <c>server/discover</c> instead, and the protocol version, client info and capabilities in
+    /// every request's <c>_meta</c>.
+    /// </summary>
+    public static async Task<RawMcpClient> StartAsync(string rootDirectory, CancellationToken cancellationToken, Action<FarolEngineOptions>? configure = null, bool modern = false)
     {
         Pipe clientToServer = new(), serverToClient = new();
         var host = await McpHarness.StartServerAsync(rootDirectory, clientToServer.Reader.AsStream(), serverToClient.Writer.AsStream(), cancellationToken, configure);
@@ -51,6 +66,7 @@ public sealed class RawMcpClient : IAsyncDisposable
             },
             clientToServer.Writer.AsStream(),
             serverToClient.Reader.AsStream());
+        client._modern = modern;
         await client.InitializeAsync(cancellationToken);
         return client;
     }
@@ -99,6 +115,12 @@ public sealed class RawMcpClient : IAsyncDisposable
 
     private async Task InitializeAsync(CancellationToken cancellationToken)
     {
+        if (_modern)
+        {
+            Initialized = await ResultAsync("server/discover", null, cancellationToken);
+            return;
+        }
+
         var client = this;
         var initialize = await client.RequestAsync("initialize", new JsonObject
         {
@@ -117,6 +139,22 @@ public sealed class RawMcpClient : IAsyncDisposable
         var response = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = response;
         var message = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method };
+        if (_modern)
+        {
+            parameters = parameters?.DeepClone().AsObject() ?? [];
+            var meta = parameters["_meta"] as JsonObject ?? [];
+            meta[ProtocolVersionKey] = "2026-07-28";
+            meta["io.modelcontextprotocol/clientInfo"] = new JsonObject { ["name"] = "raw-test-client", ["version"] = "1.0" };
+            var capabilities = new JsonObject();
+            if (DeclaresTasks && (method != "tools/call" || DeclaresTasksOnCalls))
+            {
+                capabilities["extensions"] = new JsonObject { [TasksExtension] = new JsonObject() };
+            }
+
+            meta["io.modelcontextprotocol/clientCapabilities"] = capabilities;
+            parameters["_meta"] = meta;
+        }
+
         if (parameters is not null)
         {
             message["params"] = parameters;
@@ -125,6 +163,10 @@ public sealed class RawMcpClient : IAsyncDisposable
         await WriteAsync(message, cancellationToken);
         return await response.Task.WaitAsync(cancellationToken);
     }
+
+    public const string ProtocolVersionKey = "io.modelcontextprotocol/protocolVersion";
+
+    public const string TasksExtension = "io.modelcontextprotocol/tasks";
 
     /// <summary>Sends a request and returns its result, failing on an error.</summary>
     public async Task<JsonObject> ResultAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)

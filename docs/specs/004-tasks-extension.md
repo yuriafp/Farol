@@ -4,13 +4,13 @@
 **Date:** 2026-12-02
 
 > Source: the deferred decision of [spec 003](003-phase-3.md) on the 2026-07-28 tasks extension, which Claude Code
-> declares. The developer confirmed it on 2026-12-02 ("pode comeÃ§ar o spec da extensÃ£o de tasks"), and the `/spec`
+> declares. The developer confirmed it on 2026-12-02 ("pode começar o spec da extensão de tasks"), and the `/spec`
 > questioning rounds followed. Every developer answer is a requirement. Items marked *filled* fill gaps the rounds did
 > not ask about and are confirmed at review.
 
 ## Process log
 
-- 2026-12-02 â€” **Facts checked before the rounds.**
+- 2026-12-02 — **Facts checked before the rounds.**
   - **Declaration.** The extension
     ([tasks.md](https://github.com/modelcontextprotocol/ext-tasks/blob/main/specification/2026-07-28/tasks.md),
     [schema.ts](https://github.com/modelcontextprotocol/ext-tasks/blob/main/schema/2026-07-28/schema.ts)) is
@@ -39,7 +39,7 @@
   - **Claude Code 2.1.312.** A proxy on Farol's stdio (2026-12-02) showed that it declares the extension on
     `server/discover`, `subscriptions/listen`, `tools/list`, `prompts/list` and `resources/list`, but **not on
     `tools/call`**. So today it cannot get a task from any server.
-- 2026-12-02 â€” **Round 1.** The developer took every recommendation.
+- 2026-12-02 — **Round 1.** The developer took every recommendation.
   - Implement the extension, even though no client in hand would get a task from it today. Re-check Claude Code at the
     release and record what it does.
   - Keep the 2025-11-25 tasks: each request gets the form it asks for.
@@ -48,7 +48,7 @@
   - `input_required` and `tasks/update` are out of scope beyond what the extension requires. `tasks/update`
     acknowledges and ignores its answers, since no tool asks for input.
   - The release is **0.4.0**.
-- 2026-12-02 â€” **Round 2.** The developer answered "continue", taken as accepting every recommendation.
+- 2026-12-02 — **Round 2.** The developer answered "continue", taken as accepting every recommendation.
   - **Which form a `tasks/*` request gets.** A request with protocol version 2026-07-28 gets the extension's form,
     or -32021 if it does not declare the extension. Other requests get the 2025-11-25 form. `tasks/result` and
     `tasks/list` under 2026-07-28 get -32601.
@@ -66,7 +66,7 @@
     notifications are deferred.
   - **Cancel.** A cancelled extension task has no `result`. What the convert undid, or could not undo, goes in
     `statusMessage`. The status becomes `cancelled` at once, as in 0.3.0, which the extension allows.
-- 2026-12-02 â€” **Round 3.** The developer took every recommendation.
+- 2026-12-02 — **Round 3.** The developer took every recommendation.
   - **When the threshold counts.** A call becomes a task once it has passed its checks and has run for the
     threshold. Time spent waiting behind another synchronous build counts, and the status message says the task
     waits.
@@ -84,7 +84,28 @@
   - **Proof.** End-to-end tests over the host's stdio, with a test client that speaks 2026-07-28 and declares the
     extension on `tools/call`. At the release, the proxy check of Claude Code is repeated and recorded. There is no
     eval round, since no agent would get a task.
-- 2026-12-02 â€” **Gaps filled for review.** Authorization and integrations follow 0.3.0 unchanged (marked *filled*).
+- 2026-12-02 — **Gaps filled for review.** Authorization and integrations follow 0.3.0 unchanged (marked *filled*).
+- 2026-12-03 — **Slice 0 spikes.** I ran them with a raw client that speaks 2026-07-28 over SDK 2.4.0
+  (`ExtensionSpikeTests`).
+  - **Request shape.** A 2026-07-28 request carries `io.modelcontextprotocol/protocolVersion`, `clientInfo` and
+    `clientCapabilities` in `params._meta`, where a message filter reads them as JSON. No `initialize` comes first.
+  - **`subscriptions/listen`.** The SDK handles it itself:
+    - the request stays open;
+    - the SDK sends `notifications/subscriptions/acknowledged` with `_meta["io.modelcontextprotocol/subscriptionId"]`
+      set to the listen request's id;
+    - the acknowledgement echoes only the list-changed subscriptions and drops `taskIds` without an error.
+
+    So notifications are possible without replacing the SDK's handling:
+    - the incoming filter records a listen request's `taskIds` under its id;
+    - the outgoing filter adds the known ids to the matching acknowledgement;
+    - `notifications/tasks` go out with the same `subscriptionId` in `_meta`.
+
+    **AC-98 stays in scope.**
+  - **`resultType`.** The SDK adds `resultType: "complete"` to the results it builds, such as `server/discover`, but not
+    to the answers Farol's filters send themselves. The extension's answers set it explicitly.
+  - **Today's handlers.** The 0.3.0 handlers also answer 2026-07-28 `tasks/*` requests, in the 2025-11-25 form, and
+    `tasks/update` gets -32601. Slice 1 routes these requests by protocol version, as the API Contract says.
+  - **The extension's text.** I re-read it, and it matches the facts logged above.
 
 ## Problem
 
@@ -202,7 +223,7 @@ Farol never sends `notifications/progress` for an extension task. The tool's pro
 - `CreateTaskResult` arrives within `TaskAfterSeconds` + 200 ms of the call's admission (p95).
 - `tasks/get` answers in under 50 ms (p95).
 - A call that ends before the threshold takes at most 50 ms more at p95 than the same call in 0.3.0.
-- The CI benchmarks measure these on both corpora with the extension on, and the targets of specs 001â€“003 must still
+- The CI benchmarks measure these on both corpora with the extension on, and the targets of specs 001–003 must still
   be met.
 
 ## Integrations
@@ -221,48 +242,48 @@ Farol never sends `notifications/progress` for an extension task. The tool's pro
 
 ### Extension
 
-- **AC-87** â€” Given tasks on, when a client sends `server/discover`, then the capabilities declare
+- **AC-87** — Given tasks on, when a client sends `server/discover`, then the capabilities declare
   `extensions["io.modelcontextprotocol/tasks"]` as `{}`, and the 0.3.0 `tasks` capability is still there.
-- **AC-88** â€” Given a client that declares the extension on `tools/call`, when `dotnet_build` runs longer than
+- **AC-88** — Given a client that declares the extension on `tools/call`, when `dotnet_build` runs longer than
   `TaskAfterSeconds`, then:
   - the answer is a `CreateTaskResult` with `resultType: "task"` and status `working`;
   - a `tasks/get` sent right after it resolves;
   - polling ends `completed`, with a `result` equal to the synchronous result.
-- **AC-89** â€” Given the same client, when a call of the four tools ends before the threshold, or is refused by its
+- **AC-89** — Given the same client, when a call of the four tools ends before the threshold, or is refused by its
   checks (arguments, `--read-only`), then the answer is the synchronous result and no task exists.
-- **AC-90** â€” Given a request that does not declare the extension on `tools/call`, as Claude Code 2.1.312 sends it,
+- **AC-90** — Given a request that does not declare the extension on `tools/call`, as Claude Code 2.1.312 sends it,
   then no task is ever returned, however long the call runs.
-- **AC-91** â€” Given an extension task, when the client sends `tasks/cancel`, then:
+- **AC-91** — Given an extension task, when the client sends `tasks/cancel`, then:
   - the answer is an empty result with `resultType: "complete"`;
   - `tasks/get` reports `cancelled`;
   - a test task's test host stops within 5 s;
   - a convert task cancelled after its first write puts the files back, and its `statusMessage` says so.
-- **AC-92** â€” Given a tool result with `isError: true`, then the extension task ends `completed` with that result.
+- **AC-92** — Given a tool result with `isError: true`, then the extension task ends `completed` with that result.
   Given a call that ends with a JSON-RPC error, then the task ends `failed`, with `error`.
-- **AC-93** â€” Given protocol 2026-07-28:
+- **AC-93** — Given protocol 2026-07-28:
   - `tasks/get`, `tasks/cancel` and `tasks/update` without the declaration get -32021, with
     `data.requiredCapabilities`;
   - `tasks/result` and `tasks/list` get -32601;
   - an unknown id, a 2025-11-25 task's id and an expired id get -32602.
-- **AC-94** â€” Given an extension task holding a workspace, then any build or test of it is refused with `conflict`,
+- **AC-94** — Given an extension task holding a workspace, then any build or test of it is refused with `conflict`,
   naming the task: a synchronous call, a 2025-11-25 task or an extension call. An extension call that waits behind a
   synchronous build past the threshold becomes a task whose status message says it waits.
-- **AC-95** â€” Given `tasks/update` for a known task, then the answer is an empty acknowledgement and the task is
+- **AC-95** — Given `tasks/update` for a known task, then the answer is an empty acknowledgement and the task is
   unchanged.
-- **AC-96** â€” Given `Farol:Tasks=false`, then `server/discover` declares no tasks extension and every call answers
+- **AC-96** — Given `Farol:Tasks=false`, then `server/discover` declares no tasks extension and every call answers
   synchronously. Given `Farol:TaskAfterSeconds=0`, then every admitted call of the four tools that declares the
   extension becomes a task.
-- **AC-97** â€” Given the 0.3.0 task tests, then they all pass unchanged, in the 2025-11-25 form.
-- **AC-98** â€” *Only if slice 0 keeps notifications.* Given `subscriptions/listen` with `taskIds` and the declaration,
+- **AC-97** — Given the 0.3.0 task tests, then they all pass unchanged, in the 2025-11-25 form.
+- **AC-98** — *Only if slice 0 keeps notifications.* Given `subscriptions/listen` with `taskIds` and the declaration,
   then the server acknowledges the ids it knows, and sends `notifications/tasks` with the full task at each status
   change. It never sends `notifications/progress` for an extension task.
-- **AC-99** â€” Given the host over stdio and a client that speaks 2026-07-28 and declares the extension on
+- **AC-99** — Given the host over stdio and a client that speaks 2026-07-28 and declares the extension on
   `tools/call`, then a build task and a test task are created, followed, cancelled and read, end to end.
 
 ### Release
 
-- **AC-100** â€” Given 0.4.0, then:
-  - the benchmarks meet the targets of this spec and of specs 001â€“003 on both corpora;
+- **AC-100** — Given 0.4.0, then:
+  - the benchmarks meet the targets of this spec and of specs 001–003 on both corpora;
   - the release smoke tests repeat the proxy check of Claude Code, and record whether it declares the extension on
     `tools/call` and whether it gets a task;
   - the version, CHANGELOG, README, wiki and `server.json` say 0.4.0.
