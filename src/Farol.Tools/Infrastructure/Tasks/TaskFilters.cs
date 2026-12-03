@@ -18,6 +18,9 @@ namespace Farol.Tools.Infrastructure.Tasks;
 /// <item><c>tasks/get</c>, <c>tasks/result</c>, <c>tasks/list</c> and <c>tasks/cancel</c> are answered here.</item>
 /// <item>The outgoing side adds the capability and each supported tool's <c>execution.taskSupport</c>, keeps the
 /// task calls' responses, and turns their progress into status messages and notifications.</item>
+/// <item>Requests of protocol 2026-07-28 get the tasks extension instead (spec 004): a <c>tools/call</c> that declares
+/// it becomes a task the server decides on, and <c>tasks/get</c>, <c>tasks/cancel</c> and <c>tasks/update</c> answer
+/// in the extension's form. Each task answers only in the form it was created in.</item>
 /// </list>
 /// </summary>
 internal static class TaskFilters
@@ -26,6 +29,15 @@ internal static class TaskFilters
     public const string RelatedTaskMeta = "io.modelcontextprotocol/related-task";
     private const string MethodKey = "farol.task.method";
     private const int PageSize = 50;
+
+    /// <summary>The tasks extension of protocol 2026-07-28 (spec 004).</summary>
+    public const string Extension = "io.modelcontextprotocol/tasks";
+    public const string ExtensionProtocol = "2026-07-28";
+    private const string ProtocolVersionMeta = "io.modelcontextprotocol/protocolVersion";
+    private const string ClientCapabilitiesMeta = "io.modelcontextprotocol/clientCapabilities";
+
+    /// <summary>The error for a request that lacks a capability it needs (protocol 2026-07-28).</summary>
+    private const int MissingCapability = -32021;
 
     /// <summary>The tools that run as tasks when asked; every other tool declares no task support.</summary>
     public static IReadOnlySet<string> Supported { get; } = new HashSet<string>(StringComparer.Ordinal)
@@ -54,6 +66,12 @@ internal static class TaskFilters
             return;
         }
 
+        if (IsExtensionProtocol(request) && request.Method is RequestMethods.ToolsCall or "tasks/get" or "tasks/cancel" or "tasks/update" or "tasks/result" or "tasks/list")
+        {
+            await ExtensionAsync(next, context, request, registry, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         switch (request.Method)
         {
             case RequestMethods.Initialize or RequestMethods.ServerDiscover or RequestMethods.ToolsList:
@@ -61,7 +79,7 @@ internal static class TaskFilters
                 await next(context, cancellationToken).ConfigureAwait(false);
                 return;
             case RequestMethods.ToolsCall when request.Params is JsonObject p && p["task"] is not null:
-                await StartAsync(next, context, request, p, registry, cancellationToken).ConfigureAwait(false);
+                await StartAsync(next, context, request, p, registry, TaskForm.Classic, cancellationToken).ConfigureAwait(false);
                 return;
             case "tasks/get":
                 await AnswerAsync(context, request, Get(context, request, registry), cancellationToken).ConfigureAwait(false);
@@ -103,12 +121,14 @@ internal static class TaskFilters
                         return;
                     }
 
-                    if (running.Progress(progress["message"] is JsonValue m && m.TryGetValue<string>(out var text) ? text : null, registry.Time.GetUtcNow()) && running.Visible)
+                    if (running.Progress(progress["message"] is JsonValue m && m.TryGetValue<string>(out var text) ? text : null, registry.Time.GetUtcNow())
+                        && running.Visible && running.Form == TaskForm.Classic)
                     {
                         await NotifyAsync(running).ConfigureAwait(false);
                     }
 
-                    if (running.ClientProgressToken is null)
+                    // An extension task never sends notifications/progress: its progress is the status message.
+                    if (running.ClientProgressToken is null || (running.Form == TaskForm.Extension && running.Visible))
                     {
                         return;
                     }
@@ -136,6 +156,13 @@ internal static class TaskFilters
         }
         else if (result["capabilities"] is JsonObject capabilities)
         {
+            if (method is RequestMethods.ServerDiscover)
+            {
+                var extensions = capabilities["extensions"] as JsonObject ?? [];
+                extensions[Extension] = new JsonObject();
+                capabilities["extensions"] = extensions;
+            }
+
             capabilities["tasks"] = new JsonObject
             {
                 ["list"] = new JsonObject(),
@@ -145,7 +172,7 @@ internal static class TaskFilters
         }
     }
 
-    private static async Task StartAsync(McpMessageHandler next, MessageContext context, JsonRpcRequest request, JsonObject parameters, TaskRegistry registry, CancellationToken cancellationToken)
+    private static async Task StartAsync(McpMessageHandler next, MessageContext context, JsonRpcRequest request, JsonObject parameters, TaskRegistry registry, TaskForm form, CancellationToken cancellationToken)
     {
         var tool = parameters["name"] is JsonValue name && name.TryGetValue<string>(out var n) ? n : null;
         if (tool is null || !Supported.Contains(tool))
@@ -155,13 +182,14 @@ internal static class TaskFilters
             return;
         }
 
-        long? ttl = parameters["task"] is JsonObject t && t["ttl"] is JsonValue v && v.TryGetValue<double>(out var ms) ? (long)ms : null;
+        // The extension has no ttl from the client: the server sets ttlMs.
+        long? ttl = form == TaskForm.Classic && parameters["task"] is JsonObject t && t["ttl"] is JsonValue v && v.TryGetValue<double>(out var ms) ? (long)ms : null;
         var call = (JsonObject)parameters.DeepClone();
         call.Remove("task");
         var meta = call["_meta"] as JsonObject ?? [];
         var clientToken = meta["progressToken"]?.DeepClone();
         var task = new FarolTask(TaskRegistry.NewId(), TaskRegistry.SessionOf(context.Server), tool, registry.Ttl(ttl), TaskRegistry.PollInterval,
-            registry.Time.GetUtcNow(), context.Server, clientToken);
+            registry.Time.GetUtcNow(), context.Server, clientToken, form);
         meta["progressToken"] = FarolTask.RunPrefix + task.Id;
         call["_meta"] = meta;
 
@@ -187,13 +215,113 @@ internal static class TaskFilters
 
         registry.Publish(task);
         // The task as it was when created; a call that already ended shows its status at the client's first tasks/get.
-        var created = task.ToJson();
+        var created = form == TaskForm.Classic ? task.ToJson() : task.ToExtensionJson(withOutcome: false);
         created["status"] = FarolTask.Working;
         created.Remove("statusMessage");
         created["lastUpdatedAt"] = created["createdAt"]!.DeepClone();
         // The task runs from here on: the client gets it even if its request was cancelled meanwhile.
-        await AnswerAsync(context, request, new JsonObject { ["task"] = created }, CancellationToken.None).ConfigureAwait(false);
-        _ = NotifyWhenEndedAsync(task);
+        if (form == TaskForm.Classic)
+        {
+            await AnswerAsync(context, request, new JsonObject { ["task"] = created }, CancellationToken.None).ConfigureAwait(false);
+            _ = NotifyWhenEndedAsync(task);
+        }
+        else
+        {
+            // CreateTaskResult: the task's fields at the top level.
+            var answer = new JsonObject { ["resultType"] = "task" };
+            foreach (var (key, value) in created)
+            {
+                answer[key] = value?.DeepClone();
+            }
+
+            await AnswerAsync(context, request, answer, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// A request of protocol 2026-07-28 or later, which carries its version in <c>_meta</c>: its tasks are the
+    /// extension's (spec 004).
+    /// </summary>
+    private static bool IsExtensionProtocol(JsonRpcRequest request) =>
+        Meta(request)?[ProtocolVersionMeta] is JsonValue v && v.TryGetValue<string>(out var version)
+        && string.CompareOrdinal(version, ExtensionProtocol) >= 0;
+
+    /// <summary>Whether the request itself declares the extension; earlier declarations do not count.</summary>
+    private static bool DeclaresExtension(JsonRpcRequest request) =>
+        Meta(request)?[ClientCapabilitiesMeta] is JsonObject capabilities
+        && capabilities["extensions"] is JsonObject extensions
+        && extensions[Extension] is JsonObject;
+
+    private static JsonObject? Meta(JsonRpcRequest request) => request.Params is JsonObject p ? p["_meta"] as JsonObject : null;
+
+    /// <summary>
+    /// <c>tools/call</c> and <c>tasks/*</c> under 2026-07-28. A call that declares the extension, of a tool that runs
+    /// as a task, becomes an extension task once admitted; any other call runs as without tasks. <c>tasks/result</c>
+    /// and <c>tasks/list</c> do not exist there.
+    /// </summary>
+    private static async Task ExtensionAsync(McpMessageHandler next, MessageContext context, JsonRpcRequest request, TaskRegistry registry, CancellationToken cancellationToken)
+    {
+        if (request.Method is RequestMethods.ToolsCall)
+        {
+            if (DeclaresExtension(request) && request.Params is JsonObject call
+                && call["name"] is JsonValue name && name.TryGetValue<string>(out var tool) && Supported.Contains(tool))
+            {
+                await StartAsync(next, context, request, call, registry, TaskForm.Extension, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await next(context, cancellationToken).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        object answer;
+        if (request.Method is "tasks/result" or "tasks/list")
+        {
+            answer = Error(McpErrorCode.MethodNotFound,
+                $"{request.Method} is not part of the tasks extension of protocol 2026-07-28: tasks/get returns a task's result.");
+        }
+        else if (!DeclaresExtension(request))
+        {
+            answer = new JsonRpcErrorDetail
+            {
+                Code = MissingCapability,
+                Message = $"{request.Method} needs the {Extension} extension, declared in this request's _meta.",
+                Data = new JsonObject { ["requiredCapabilities"] = new JsonObject { ["extensions"] = new JsonObject { [Extension] = new JsonObject() } } },
+            };
+        }
+        else if (Find(context, request, registry, out var problem, TaskForm.Extension) is not { } task)
+        {
+            answer = problem!;
+        }
+        else
+        {
+            switch (request.Method)
+            {
+                case "tasks/get":
+                    answer = Complete(task.ToExtensionJson(withOutcome: true));
+                    break;
+                case "tasks/cancel":
+                    // Cooperative and never an error for a known task: an ended task keeps its status.
+                    task.Cancel(registry.Time.GetUtcNow());
+                    answer = Complete([]);
+                    break;
+                default:
+                    // tasks/update: no tool asks for input, so its answers are acknowledged and ignored.
+                    answer = Complete([]);
+                    break;
+            }
+        }
+
+        await AnswerAsync(context, request, answer, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A result the filter sends itself: the SDK adds <c>resultType</c> only to its own (spec 004 log).</summary>
+    private static JsonObject Complete(JsonObject result)
+    {
+        result["resultType"] = "complete";
+        return result;
     }
 
     /// <summary>Runs the call to its end in the background; its response is kept by <see cref="Outgoing"/>.</summary>
@@ -309,7 +437,7 @@ internal static class TaskFilters
         return task.ToJson();
     }
 
-    private static FarolTask? Find(MessageContext context, JsonRpcRequest request, TaskRegistry registry, out JsonRpcErrorDetail? problem)
+    private static FarolTask? Find(MessageContext context, JsonRpcRequest request, TaskRegistry registry, out JsonRpcErrorDetail? problem, TaskForm form = TaskForm.Classic)
     {
         var id = request.Params is JsonObject p && p["taskId"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
         if (id is null)
@@ -318,10 +446,12 @@ internal static class TaskFilters
             return null;
         }
 
-        var task = registry.Find(TaskRegistry.SessionOf(context.Server), id, out var expired);
+        var task = registry.Find(TaskRegistry.SessionOf(context.Server), id, out var expired, form);
         problem = task is not null ? null : Error(McpErrorCode.InvalidParams, expired
             ? $"Task '{id}' expired: an ended task is kept for its ttl. Run the call again."
-            : $"Unknown task '{id}'. tasks/list gives this session's tasks.");
+            : form == TaskForm.Classic
+                ? $"Unknown task '{id}'. tasks/list gives this session's tasks."
+                : $"Unknown task '{id}': not a task this session created under the tasks extension.");
         return task;
     }
 

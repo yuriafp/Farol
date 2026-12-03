@@ -106,6 +106,25 @@
   - **Today's handlers.** The 0.3.0 handlers also answer 2026-07-28 `tasks/*` requests, in the 2025-11-25 form, and
     `tasks/update` gets -32601. Slice 1 routes these requests by protocol version, as the API Contract says.
   - **The extension's text.** I re-read it, and it matches the facts logged above.
+- 2026-12-03 — **Slice 1, the extension core.** I made these choices while building it (`ExtensionCoreTests`):
+  - **Until slice 2,** an extension call becomes a task as soon as it is admitted, as `TaskAfterSeconds=0` will.
+    The threshold comes with slice 2.
+  - **Expiry.** `ttlMs` counts from creation, as the extension says. A task that ends after its ttl is still kept
+    one minute after it ends, so the client's next poll finds its result.
+  - **Forms stay apart everywhere.** The 2025-11-25 `tasks/list` lists only 2025-11-25 tasks. An expired id is
+    "expired" only in its own form; in the other form it is "Unknown task", as AC-93 allows.
+  - **Tools without task support.** A 2026-07-28 call of any other tool runs synchronously, even when it declares the
+    extension. The server decides, so there is no -32601 as with a 2025-11-25 `task`.
+  - **Progress.** The client's progress token gets the call's progress only until the task exists. After that, the
+    progress is the task's status message only.
+  - **A cancelled extension task** has the tool's own after-cancel text as its status message (a convert says what it
+    restored). Slice 2 checks this end to end (AC-91).
+  - **`server/discover` only.** The extension entry goes on `server/discover`. `initialize` belongs to 2025-11-25,
+    so it keeps only `capabilities.tasks`.
+  - **The SDK adds `_meta.serverInfo`** to every result, the filters' own answers included, so an acknowledgement
+    is `resultType` plus that `_meta`.
+  - **Tests.** `Farol.Tools` now shows its internals to `Farol.Tools.Tests`, so `FarolTask` and `TaskRegistry` are
+    tested directly. This covers the JSON-RPC error that ends a task `failed`, and expiry on a manual clock.
 
 ## Problem
 

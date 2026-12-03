@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -22,8 +24,9 @@ internal sealed class FarolTask
     private JsonNode? _result;
     private JsonRpcErrorDetail? _error;
 
-    public FarolTask(string id, string session, string tool, TimeSpan ttl, TimeSpan pollInterval, DateTimeOffset now, McpServer server, JsonNode? clientProgressToken)
+    public FarolTask(string id, string session, string tool, TimeSpan ttl, TimeSpan pollInterval, DateTimeOffset now, McpServer server, JsonNode? clientProgressToken, TaskForm form = TaskForm.Classic)
     {
+        Form = form;
         Id = id;
         Session = session;
         Tool = tool;
@@ -43,6 +46,9 @@ internal sealed class FarolTask
     public long Sequence { get; } = Interlocked.Increment(ref s_created);
 
     public string Id { get; }
+
+    /// <summary>The protocol the task was created in, which is the only one it answers to.</summary>
+    public TaskForm Form { get; }
 
     /// <summary>The session that created the task; no other session can see it.</summary>
     public string Session { get; }
@@ -113,7 +119,10 @@ internal sealed class FarolTask
         }
     }
 
-    /// <summary>The call's response: the task completes, or fails when the result is an error.</summary>
+    /// <summary>
+    /// The call's response: the task completes. A result with <c>isError</c> fails a 2025-11-25 task; the extension
+    /// keeps <c>failed</c> for JSON-RPC errors, so there it completes (spec 004, AC-92).
+    /// </summary>
     public void Respond(JsonNode? result, DateTimeOffset now)
     {
         lock (_gate)
@@ -122,7 +131,7 @@ internal sealed class FarolTask
             if (Status == Working)
             {
                 var isError = result is JsonObject o && o["isError"] is JsonValue v && v.TryGetValue<bool>(out var e) && e;
-                End(isError ? Failed : Completed, null, now);
+                End(isError && Form == TaskForm.Classic ? Failed : Completed, null, now);
             }
         }
     }
@@ -136,7 +145,16 @@ internal sealed class FarolTask
         lock (_gate)
         {
             _result = result;
-            if (failed)
+            if (Form == TaskForm.Extension)
+            {
+                // A cancelled extension task has no result, so its status message says what the cancel did (spec 004).
+                if (FirstText(result) is { } text)
+                {
+                    StatusMessage = text;
+                    LastUpdatedAt = now;
+                }
+            }
+            else if (failed)
             {
                 StatusMessage = "Cancelled, but the cancel could not undo everything; tasks/result says what is left.";
                 LastUpdatedAt = now;
@@ -226,6 +244,49 @@ internal sealed class FarolTask
             return json;
         }
     }
+
+    /// <summary>
+    /// The task as the 2026-07-28 extension writes it: <c>ttlMs</c> and <c>pollIntervalMs</c>, and with
+    /// <paramref name="withOutcome"/> the <c>result</c> of a completed task or the <c>error</c> of a failed one, as
+    /// <c>tasks/get</c> returns them inline.
+    /// </summary>
+    public JsonObject ToExtensionJson(bool withOutcome)
+    {
+        lock (_gate)
+        {
+            var json = new JsonObject
+            {
+                ["taskId"] = Id,
+                ["status"] = Status,
+            };
+            if (StatusMessage is not null)
+            {
+                json["statusMessage"] = StatusMessage;
+            }
+
+            json["createdAt"] = Timestamp(CreatedAt);
+            json["lastUpdatedAt"] = Timestamp(LastUpdatedAt);
+            json["ttlMs"] = (long)Ttl.TotalMilliseconds;
+            json["pollIntervalMs"] = (long)PollInterval.TotalMilliseconds;
+            if (withOutcome && Status == Completed && _result is JsonObject result)
+            {
+                var copy = (JsonObject)result.DeepClone();
+                copy.Remove("resultType");
+                json["result"] = copy;
+            }
+            else if (withOutcome && Status == Failed && _error is { } error)
+            {
+                json["error"] = JsonSerializer.SerializeToNode(error, McpJsonUtilities.DefaultOptions);
+            }
+
+            return json;
+        }
+    }
+
+    private static string? FirstText(JsonNode? result) =>
+        result is JsonObject { } o && o["content"] is JsonArray content
+            ? content.OfType<JsonObject>().Select(c => c["text"] is JsonValue t && t.TryGetValue<string>(out var s) ? s : null).FirstOrDefault(s => s is not null)
+            : null;
 
     private void End(string status, string? message, DateTimeOffset now)
     {

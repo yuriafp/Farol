@@ -29,6 +29,9 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
 
     public static TimeSpan PollInterval { get; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>How long an extension task that ran past its ttl is still kept after it ended.</summary>
+    public static TimeSpan MinimumAfterEnd { get; } = TimeSpan.FromMinutes(1);
+
     /// <summary>The retention setting, within 1 to 1440 minutes.</summary>
     public TimeSpan Retention => TimeSpan.FromMinutes(Math.Clamp(options.Value.TaskRetentionMinutes, 1, FarolEngineOptions.MaxTaskRetentionMinutes));
 
@@ -64,11 +67,14 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
 
     public FarolTask? FindRun(RequestId id) => _runs.TryGetValue(id, out var task) ? task : null;
 
-    /// <summary>The session's task with this id; <paramref name="expired"/> when it was dropped.</summary>
-    public FarolTask? Find(string session, string id, out bool expired)
+    /// <summary>
+    /// The session's task with this id, in this form; <paramref name="expired"/> when it was dropped. A task of the
+    /// other form is unknown here (spec 004).
+    /// </summary>
+    public FarolTask? Find(string session, string id, out bool expired, TaskForm form = TaskForm.Classic)
     {
         Purge();
-        if (_tasks.TryGetValue(id, out var task) && task.Session == session)
+        if (_tasks.TryGetValue(id, out var task) && task.Session == session && task.Form == form)
         {
             expired = false;
             return task;
@@ -76,17 +82,17 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
 
         lock (_expiredGate)
         {
-            expired = _expired.Contains(Key(session, id));
+            expired = _expired.Contains(Key(session, id, form));
         }
 
         return null;
     }
 
-    /// <summary>The session's tasks, newest first.</summary>
+    /// <summary>The session's 2025-11-25 tasks, newest first: the extension has no <c>tasks/list</c>.</summary>
     public IReadOnlyList<FarolTask> List(string session)
     {
         Purge();
-        return [.. _tasks.Values.Where(t => t.Session == session).OrderByDescending(t => t.Sequence)];
+        return [.. _tasks.Values.Where(t => t.Session == session && t.Form == TaskForm.Classic).OrderByDescending(t => t.Sequence)];
     }
 
     /// <summary>
@@ -110,7 +116,7 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
         foreach (var task in _tasks.Values)
         {
             // A cancelled task whose call still runs (a convert undoing its writes) is kept until the call returns.
-            if (task.EndedAt is { } ended && ended + task.Ttl <= now && task.Finished.IsCompleted)
+            if (task.EndedAt is { } ended && ExpiresAt(task, ended) <= now && task.Finished.IsCompleted)
             {
                 Drop(task);
             }
@@ -134,7 +140,7 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
 
         lock (_expiredGate)
         {
-            var key = Key(task.Session, task.Id);
+            var key = Key(task.Session, task.Id, task.Form);
             if (_expired.Add(key))
             {
                 _expiredOrder.Enqueue(key);
@@ -147,5 +153,16 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
         }
     }
 
-    private static string Key(string session, string id) => $"{session}\n{id}";
+    /// <summary>
+    /// A 2025-11-25 task is kept its ttl after it ended. The extension counts <c>ttlMs</c> from creation, so a task
+    /// that ran past it is still kept <see cref="MinimumAfterEnd"/> after it ended, for the client's next poll (spec
+    /// 004 log).
+    /// </summary>
+    private static DateTimeOffset ExpiresAt(FarolTask task, DateTimeOffset ended) => task.Form == TaskForm.Classic
+        ? ended + task.Ttl
+        : Later(task.CreatedAt + task.Ttl, ended + MinimumAfterEnd);
+
+    private static DateTimeOffset Later(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
+
+    private static string Key(string session, string id, TaskForm form) => $"{session}\n{id}\n{form}";
 }

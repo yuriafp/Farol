@@ -26,6 +26,9 @@ public sealed class RawMcpClient : IAsyncDisposable
     private int _nextId;
     private bool _modern;
 
+    /// <summary>Whether the next requests speak protocol 2026-07-28; switching it mixes both forms in one session.</summary>
+    public bool Modern { get => _modern; set => _modern = value; }
+
     private RawMcpClient(Func<Task> stopServer, Stream toServer, Stream fromServer)
     {
         _stopServer = stopServer;

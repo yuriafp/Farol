@@ -11,6 +11,10 @@
     <PackageReference Include="ModelContextProtocol" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Farol.Tools.Tests" />
+  </ItemGroup>
+
   <!-- The skills the server serves are the plugin's files, byte for byte (spec 003, AC-84). -->
   <ItemGroup>
     <EmbeddedResource Include="../../plugins/farol/skills/modernize/SKILL.md" LogicalName="Farol.Skills.modernize.md" />
