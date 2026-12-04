@@ -75,7 +75,7 @@ public sealed class RawMcpClient : IAsyncDisposable
     }
 
     /// <summary>The Farol host as a client launches it: <c>dotnet Farol.Host.dll</c> with <paramref name="arguments"/>, over stdio.</summary>
-    public static async Task<RawMcpClient> StartProcessAsync(IEnumerable<string> arguments, CancellationToken cancellationToken)
+    public static async Task<RawMcpClient> StartProcessAsync(IEnumerable<string> arguments, CancellationToken cancellationToken, bool modern = false)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -112,6 +112,7 @@ public sealed class RawMcpClient : IAsyncDisposable
             },
             process.StandardInput.BaseStream,
             process.StandardOutput.BaseStream);
+        client._modern = modern;
         await client.InitializeAsync(cancellationToken);
         return client;
     }

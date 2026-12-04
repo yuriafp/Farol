@@ -159,6 +159,12 @@
     ends between the `CreateTaskResult` and the listen would never be notified.
   - **The end of a listen.** A `notifications/cancelled` for the listen's id drops the subscription. The SDK still
     closes the listen.
+- 2026-12-04 — **Slice 4, end to end.** `ExtensionStdioEndToEndTests` starts the host as a client does. It sets
+  `--Farol:TaskAfterSeconds 0.5`, so that a build and a test outlast the threshold even on a fast runner. It speaks
+  2026-07-28 over stdio and declares the extension on its calls. A build task is followed by `tasks/get` and
+  `notifications/tasks`, a test task is cancelled, and another test task's result is read inline. It runs on the
+  legacy fixture where Visual Studio's MSBuild is, and on the modern fixture elsewhere, as the 0.3.0 stdio test does.
+  The test needed one change outside it: the raw client can now start the host in 2026-07-28 mode.
 
 ## Problem
 
