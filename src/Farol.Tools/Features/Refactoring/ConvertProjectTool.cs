@@ -53,7 +53,8 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             var session = workspaces.GetSession(workspace);
             var task = TaskCall.Current;
             var owner = task?.ToString() ?? $"A {Tool} call";
-            using var claim = !apply ? null : task is null ? builds.ClaimForConversion(session.Target, owner) : builds.ClaimForTask(session.Target, owner);
+            // An extension call converts as a synchronous one does: the claim it takes at once already names its task.
+            using var claim = !apply ? null : task is null or { Form: TaskForm.Extension } ? builds.ClaimForConversion(session.Target, owner) : builds.ClaimForTask(session.Target, owner);
             task?.Admit();
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
             var matches = snapshot.Projects.FindByName((project ?? string.Empty).Trim());

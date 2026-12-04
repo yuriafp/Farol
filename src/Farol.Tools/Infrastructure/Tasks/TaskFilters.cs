@@ -60,6 +60,16 @@ internal static class TaskFilters
 
     private static McpMessageHandler Incoming(McpMessageHandler next) => async (context, cancellationToken) =>
     {
+        // An extension call runs under a request id of its own: cancelling the client's request stops it only until it
+        // becomes a task; after that, only tasks/cancel does (spec 004).
+        if (context.JsonRpcMessage is JsonRpcNotification { Method: NotificationMethods.CancelledNotification, Params: JsonObject cancelled }
+            && Registry(context) is { } tasks && cancelled["requestId"] is { } cancelledId
+            && tasks.FindRequest(TaskRegistry.SessionOf(context.Server), cancelledId.ToJsonString()) is { } pending)
+        {
+            pending.CancelRequest();
+            return;
+        }
+
         if (context.JsonRpcMessage is not JsonRpcRequest request || Registry(context) is not { } registry)
         {
             await next(context, cancellationToken).ConfigureAwait(false);
@@ -194,31 +204,59 @@ internal static class TaskFilters
         call["_meta"] = meta;
 
         request.Context ??= new JsonRpcMessageContext();
-        var taskCall = new TaskCall(task.Id, tool);
+        var taskCall = new TaskCall(task.Id, tool, form);
         taskCall.Attach(request.Context);
         var admitted = taskCall.Admitted;
+        var session = TaskRegistry.SessionOf(context.Server);
+        var requestKey = RequestKey(request.Id);
         context.JsonRpcMessage = new JsonRpcRequest { Id = task.RunId, Method = request.Method, Params = call, Context = request.Context };
         registry.Track(task);
-        var run = RunAsync(next, context, task, taskCall, registry);
-
-        // Admission completes its waiters asynchronously, so a call that ends at once can finish first: what counts is
-        // whether it was admitted, not which one completed first.
-        await Task.WhenAny(admitted, run).ConfigureAwait(false);
-        if (!admitted.IsCompleted)
+        if (form == TaskForm.Extension)
         {
-            // Refused by its checks, or done before it said it started: the answer a call without a task gets.
-            registry.Untrack(task);
-            var (result, error) = task.Outcome();
-            await AnswerAsync(context, request, error is null ? result : Error(error), cancellationToken).ConfigureAwait(false);
-            return;
+            registry.TrackRequest(session, requestKey, task);
         }
 
-        registry.Publish(task);
+        try
+        {
+            var run = RunAsync(next, context, task, taskCall, registry);
+
+            // Admission completes its waiters asynchronously, so a call that ends at once can finish first: what counts is
+            // whether it was admitted, not which one completed first.
+            await Task.WhenAny(admitted, run).ConfigureAwait(false);
+            if (admitted.IsCompleted && form == TaskForm.Extension && !await BecomesTaskAsync(run, registry).ConfigureAwait(false))
+            {
+                // Ended within the threshold: the answer is the call's own.
+                await AnswerSynchronouslyAsync(context, request, task, registry, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (!admitted.IsCompleted || !registry.Publish(task))
+            {
+                // Refused by its checks, done before it said it started, or its request cancelled: answered as a call
+                // without a task.
+                await AnswerSynchronouslyAsync(context, request, task, registry, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
+        finally
+        {
+            if (form == TaskForm.Extension)
+            {
+                registry.UntrackRequest(session, requestKey);
+            }
+        }
+
+        // From here on, it holds the workspace as a task: other builds and tests of it are refused naming it.
+        taskCall.BecomeTask();
+
         // The task as it was when created; a call that already ended shows its status at the client's first tasks/get.
         var created = form == TaskForm.Classic ? task.ToJson() : task.ToExtensionJson(withOutcome: false);
         created["status"] = FarolTask.Working;
-        created.Remove("statusMessage");
-        created["lastUpdatedAt"] = created["createdAt"]!.DeepClone();
+        if (form == TaskForm.Classic)
+        {
+            created.Remove("statusMessage");
+            created["lastUpdatedAt"] = created["createdAt"]!.DeepClone();
+        }
         // The task runs from here on: the client gets it even if its request was cancelled meanwhile.
         if (form == TaskForm.Classic)
         {
@@ -237,6 +275,45 @@ internal static class TaskFilters
             await AnswerAsync(context, request, answer, CancellationToken.None).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Waits for an admitted extension call to end within the threshold (spec 004). True when it still runs then, or the
+    /// threshold is 0: the server makes it a task, and from that decision on the answer is the task.
+    /// </summary>
+    private static async Task<bool> BecomesTaskAsync(Task run, TaskRegistry registry)
+    {
+        var threshold = registry.TaskAfter;
+        if (threshold <= TimeSpan.Zero)
+        {
+            return true;
+        }
+
+        using var stop = new CancellationTokenSource();
+        var elapsed = Task.Delay(threshold, registry.Time, stop.Token);
+        var first = await Task.WhenAny(run, elapsed).ConfigureAwait(false);
+        await stop.CancelAsync().ConfigureAwait(false);
+        return first != run;
+    }
+
+    /// <summary>
+    /// Answers a call that did not become a task as a call without one: its result or error. A request the client
+    /// cancelled gets no answer.
+    /// </summary>
+    private static async Task AnswerSynchronouslyAsync(MessageContext context, JsonRpcRequest request, FarolTask task, TaskRegistry registry, CancellationToken cancellationToken)
+    {
+        registry.Untrack(task);
+        if (task.CancelledByRequest)
+        {
+            return;
+        }
+
+        await task.Finished.ConfigureAwait(false);
+        var (result, error) = task.Outcome();
+        await AnswerAsync(context, request, error is null ? result : Error(error), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A request id as its JSON text, the same for a request and a <c>notifications/cancelled</c> naming it.</summary>
+    private static string RequestKey(RequestId id) => JsonSerializer.Serialize(id, McpJsonUtilities.DefaultOptions);
 
     /// <summary>
     /// A request of protocol 2026-07-28 or later, which carries its version in <c>_meta</c>: its tasks are the

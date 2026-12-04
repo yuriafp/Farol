@@ -136,9 +136,18 @@ public sealed class RawMcpClient : IAsyncDisposable
     }
 
     /// <summary>Sends a request and returns the whole response message (<c>result</c> or <c>error</c>).</summary>
-    public async Task<JsonObject> RequestAsync(string method, JsonObject? parameters, CancellationToken cancellationToken)
+    public Task<JsonObject> RequestAsync(string method, JsonObject? parameters, CancellationToken cancellationToken) =>
+        Send(method, parameters, cancellationToken).Response;
+
+    /// <summary>Sends a request and gives its id at once, for a <c>notifications/cancelled</c> naming it.</summary>
+    public (string Id, Task<JsonObject> Response) Send(string method, JsonObject? parameters, CancellationToken cancellationToken)
     {
         var id = $"r{Interlocked.Increment(ref _nextId)}";
+        return (id, SendAsync(id, method, parameters, cancellationToken));
+    }
+
+    private async Task<JsonObject> SendAsync(string id, string method, JsonObject? parameters, CancellationToken cancellationToken)
+    {
         var response = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = response;
         var message = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method };

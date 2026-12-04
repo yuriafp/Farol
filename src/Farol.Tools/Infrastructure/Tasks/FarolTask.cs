@@ -79,7 +79,22 @@ internal sealed class FarolTask
     public JsonNode? ClientProgressToken { get; }
 
     /// <summary>Whether the call passed its checks and the client was told about the task.</summary>
-    public bool Visible { get; set; }
+    public bool Visible { get; private set; }
+
+    /// <summary>Makes the task visible, unless the client cancelled its request first.</summary>
+    public bool TryBecomeVisible()
+    {
+        lock (_gate)
+        {
+            if (CancelledByRequest)
+            {
+                return false;
+            }
+
+            Visible = true;
+            return true;
+        }
+    }
 
     public CancellationTokenSource Cancellation { get; } = new();
 
@@ -186,6 +201,29 @@ internal sealed class FarolTask
             }
 
             End(Cancelled, "Cancelled by the client.", now);
+        }
+
+        Cancellation.Cancel();
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the client cancelled its original request before the call became a task (spec 004): the call stops and
+    /// the request gets no answer, as any cancelled request.
+    /// </summary>
+    public bool CancelledByRequest { get; private set; }
+
+    /// <summary>The client cancelled the original request: honoured only before the task is visible.</summary>
+    public bool CancelRequest()
+    {
+        lock (_gate)
+        {
+            if (Visible || Status != Working)
+            {
+                return false;
+            }
+
+            CancelledByRequest = true;
         }
 
         Cancellation.Cancel();

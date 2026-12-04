@@ -32,7 +32,7 @@ public sealed partial class BuildTool(WorkspaceManager workspaces, BuildRunner b
             permissions.Demand("build", "Use dotnet_check to find compiler errors without building.");
             var session = workspaces.GetSession(workspace);
             var task = TaskCall.Current;
-            using var claim = task is null ? null : builds.ClaimForTask(session.Target, task.ToString());
+            using var claim = task?.ClaimWorkspace(() => builds.ClaimForTask(session.Target, task.ToString()), () => builds.ClaimAtSwitch(session.Target, task.ToString()));
             task?.Admit();
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
             var projectFile = project is null ? null : ProjectFile(snapshot, project);

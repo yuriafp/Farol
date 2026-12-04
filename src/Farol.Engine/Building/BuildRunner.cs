@@ -39,24 +39,27 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
     /// </summary>
     /// <remarks>
     /// Synchronous calls wait for each other's turn, as they always did. A task (<paramref name="task"/>, its
-    /// <see cref="ClaimForTask"/> held) never waits behind another call in this process, and a synchronous call made while
-    /// a task holds the workspace is refused with <c>conflict</c> naming it (spec 003).
+    /// <see cref="ClaimForTask"/> held) never waits behind another call in this process, and a call made while another
+    /// task holds the workspace is refused with <c>conflict</c> naming it (spec 003). An extension call (spec 004) names
+    /// its task too, but holds no claim until it becomes one: until then it waits like a synchronous call, and says so.
     /// </remarks>
     internal async Task<IDisposable> AcquireAsync(WorkspaceTarget target, IProgress<string>? progress, CancellationToken cancellationToken, string? task = null)
     {
         var gate = _gates.GetOrAdd(target.Path, _ => new SemaphoreSlim(1, 1));
-        if (task is null)
+        lock (_claims)
         {
-            lock (_claims)
+            if (_claims.TryGetValue(target.Path, out var holder) && holder != task)
             {
-                if (_claims.TryGetValue(target.Path, out var holder))
-                {
-                    throw Busy(target, holder);
-                }
+                throw Busy(target, holder);
             }
         }
 
-        await gate.WaitAsync(cancellationToken);
+        if (!await gate.WaitAsync(0, cancellationToken))
+        {
+            progress?.Report($"waiting for another build or test run of {target.DisplayName} to end");
+            await gate.WaitAsync(cancellationToken);
+        }
+
         try
         {
             return new Turn(gate, await HoldTurnFileAsync(target, progress, cancellationToken));
@@ -82,6 +85,25 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
     /// the workspace refuses the conversion before it writes anything.
     /// </summary>
     public IDisposable ClaimForConversion(WorkspaceTarget target, string owner) => Take(target, owner, waitForRunning: true);
+
+    /// <summary>
+    /// Claims the workspace for a call that has just become a task under the tasks extension (spec 004), whether it
+    /// already runs, waits for its turn or has not got there yet. Null when another task holds the workspace: the call
+    /// is then refused when it asks for its turn.
+    /// </summary>
+    public IDisposable? ClaimAtSwitch(WorkspaceTarget target, string task)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        lock (_claims)
+        {
+            if (!_claims.TryAdd(target.Path, task))
+            {
+                return null;
+            }
+        }
+
+        return new Claim(this, target.Path);
+    }
 
     private Claim Take(WorkspaceTarget target, string owner, bool waitForRunning)
     {

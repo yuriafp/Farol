@@ -47,6 +47,8 @@ internal static class Help
           --Farol:AnalyzerTimeoutSeconds <n>  How long one check's analyzers may run. Default: 10.
           --Farol:Tasks false              Declare no MCP task support; every call runs synchronously.
           --Farol:TaskRetentionMinutes <n> How long an ended task keeps its result. Default: 60; 1 to 1440.
+          --Farol:TaskAfterSeconds <n>     Under the 2026-07-28 tasks extension, how long a build, test, load
+                                           or convert runs before it becomes a task. Default: 2; 0 always.
           --Farol:Loader auto|msbuild|heuristic  Which loader opens workspaces. Default: auto (MSBuild when it
                                            can evaluate every project, else classic projects are read directly).
           --Farol:Binlog <path>            Load the workspace from a build's binary log (.binlog): the projects as

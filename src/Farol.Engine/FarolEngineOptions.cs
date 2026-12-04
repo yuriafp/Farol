@@ -84,6 +84,15 @@ public sealed class FarolEngineOptions
 
     public const int MaxTaskRetentionMinutes = 1440;
 
+    /// <summary>
+    /// Under the tasks extension of MCP 2026-07-28 (spec 004), how long an admitted call of a task tool runs before the
+    /// server makes it a task, in seconds (0 to <see cref="MaxTaskAfterSeconds"/>). A call that ends sooner answers
+    /// with its result; 0 makes every admitted call a task. 2025-11-25 tasks are created at once, as the client asks.
+    /// </summary>
+    public double TaskAfterSeconds { get; set; } = 2;
+
+    public const double MaxTaskAfterSeconds = 3600;
+
     /// <summary>Global MSBuild properties for design-time builds, e.g. Configuration=Release.</summary>
     public IDictionary<string, string> MSBuildProperties { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }

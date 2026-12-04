@@ -125,6 +125,23 @@
     is `resultType` plus that `_meta`.
   - **Tests.** `Farol.Tools` now shows its internals to `Farol.Tools.Tests`, so `FarolTask` and `TaskRegistry` are
     tested directly. This covers the JSON-RPC error that ends a task `failed`, and expiry on a manual clock.
+- 2026-12-04 — **Slice 2, the threshold.** I made these choices (`ExtensionThresholdTests`):
+  - **The threshold counts from admission.** That is when the tool has passed its checks: arguments,
+    `--read-only` and the workspace it names. A build or test is admitted before it waits for the load or for its
+    turn, so both waits count.
+  - **Waiting is reported.** A call that waits for another build or test of the workspace in this process now
+    reports "waiting for another build or test run of … to end". This is the status message AC-94 asks for. A
+    synchronous call sends the same message as progress, which is new in 0.4.0 and harmless.
+  - **The claim at the switch.** Until the switch, an extension build or test holds no claim and waits for its turn
+    like a synchronous call. If another task holds the workspace, it is refused with `conflict` naming that task. At
+    the switch it claims the workspace for its task, even while it still waits for its turn, so later calls are
+    refused naming it. An extension convert claims at once, as a synchronous convert does, under its task's name.
+  - **Cancelling the original request.** The call runs under a request id of its own, so the filter catches
+    `notifications/cancelled` for the original id itself. Before the switch, it stops the call, and the request gets
+    no answer. After the switch, it is ignored. The switch and the cancel are decided under one lock, so exactly one
+    of them wins.
+  - **`CreateTaskResult` keeps the status message** it has at the switch (the waiting message, for one). Its status
+    is `working` even if the call ended during the switch; `tasks/get` then shows `completed`.
 
 ## Problem
 

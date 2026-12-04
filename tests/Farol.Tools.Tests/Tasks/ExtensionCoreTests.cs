@@ -11,7 +11,7 @@ namespace Farol.Tools.Tests.Tasks;
 
 /// <summary>
 /// Spec 004, slice 1: the core of the 2026-07-28 tasks extension (AC-87, AC-92, AC-93, AC-95), on calls that become a
-/// task when admitted. The threshold that keeps short calls synchronous is slice 2's.
+/// task when admitted (`Farol:TaskAfterSeconds=0`). The threshold itself is `ExtensionThresholdTests`.
 /// </summary>
 public sealed class ExtensionCoreTests
 {
@@ -21,10 +21,13 @@ public sealed class ExtensionCoreTests
 
     private static JsonObject Status => new() { ["action"] = "status" };
 
+    /// <summary>Every admitted call becomes a task at once.</summary>
+    private static void Immediately(FarolEngineOptions options) => options.TaskAfterSeconds = 0;
+
     [Fact]
     public async Task AC87_server_discover_declares_the_extension_next_to_the_tasks_capability()
     {
-        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, modern: true);
+        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, Immediately, modern: true);
 
         var capabilities = (JsonObject)client.Initialized["capabilities"]!;
         Assert.Equal("{}", capabilities["extensions"]?[Extension]?.ToJsonString());
@@ -45,7 +48,7 @@ public sealed class ExtensionCoreTests
     [Fact]
     public async Task An_extension_task_returns_its_result_inline_in_tasks_get()
     {
-        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, modern: true);
+        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, Immediately, modern: true);
         client.DeclaresTasksOnCalls = false;
         var synchronous = await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", Status), Ct);
         client.DeclaresTasksOnCalls = true;
@@ -74,7 +77,7 @@ public sealed class ExtensionCoreTests
     [Fact]
     public async Task AC90_a_call_without_the_declaration_never_becomes_a_task()
     {
-        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, modern: true);
+        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, Immediately, modern: true);
         client.DeclaresTasksOnCalls = false;
 
         var result = await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", Status), Ct);
@@ -87,7 +90,7 @@ public sealed class ExtensionCoreTests
     [Fact]
     public async Task AC89_a_call_refused_by_its_checks_answers_synchronously()
     {
-        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, modern: true);
+        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, Immediately, modern: true);
 
         var result = await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", new JsonObject { ["action"] = new JsonObject() }), Ct);
 
@@ -98,7 +101,7 @@ public sealed class ExtensionCoreTests
     [Fact]
     public async Task AC92_a_result_with_isError_completes_the_extension_task()
     {
-        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, modern: true);
+        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, Immediately, modern: true);
 
         // A convert is admitted before it looks for its project, so an unknown one fails as a tool result.
         var created = await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_convert_project", new JsonObject { ["project"] = "NoSuchProject", ["kind"] = "sdk_style" }), Ct);
@@ -138,7 +141,7 @@ public sealed class ExtensionCoreTests
     [Fact]
     public async Task AC93_tasks_requests_without_the_declaration_get_32021()
     {
-        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, modern: true);
+        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, Immediately, modern: true);
         var id = (string)(await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", Status), Ct))["taskId"]!;
         client.DeclaresTasks = false;
 
@@ -153,7 +156,7 @@ public sealed class ExtensionCoreTests
     [Fact]
     public async Task AC93_tasks_result_and_tasks_list_do_not_exist_in_the_extension()
     {
-        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, modern: true);
+        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, Immediately, modern: true);
         var id = (string)(await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", Status), Ct))["taskId"]!;
 
         Assert.Equal(-32601, (int?)(await client.RequestAsync("tasks/result", new JsonObject { ["taskId"] = id }, Ct))["error"]?["code"]);
@@ -163,7 +166,7 @@ public sealed class ExtensionCoreTests
     [Fact]
     public async Task AC93_unknown_ids_and_the_other_forms_tasks_get_32602()
     {
-        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct);
+        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, Immediately);
         var classic = (string)(await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", Status, []), Ct))["task"]!["taskId"]!;
         client.Modern = true;
         var extension = (string)(await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", Status), Ct))["taskId"]!;
@@ -184,7 +187,7 @@ public sealed class ExtensionCoreTests
     [Fact]
     public async Task AC95_tasks_update_acknowledges_and_leaves_the_task_unchanged()
     {
-        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, modern: true);
+        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, Immediately, modern: true);
         var id = (string)(await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", Status), Ct))["taskId"]!;
         var before = await WaitForEndAsync(client, id);
 
@@ -198,7 +201,7 @@ public sealed class ExtensionCoreTests
     [Fact]
     public async Task Tasks_cancel_acknowledges_cancels_a_working_task_and_leaves_an_ended_one()
     {
-        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, modern: true);
+        await using var client = await RawMcpClient.StartAsync(TestPaths.ModernDirectory, Ct, Immediately, modern: true);
         var load = (string)(await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", new JsonObject { ["action"] = "load" }), Ct))["taskId"]!;
 
         var cancel = await client.ResultAsync("tasks/cancel", new JsonObject { ["taskId"] = load }, Ct);

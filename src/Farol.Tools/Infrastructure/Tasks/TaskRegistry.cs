@@ -19,6 +19,7 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
 
     private readonly ConcurrentDictionary<string, FarolTask> _tasks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<RequestId, FarolTask> _runs = new();
+    private readonly ConcurrentDictionary<string, FarolTask> _requests = new(StringComparer.Ordinal);
     private readonly object _expiredGate = new();
     private readonly Queue<string> _expiredOrder = new();
     private readonly HashSet<string> _expired = new(StringComparer.Ordinal);
@@ -51,13 +52,32 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
     /// <summary>Tracks a task's call from before it starts, so its response is caught even when it comes back at once.</summary>
     public void Track(FarolTask task) => _runs[task.RunId] = task;
 
-    /// <summary>Makes a tracked task visible to <c>tasks/*</c>.</summary>
-    public void Publish(FarolTask task)
+    /// <summary>Makes a tracked task visible to <c>tasks/*</c>; false when the client cancelled its request first.</summary>
+    public bool Publish(FarolTask task)
     {
-        task.Visible = true;
+        if (!task.TryBecomeVisible())
+        {
+            return false;
+        }
+
         _tasks[task.Id] = task;
         Purge();
+        return true;
     }
+
+    /// <summary>The threshold of extension calls (spec 004), within 0 to 3600 s.</summary>
+    public TimeSpan TaskAfter => TimeSpan.FromSeconds(Math.Clamp(options.Value.TaskAfterSeconds, 0, FarolEngineOptions.MaxTaskAfterSeconds));
+
+    /// <summary>
+    /// Remembers an extension call by its original request id until it becomes a task or ends, so that cancelling the
+    /// request stops it until then (spec 004).
+    /// </summary>
+    public void TrackRequest(string session, string requestId, FarolTask task) => _requests[Key(session, requestId, TaskForm.Extension)] = task;
+
+    public void UntrackRequest(string session, string requestId) => _requests.TryRemove(Key(session, requestId, TaskForm.Extension), out _);
+
+    public FarolTask? FindRequest(string session, string requestId) =>
+        _requests.TryGetValue(Key(session, requestId, TaskForm.Extension), out var task) ? task : null;
 
     /// <summary>Forgets a call that ended before it became a task (refused by its checks).</summary>
     public void Untrack(FarolTask task) => _runs.TryRemove(task.RunId, out _);

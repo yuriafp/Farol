@@ -138,7 +138,7 @@ public sealed class BuildAndTestTaskTests
     }
 
     /// <summary>The modern fixture with one more test, which writes its process id next to the solution and then waits.</summary>
-    private static async Task<FixtureCopy> SlowTestCopyAsync()
+    internal static async Task<FixtureCopy> SlowTestCopyAsync()
     {
         var copy = FixtureCopy.Create(TestPaths.ModernDirectory);
         var pidFile = copy.PathOf("slow.pid").Replace("\\", "\\\\", StringComparison.Ordinal);
