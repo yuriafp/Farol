@@ -136,6 +136,9 @@
     like a synchronous call. If another task holds the workspace, it is refused with `conflict` naming that task. At
     the switch it claims the workspace for its task, even while it still waits for its turn, so later calls are
     refused naming it. An extension convert claims at once, as a synchronous convert does, under its task's name.
+  - **The conflict is checked before admission.** CI showed that an extension build could pass its checks, wait for
+    the load past the threshold, and become a task that then failed with `conflict`. So an extension build or test
+    is now refused before admission when a task holds the workspace, as a 2025-11-25 task is by its claim.
   - **Cancelling the original request.** The call runs under a request id of its own, so the filter catches
     `notifications/cancelled` for the original id itself. Before the switch, it stops the call, and the request gets
     no answer. After the switch, it is ignored. The switch and the cancel are decided under one lock, so exactly one

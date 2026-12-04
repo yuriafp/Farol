@@ -40,14 +40,16 @@ internal sealed class TaskCall(string id, string tool, TaskForm form = TaskForm.
     /// <summary>
     /// Claims the workspace as a task does: at once for a 2025-11-25 task (<paramref name="now"/>), and when an
     /// extension call becomes a task (<paramref name="atSwitch"/>), so that until then it waits like a synchronous call.
+    /// An extension call first runs <paramref name="check"/>, which refuses it when another task holds the workspace.
     /// </summary>
-    public IDisposable? ClaimWorkspace(Func<IDisposable> now, Func<IDisposable?> atSwitch)
+    public IDisposable? ClaimWorkspace(Func<IDisposable> now, Func<IDisposable?> atSwitch, Action check)
     {
         if (Form == TaskForm.Classic)
         {
             return now();
         }
 
+        check();
         var claim = new SwitchClaim(atSwitch);
         lock (_claims)
         {

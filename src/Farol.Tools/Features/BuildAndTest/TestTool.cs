@@ -40,7 +40,7 @@ public sealed partial class TestTool(WorkspaceManager workspaces, TestRunner tes
             var root = workspaces.RootDirectory;
             var session = workspaces.GetSession(workspace, SymbolLocator.LocationPath(affectedBy));
             var task = TaskCall.Current;
-            using var claim = task?.ClaimWorkspace(() => builds.ClaimForTask(session.Target, task.ToString()), () => builds.ClaimAtSwitch(session.Target, task.ToString()));
+            using var claim = task?.ClaimWorkspace(() => builds.ClaimForTask(session.Target, task.ToString()), () => builds.ClaimAtSwitch(session.Target, task.ToString()), () => builds.ThrowIfClaimed(session.Target));
             task?.Admit();
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
 

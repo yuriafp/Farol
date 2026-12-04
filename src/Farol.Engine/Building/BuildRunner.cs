@@ -87,6 +87,23 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
     public IDisposable ClaimForConversion(WorkspaceTarget target, string owner) => Take(target, owner, waitForRunning: true);
 
     /// <summary>
+    /// Refuses with <c>conflict</c>, naming the task, when a task holds the workspace: an extension call checks this
+    /// before it is admitted (spec 004), as a 2025-11-25 task does with its claim, so it never becomes a task only to
+    /// be refused.
+    /// </summary>
+    public void ThrowIfClaimed(WorkspaceTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        lock (_claims)
+        {
+            if (_claims.TryGetValue(target.Path, out var holder))
+            {
+                throw Busy(target, holder);
+            }
+        }
+    }
+
+    /// <summary>
     /// Claims the workspace for a call that has just become a task under the tasks extension (spec 004), whether it
     /// already runs, waits for its turn or has not got there yet. Null when another task holds the workspace: the call
     /// is then refused when it asks for its turn.
