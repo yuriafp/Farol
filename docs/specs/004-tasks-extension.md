@@ -145,6 +145,20 @@
     of them wins.
   - **`CreateTaskResult` keeps the status message** it has at the switch (the waiting message, for one). Its status
     is `working` even if the call ended during the switch; `tasks/get` then shows `completed`.
+- 2026-12-04 — **Slice 3, notifications** (`ExtensionNotificationTests`), as the slice 0 spike planned.
+  - **The listen.** A `subscriptions/listen` with `notifications.taskIds` that declares the extension is recorded
+    under its request id, then handed to the SDK. The SDK keeps it open and acknowledges it. The outgoing filter then
+    adds to that acknowledgement the ids of this session's extension tasks it knows; others are dropped, as the SDK
+    drops unknown subscriptions. Without the declaration, such a listen gets -32021, as the API Contract says.
+  - **The notification.** `notifications/tasks` carries the task as `tasks/get` returns it, without `resultType`,
+    plus the listen's `subscriptionId` in `_meta`. It goes out:
+    - at each progress message, at most once per second;
+    - on `tasks/cancel`;
+    - when the call has returned, which also carries a convert's final status message.
+  - **A task that already ended** when the listen is acknowledged gets its state at once. Without this, a call that
+    ends between the `CreateTaskResult` and the listen would never be notified.
+  - **The end of a listen.** A `notifications/cancelled` for the listen's id drops the subscription. The SDK still
+    closes the listen.
 
 ## Problem
 

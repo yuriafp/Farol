@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using Farol.Engine;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
@@ -20,6 +21,7 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
     private readonly ConcurrentDictionary<string, FarolTask> _tasks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<RequestId, FarolTask> _runs = new();
     private readonly ConcurrentDictionary<string, FarolTask> _requests = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Subscription> _subscriptions = new(StringComparer.Ordinal);
     private readonly object _expiredGate = new();
     private readonly Queue<string> _expiredOrder = new();
     private readonly HashSet<string> _expired = new(StringComparer.Ordinal);
@@ -78,6 +80,41 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
 
     public FarolTask? FindRequest(string session, string requestId) =>
         _requests.TryGetValue(Key(session, requestId, TaskForm.Extension), out var task) ? task : null;
+
+    /// <summary>
+    /// A <c>subscriptions/listen</c> asking for task notifications (spec 004, AC-98), by its request id, which the SDK
+    /// writes as the <c>subscriptionId</c> of its acknowledgement. It keeps the ids of this session's extension tasks
+    /// it named, known when it was acknowledged.
+    /// </summary>
+    public sealed record Subscription(string Session, string Key, JsonNode Id, IReadOnlyList<string> Requested)
+    {
+        public HashSet<string> TaskIds { get; } = new(StringComparer.Ordinal);
+    }
+
+    public void Subscribe(Subscription subscription) => _subscriptions[Key(subscription.Session, subscription.Key, TaskForm.Extension)] = subscription;
+
+    public Subscription? FindSubscription(string session, string key) =>
+        _subscriptions.TryGetValue(Key(session, key, TaskForm.Extension), out var subscription) ? subscription : null;
+
+    public bool Unsubscribe(string session, string key) => _subscriptions.TryRemove(Key(session, key, TaskForm.Extension), out _);
+
+    /// <summary>The subscriptions that follow a task.</summary>
+    public IReadOnlyList<Subscription> SubscriptionsOf(FarolTask task)
+    {
+        var found = new List<Subscription>();
+        foreach (var subscription in _subscriptions.Values)
+        {
+            lock (subscription.TaskIds)
+            {
+                if (subscription.Session == task.Session && subscription.TaskIds.Contains(task.Id))
+                {
+                    found.Add(subscription);
+                }
+            }
+        }
+
+        return found;
+    }
 
     /// <summary>Forgets a call that ended before it became a task (refused by its checks).</summary>
     public void Untrack(FarolTask task) => _runs.TryRemove(task.RunId, out _);
