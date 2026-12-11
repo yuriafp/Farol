@@ -8,7 +8,8 @@ namespace Farol.Benchmarks;
 /// One benchmark of one corpus against a running server: load, warm symbol queries, find_references, and dotnet_check
 /// after single-file edits, with the spec 001 targets (Non-Functional Requirements, AC-35); dotnet_check with the
 /// projects' analyzers (spec 002, AC-59); and, after the server stops, new servers answering from the index the first
-/// one wrote (AC-53); and tasks (spec 003): a tools/call with <c>task</c> answered within 200 ms, tasks/get within 50 ms.
+/// one wrote (AC-53); and tasks (specs 003 and 004): a tools/call that declares the 2026-07-28 tasks extension answered
+/// with a task within 200 ms (TaskAfterSeconds 0), tasks/get within 50 ms.
 /// </summary>
 internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer server, int rounds, TextWriter progress)
 {
@@ -22,7 +23,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
 
     public Series Startup { get; } = new("Server start to the first dotnet_find_symbols answer, from the index", 2000);
 
-    public Series TaskCreation { get; } = new("Task created (tools/call with task)", 200);
+    public Series TaskCreation { get; } = new("Task created (tools/call under the tasks extension)", 200);
 
     public Series TaskGet { get; } = new("tasks/get", 50);
 
