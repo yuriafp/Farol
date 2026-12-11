@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using ModelContextProtocol.Client;
+using ModelContextProtocol.Extensions.Tasks;
 using ModelContextProtocol.Protocol;
 
 namespace Farol.Benchmarks;
@@ -12,11 +12,6 @@ namespace Farol.Benchmarks;
 /// </summary>
 internal sealed class FarolServer : IAsyncDisposable
 {
-    /// <summary>The tasks extension of protocol 2026-07-28 (spec 004), which the SDK's client speaks with Farol.</summary>
-    private const string TasksExtension = "io.modelcontextprotocol/tasks";
-
-    private const string ClientCapabilitiesMeta = "io.modelcontextprotocol/clientCapabilities";
-
     private readonly Process _process;
     private readonly Task _stderr;
 
@@ -89,46 +84,40 @@ internal sealed class FarolServer : IAsyncDisposable
     }
 
     /// <summary>
-    /// A tools/call under the tasks extension of protocol 2026-07-28 (spec 004): the request declares the extension and
-    /// the server decides; with TaskAfterSeconds 0 it answers a <c>CreateTaskResult</c>. The task's id, or the text of
-    /// the answer that is not one.
+    /// A tools/call under the tasks extension of protocol 2026-07-28 (spec 004), sent by the SDK's own tasks client
+    /// (ModelContextProtocol.Extensions.Tasks): the request declares the extension and the server decides; with
+    /// TaskAfterSeconds 0 it answers a <c>CreateTaskResult</c>. The task's id, or the text of the answer that is not one.
     /// </summary>
     public async Task<TaskAnswer> CallTaskAsync(string tool, Dictionary<string, object?> arguments, CancellationToken cancellationToken)
     {
-        var parameters = new JsonObject
+        var call = new CallToolRequestParams
         {
-            ["name"] = tool,
-            ["arguments"] = JsonSerializer.SerializeToNode(arguments),
-        };
-        var (result, elapsed) = await RequestAsync("tools/call", parameters, cancellationToken);
-        var text = result?["content"] is JsonArray content
-            ? string.Join('\n', content.OfType<JsonObject>().Select(c => (string?)c["text"]))
-            : result?.ToJsonString() ?? "";
-        var taskId = (string?)result?["resultType"] == "task" ? (string?)result?["taskId"] : null;
-        return new TaskAnswer(elapsed, taskId, text);
-    }
-
-    /// <summary>
-    /// A raw request that declares the tasks extension, for the task methods the client library does not call itself:
-    /// under 2026-07-28 a request counts only if it declares the extension itself. The SDK adds the protocol version and
-    /// client info to <c>_meta</c> and merges these capabilities into its own.
-    /// </summary>
-    public async Task<(JsonNode? Result, TimeSpan Elapsed)> RequestAsync(string method, JsonObject parameters, CancellationToken cancellationToken)
-    {
-        if (parameters["_meta"] is not JsonObject meta)
-        {
-            meta = [];
-            parameters["_meta"] = meta;
-        }
-
-        meta[ClientCapabilitiesMeta] = new JsonObject
-        {
-            ["extensions"] = new JsonObject { [TasksExtension] = new JsonObject() },
+            Name = tool,
+            Arguments = arguments.ToDictionary(a => a.Key, a => JsonSerializer.SerializeToElement(a.Value)),
         };
         var clock = Stopwatch.StartNew();
-        var response = await Client.SendRequestAsync(new JsonRpcRequest { Method = method, Params = parameters }, cancellationToken);
-        return (response.Result, clock.Elapsed);
+        var answer = await Client.CallToolAsTaskAsync(call, cancellationToken);
+        clock.Stop();
+        if (answer.TaskCreated is { } created)
+        {
+            return new TaskAnswer(clock.Elapsed, created.TaskId, "");
+        }
+
+        var text = string.Join('\n', (answer.Result?.Content ?? []).OfType<TextContentBlock>().Select(t => t.Text));
+        return new TaskAnswer(clock.Elapsed, null, text);
     }
+
+    /// <summary>tasks/get through the SDK's tasks client, which declares the extension on the request.</summary>
+    public async Task<(McpTaskStatus Status, TimeSpan Elapsed)> GetTaskAsync(string taskId, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
+        var task = await Client.GetTaskAsync(taskId, cancellationToken);
+        return (task.Status, clock.Elapsed);
+    }
+
+    /// <summary>tasks/cancel through the SDK's tasks client.</summary>
+    public async Task CancelTaskAsync(string taskId, CancellationToken cancellationToken) =>
+        await Client.CancelTaskAsync(taskId, cancellationToken);
 
     public async ValueTask DisposeAsync()
     {

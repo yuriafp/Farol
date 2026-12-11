@@ -165,6 +165,11 @@
   `notifications/tasks`, a test task is cancelled, and another test task's result is read inline. It runs on the
   legacy fixture where Visual Studio's MSBuild is, and on the modern fixture elsewhere, as the 0.3.0 stdio test does.
   The test needed one change outside it: the raw client can now start the host in 2026-07-28 mode.
+- 2026-12-11 — **The SDK's tasks package.** The SDK has shipped the extension as
+  `ModelContextProtocol.Extensions.Tasks` since 2.0.0, contrary to the facts logged on 2026-12-02. A spike
+  ([sdk-tasks-package.md](../spikes/sdk-tasks-package.md)) found that its server side makes a task before the tool
+  starts, with no threshold, no workspace claim, no status message, no listen and no 2025-11-25 form. The server keeps
+  Farol's implementation. The benchmarks use the package's client, which checks that it understands Farol's answers.
 
 ## Problem
 
@@ -354,7 +359,7 @@ Farol never sends `notifications/progress` for an extension task. The tool's pro
 | `input_required`, and `tasks/update` with real input | `tasks/update` acknowledges and ignores; no tool asks | A tool needs to ask the client |
 | `notifications/tasks`, only if the slice 0 spike drops them | Polling only | An SDK release handles `subscriptions/listen` task ids, or a client needs pushes |
 | Retiring the 2025-11-25 tasks | Both forms served | No client in use sends 2025-11-25 tasks |
-| Tasks through the SDK's own types | Farol's implementation over message filters | An SDK release ships the extension |
+| Tasks through the SDK's own types | Farol's implementation over message filters; the package's client in the benchmarks (2026-12-11 spike) | The package can run a call synchronously before making it a task, update a task's status message and answer `subscriptions/listen` task ids |
 
 ## Open Questions
 

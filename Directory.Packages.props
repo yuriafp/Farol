@@ -4,7 +4,10 @@
   </PropertyGroup>
 
   <ItemGroup Label="MCP">
-    <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
+    <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
+    <!-- The SDK's tasks extension (2026-07-28). Pins ModelContextProtocol to its own exact version. Used by the
+         benchmarks' client only: its server side does not fit spec 004 (docs/spikes/sdk-tasks-package.md). -->
+    <PackageVersion Include="ModelContextProtocol.Extensions.Tasks" Version="2.4.1" />
   </ItemGroup>
 
   <ItemGroup Label="Roslyn">

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using ModelContextProtocol.Extensions.Tasks;
 
 namespace Farol.Benchmarks;
 
@@ -129,7 +130,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
             {
                 var (status, elapsed) = await GetTaskAsync(id, cancellationToken);
                 TaskGet.Add($"status task {i}, read {poll}", elapsed);
-                if (status != "working")
+                if (status != McpTaskStatus.Working)
                 {
                     break;
                 }
@@ -167,7 +168,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
                 await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken);
             }
 
-            await server.RequestAsync("tasks/cancel", new() { ["taskId"] = id }, cancellationToken);
+            await server.CancelTaskAsync(id, cancellationToken);
         }
     }
 
@@ -184,11 +185,8 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
         return created.TaskId;
     }
 
-    private async Task<(string? Status, TimeSpan Elapsed)> GetTaskAsync(string id, CancellationToken cancellationToken)
-    {
-        var (result, elapsed) = await server.RequestAsync("tasks/get", new() { ["taskId"] = id }, cancellationToken);
-        return ((string?)result?["status"], elapsed);
-    }
+    private Task<(McpTaskStatus Status, TimeSpan Elapsed)> GetTaskAsync(string id, CancellationToken cancellationToken) =>
+        server.GetTaskAsync(id, cancellationToken);
 
     /// <summary>
     /// AC-53: servers started on the indexed workspace, each timed from its process start to its first
