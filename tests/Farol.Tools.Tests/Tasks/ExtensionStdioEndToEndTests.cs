@@ -52,8 +52,10 @@ public sealed class ExtensionStdioEndToEndTests
         Assert.Equal("complete", (string?)(await client.ResultAsync("tasks/cancel", new JsonObject { ["taskId"] = cancelled }, Ct))["resultType"]);
         Assert.Equal("cancelled", (string?)(await client.ResultAsync("tasks/get", new JsonObject { ["taskId"] = cancelled }, Ct))["status"]);
 
-        // A test task run to its end: completed whether the tests pass or not, with the result inline.
-        var tested = await CreateAsync(client, "dotnet_test");
+        // A test task run to its end: completed whether the tests pass or not, with the result inline. The cancelled
+        // task reads "cancelled" at once but holds the workspace until its call has stopped (AC-91 gives it 5 s), and a
+        // test asked for meanwhile is refused with conflict (AC-94): ask again until that call has let it go.
+        var tested = await CreateWhenFreeAsync(client, "dotnet_test", cancelled);
         var ended = await WaitForEndAsync(client, tested);
         Assert.Equal("completed", (string?)ended["status"]);
         Assert.True((int?)ended["result"]?["structuredContent"]?["passed"] > 0, ended.ToJsonString());
@@ -67,6 +69,22 @@ public sealed class ExtensionStdioEndToEndTests
         Assert.Equal("working", (string?)created["status"]);
         return (string)created["taskId"]!;
     }
+
+    private static async Task<string> CreateWhenFreeAsync(RawMcpClient client, string tool, string holder)
+    {
+        var created = await Eventually.MatchesAsync(
+            () => client.ResultAsync("tools/call", RawMcpClient.Call(tool), Ct),
+            answer => !HeldBy(answer, holder),
+            Ct);
+        Assert.True((string?)created["resultType"] == "task", $"{tool} answered without a task: {created.ToJsonString()}");
+        Assert.Equal("working", (string?)created["status"]);
+        return (string)created["taskId"]!;
+    }
+
+    private static bool HeldBy(JsonObject answer, string holder) =>
+        (bool?)answer["isError"] == true
+        && answer["content"] is JsonArray content
+        && content.Any(c => ((string?)c?["text"])?.Contains($"Task {holder} (", StringComparison.Ordinal) == true);
 
     private static async Task<JsonObject> WaitForEndAsync(RawMcpClient client, string id)
     {
