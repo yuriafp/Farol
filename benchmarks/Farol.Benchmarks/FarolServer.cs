@@ -12,6 +12,11 @@ namespace Farol.Benchmarks;
 /// </summary>
 internal sealed class FarolServer : IAsyncDisposable
 {
+    /// <summary>The tasks extension of protocol 2026-07-28 (spec 004), which the SDK's client speaks with Farol.</summary>
+    private const string TasksExtension = "io.modelcontextprotocol/tasks";
+
+    private const string ClientCapabilitiesMeta = "io.modelcontextprotocol/clientCapabilities";
+
     private readonly Process _process;
     private readonly Task _stderr;
 
@@ -57,7 +62,9 @@ internal sealed class FarolServer : IAsyncDisposable
             UseShellExecute = false,
             WorkingDirectory = root,
         };
-        foreach (var argument in new[] { hostAssembly, "--root", root, "--workspace", workspace })
+        // TaskAfterSeconds 0: every call of the task tools that declares the extension becomes a task, so a status task,
+        // which ends at once, is still a task to measure (spec 004, AC-96).
+        foreach (var argument in new[] { hostAssembly, "--root", root, "--workspace", workspace, "--Farol:TaskAfterSeconds", "0" })
         {
             start.ArgumentList.Add(argument);
         }
@@ -81,25 +88,43 @@ internal sealed class FarolServer : IAsyncDisposable
         return new ToolAnswer(clock.Elapsed, text, result.IsError is true);
     }
 
-    /// <summary>A tools/call that asks for a task (spec 003): the task's id, or the text of the answer that is not one.</summary>
+    /// <summary>
+    /// A tools/call under the tasks extension of protocol 2026-07-28 (spec 004): the request declares the extension and
+    /// the server decides; with TaskAfterSeconds 0 it answers a <c>CreateTaskResult</c>. The task's id, or the text of
+    /// the answer that is not one.
+    /// </summary>
     public async Task<TaskAnswer> CallTaskAsync(string tool, Dictionary<string, object?> arguments, CancellationToken cancellationToken)
     {
         var parameters = new JsonObject
         {
             ["name"] = tool,
             ["arguments"] = JsonSerializer.SerializeToNode(arguments),
-            ["task"] = new JsonObject(),
         };
         var (result, elapsed) = await RequestAsync("tools/call", parameters, cancellationToken);
         var text = result?["content"] is JsonArray content
             ? string.Join('\n', content.OfType<JsonObject>().Select(c => (string?)c["text"]))
             : result?.ToJsonString() ?? "";
-        return new TaskAnswer(elapsed, (string?)result?["task"]?["taskId"], text);
+        var taskId = (string?)result?["resultType"] == "task" ? (string?)result?["taskId"] : null;
+        return new TaskAnswer(elapsed, taskId, text);
     }
 
-    /// <summary>A raw request, for the task methods the client library does not call itself.</summary>
+    /// <summary>
+    /// A raw request that declares the tasks extension, for the task methods the client library does not call itself:
+    /// under 2026-07-28 a request counts only if it declares the extension itself. The SDK adds the protocol version and
+    /// client info to <c>_meta</c> and merges these capabilities into its own.
+    /// </summary>
     public async Task<(JsonNode? Result, TimeSpan Elapsed)> RequestAsync(string method, JsonObject parameters, CancellationToken cancellationToken)
     {
+        if (parameters["_meta"] is not JsonObject meta)
+        {
+            meta = [];
+            parameters["_meta"] = meta;
+        }
+
+        meta[ClientCapabilitiesMeta] = new JsonObject
+        {
+            ["extensions"] = new JsonObject { [TasksExtension] = new JsonObject() },
+        };
         var clock = Stopwatch.StartNew();
         var response = await Client.SendRequestAsync(new JsonRpcRequest { Method = method, Params = parameters }, cancellationToken);
         return (response.Result, clock.Elapsed);
