@@ -145,6 +145,26 @@
     of them wins.
   - **`CreateTaskResult` keeps the status message** it has at the switch (the waiting message, for one). Its status
     is `working` even if the call ended during the switch; `tasks/get` then shows `completed`.
+- 2026-12-04 — **Slice 3, notifications** (`ExtensionNotificationTests`), as the slice 0 spike planned.
+  - **The listen.** A `subscriptions/listen` with `notifications.taskIds` that declares the extension is recorded
+    under its request id, then handed to the SDK. The SDK keeps it open and acknowledges it. The outgoing filter then
+    adds to that acknowledgement the ids of this session's extension tasks it knows; others are dropped, as the SDK
+    drops unknown subscriptions. Without the declaration, such a listen gets -32021, as the API Contract says.
+  - **The notification.** `notifications/tasks` carries the task as `tasks/get` returns it, without `resultType`,
+    plus the listen's `subscriptionId` in `_meta`. It goes out:
+    - at each progress message, at most once per second;
+    - on `tasks/cancel`;
+    - when the call has returned, which also carries a convert's final status message.
+  - **A task that already ended** when the listen is acknowledged gets its state at once. Without this, a call that
+    ends between the `CreateTaskResult` and the listen would never be notified.
+  - **The end of a listen.** A `notifications/cancelled` for the listen's id drops the subscription. The SDK still
+    closes the listen.
+- 2026-12-04 — **Slice 4, end to end.** `ExtensionStdioEndToEndTests` starts the host as a client does. It sets
+  `--Farol:TaskAfterSeconds 0.5`, so that a build and a test outlast the threshold even on a fast runner. It speaks
+  2026-07-28 over stdio and declares the extension on its calls. A build task is followed by `tasks/get` and
+  `notifications/tasks`, a test task is cancelled, and another test task's result is read inline. It runs on the
+  legacy fixture where Visual Studio's MSBuild is, and on the modern fixture elsewhere, as the 0.3.0 stdio test does.
+  The test needed one change outside it: the raw client can now start the host in 2026-07-28 mode.
 
 ## Problem
 

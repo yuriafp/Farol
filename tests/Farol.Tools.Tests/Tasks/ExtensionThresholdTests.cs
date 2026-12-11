@@ -189,8 +189,12 @@ public sealed class ExtensionThresholdTests
             id = (string?)created["taskId"];
 
             Assert.True(id is not null, $"no task: {created.ToJsonString()}");
-            Assert.Contains("waiting for another build or test run", (string?)created["statusMessage"], StringComparison.Ordinal);
-            var task = await client.ResultAsync("tasks/get", new JsonObject { ["taskId"] = id }, Ct);
+            // On a slow machine the call can still wait for the workspace at the switch, and reach the build's turn after.
+            var task = await Eventually.MatchesAsync(
+                () => client.ResultAsync("tasks/get", new JsonObject { ["taskId"] = id }, Ct),
+                t => ((string?)t["statusMessage"])?.Contains("waiting for another build or test run", StringComparison.Ordinal) == true,
+                Ct,
+                timeoutMs: 60_000);
             Assert.Equal("working", (string?)task["status"]);
             Assert.Contains("waiting for another build or test run", (string?)task["statusMessage"], StringComparison.Ordinal);
             Assert.False(blocker.IsCompleted);

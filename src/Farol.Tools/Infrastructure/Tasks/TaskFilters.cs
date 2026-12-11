@@ -39,6 +39,13 @@ internal static class TaskFilters
     /// <summary>The error for a request that lacks a capability it needs (protocol 2026-07-28).</summary>
     private const int MissingCapability = -32021;
 
+    private const string ListenMethod = "subscriptions/listen";
+    private const string AcknowledgedNotification = "notifications/subscriptions/acknowledged";
+    private const string SubscriptionIdMeta = "io.modelcontextprotocol/subscriptionId";
+
+    /// <summary>The extension's task notification (spec 004, AC-98).</summary>
+    public const string TasksNotification = "notifications/tasks";
+
     /// <summary>The tools that run as tasks when asked; every other tool declares no task support.</summary>
     public static IReadOnlySet<string> Supported { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -67,6 +74,30 @@ internal static class TaskFilters
             && tasks.FindRequest(TaskRegistry.SessionOf(context.Server), cancelledId.ToJsonString()) is { } pending)
         {
             pending.CancelRequest();
+            return;
+        }
+
+        // A listen the client ends stops its task notifications; the SDK still closes the listen itself.
+        if (context.JsonRpcMessage is JsonRpcNotification { Method: NotificationMethods.CancelledNotification, Params: JsonObject ended }
+            && Registry(context) is { } subscriptions && ended["requestId"] is { } endedId)
+        {
+            subscriptions.Unsubscribe(TaskRegistry.SessionOf(context.Server), endedId.ToJsonString());
+        }
+
+        if (context.JsonRpcMessage is JsonRpcRequest { Method: ListenMethod } listen && Registry(context) is { } listening
+            && listen.Params is JsonObject lp && lp["notifications"] is JsonObject wanted && wanted["taskIds"] is JsonArray taskIds)
+        {
+            if (!DeclaresExtension(listen))
+            {
+                await AnswerAsync(context, listen, MissingExtension(listen.Method), cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            // The SDK keeps the listen open and acknowledges it; the outgoing side adds the task ids it knows.
+            listening.Subscribe(new TaskRegistry.Subscription(
+                TaskRegistry.SessionOf(context.Server), RequestKey(listen.Id), JsonSerializer.SerializeToNode(listen.Id, McpJsonUtilities.DefaultOptions)!,
+                [.. taskIds.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : null).OfType<string>()]));
+            await next(context, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -124,6 +155,20 @@ internal static class TaskFilters
                 case JsonRpcResponse { Result: JsonObject result } when context.Items.TryGetValue(MethodKey, out var method):
                     Declare(method as string, result);
                     break;
+                case JsonRpcNotification { Method: AcknowledgedNotification, Params: JsonObject acknowledged }:
+                    if (Acknowledge(context, registry, acknowledged) is not { } subscription)
+                    {
+                        break;
+                    }
+
+                    await next(context, cancellationToken).ConfigureAwait(false);
+                    // A task that ended before the listen would otherwise never be notified.
+                    foreach (var ended in TerminalTasks(registry, subscription))
+                    {
+                        await NotifyExtensionAsync(registry, ended, subscription).ConfigureAwait(false);
+                    }
+
+                    return;
                 case JsonRpcNotification { Method: NotificationMethods.ProgressNotification, Params: JsonObject progress }
                     when progress["progressToken"] is JsonValue token && token.TryGetValue<string>(out var id) && id.StartsWith(FarolTask.RunPrefix, StringComparison.Ordinal):
                     if (registry.FindRun(new RequestId(id)) is not { } running)
@@ -132,9 +177,9 @@ internal static class TaskFilters
                     }
 
                     if (running.Progress(progress["message"] is JsonValue m && m.TryGetValue<string>(out var text) ? text : null, registry.Time.GetUtcNow())
-                        && running.Visible && running.Form == TaskForm.Classic)
+                        && running.Visible)
                     {
-                        await NotifyAsync(running).ConfigureAwait(false);
+                        await (running.Form == TaskForm.Classic ? NotifyAsync(running) : NotifyExtensionAsync(registry, running)).ConfigureAwait(false);
                     }
 
                     // An extension task never sends notifications/progress: its progress is the status message.
@@ -273,7 +318,19 @@ internal static class TaskFilters
             }
 
             await AnswerAsync(context, request, answer, CancellationToken.None).ConfigureAwait(false);
+            _ = NotifyExtensionWhenEndedAsync(registry, task);
         }
+    }
+
+    private static List<FarolTask> TerminalTasks(TaskRegistry registry, TaskRegistry.Subscription subscription)
+    {
+        string[] ids;
+        lock (subscription.TaskIds)
+        {
+            ids = [.. subscription.TaskIds];
+        }
+
+        return [.. ids.Select(id => registry.Find(subscription.Session, id, out _, TaskForm.Extension)).OfType<FarolTask>().Where(t => t.IsTerminal)];
     }
 
     /// <summary>
@@ -361,12 +418,7 @@ internal static class TaskFilters
         }
         else if (!DeclaresExtension(request))
         {
-            answer = new JsonRpcErrorDetail
-            {
-                Code = MissingCapability,
-                Message = $"{request.Method} needs the {Extension} extension, declared in this request's _meta.",
-                Data = new JsonObject { ["requiredCapabilities"] = new JsonObject { ["extensions"] = new JsonObject { [Extension] = new JsonObject() } } },
-            };
+            answer = MissingExtension(request.Method);
         }
         else if (Find(context, request, registry, out var problem, TaskForm.Extension) is not { } task)
         {
@@ -381,7 +433,11 @@ internal static class TaskFilters
                     break;
                 case "tasks/cancel":
                     // Cooperative and never an error for a known task: an ended task keeps its status.
-                    task.Cancel(registry.Time.GetUtcNow());
+                    if (task.Cancel(registry.Time.GetUtcNow()))
+                    {
+                        await NotifyExtensionAsync(registry, task).ConfigureAwait(false);
+                    }
+
                     answer = Complete([]);
                     break;
                 default:
@@ -392,6 +448,71 @@ internal static class TaskFilters
         }
 
         await AnswerAsync(context, request, answer, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>-32021: the request needs the tasks extension and does not declare it.</summary>
+    private static JsonRpcErrorDetail MissingExtension(string method) => new()
+    {
+        Code = MissingCapability,
+        Message = $"{method} needs the {Extension} extension, declared in this request's _meta.",
+        Data = new JsonObject { ["requiredCapabilities"] = new JsonObject { ["extensions"] = new JsonObject { [Extension] = new JsonObject() } } },
+    };
+
+    /// <summary>
+    /// Completes the SDK's acknowledgement of a listen that asked for tasks with the ids of this session's extension
+    /// tasks it named (spec 004, AC-98). Returns the subscription, whose tasks that already ended get their state at once.
+    /// </summary>
+    private static TaskRegistry.Subscription? Acknowledge(MessageContext context, TaskRegistry registry, JsonObject acknowledged)
+    {
+        if (acknowledged["_meta"] is not JsonObject meta || meta[SubscriptionIdMeta] is not { } id
+            || registry.FindSubscription(TaskRegistry.SessionOf(context.Server), id.ToJsonString()) is not { } subscription)
+        {
+            return null;
+        }
+
+        var known = new JsonArray();
+        lock (subscription.TaskIds)
+        {
+            foreach (var taskId in subscription.Requested)
+            {
+                if (registry.Find(subscription.Session, taskId, out _, TaskForm.Extension) is not null && subscription.TaskIds.Add(taskId))
+                {
+                    known.Add(taskId);
+                }
+            }
+        }
+
+        var notifications = acknowledged["notifications"] as JsonObject ?? [];
+        notifications["taskIds"] = known;
+        acknowledged["notifications"] = notifications;
+        return subscription;
+    }
+
+    /// <summary>
+    /// <c>notifications/tasks</c> to every listen that follows the task: the task as <c>tasks/get</c> returns it, with
+    /// the listen's <c>subscriptionId</c>.
+    /// </summary>
+    private static async Task NotifyExtensionAsync(TaskRegistry registry, FarolTask task, TaskRegistry.Subscription? only = null)
+    {
+        foreach (var subscription in only is null ? registry.SubscriptionsOf(task) : [only])
+        {
+            var notification = task.ToExtensionJson(withOutcome: true);
+            notification["_meta"] = new JsonObject { [SubscriptionIdMeta] = subscription.Id.DeepClone() };
+            try
+            {
+                await task.Server.SendMessageAsync(new JsonRpcNotification { Method = TasksNotification, Params = notification }).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException)
+            {
+                // Notifications are optional; a client gone meanwhile still has tasks/get.
+            }
+        }
+    }
+
+    private static async Task NotifyExtensionWhenEndedAsync(TaskRegistry registry, FarolTask task)
+    {
+        await task.Finished.ConfigureAwait(false);
+        await NotifyExtensionAsync(registry, task).ConfigureAwait(false);
     }
 
     /// <summary>A result the filter sends itself: the SDK adds <c>resultType</c> only to its own (spec 004 log).</summary>
