@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Farol.Engine.Building;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -97,7 +98,17 @@ internal static class TaskFilters
             listening.Subscribe(new TaskRegistry.Subscription(
                 TaskRegistry.SessionOf(context.Server), RequestKey(listen.Id), JsonSerializer.SerializeToNode(listen.Id, McpJsonUtilities.DefaultOptions)!,
                 [.. taskIds.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : null).OfType<string>()]));
-            await next(context, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await next(context, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                // A listen that never opened follows nothing.
+                listening.Unsubscribe(TaskRegistry.SessionOf(context.Server), RequestKey(listen.Id));
+                throw;
+            }
+
             return;
         }
 
@@ -144,6 +155,18 @@ internal static class TaskFilters
     {
         if (Registry(context) is { } registry)
         {
+            var answeredId = context.JsonRpcMessage switch
+            {
+                JsonRpcResponse r => r.Id,
+                JsonRpcError e => e.Id,
+                _ => (RequestId?)null,
+            };
+            if (answeredId is { Id: not null } answered && registry.FindRun(answered) is null)
+            {
+                // A listen that was refused, or that the SDK closed, follows nothing more.
+                registry.Unsubscribe(TaskRegistry.SessionOf(context.Server), RequestKey(answered));
+            }
+
             switch (context.JsonRpcMessage)
             {
                 case JsonRpcResponse response when registry.FindRun(response.Id) is { } task:
@@ -245,12 +268,18 @@ internal static class TaskFilters
         var clientToken = meta["progressToken"]?.DeepClone();
         var task = new FarolTask(TaskRegistry.NewId(), TaskRegistry.SessionOf(context.Server), tool, registry.Ttl(ttl), TaskRegistry.PollInterval,
             registry.Time.GetUtcNow(), context.Server, clientToken, form);
-        meta["progressToken"] = FarolTask.RunPrefix + task.Id;
+        meta["progressToken"] = task.RunToken;
         call["_meta"] = meta;
 
         request.Context ??= new JsonRpcMessageContext();
         var taskCall = new TaskCall(task.Id, tool, form);
         taskCall.Attach(request.Context);
+        if (context.Server.Services?.GetService<BuildRunner>() is { } builds)
+        {
+            // Cancelled, the call may hold the workspace a while longer: a build refused meanwhile says it is stopping.
+            _ = task.Cancellation.Token.Register(() => builds.MarkStopping(taskCall.ToString()));
+        }
+
         var admitted = taskCall.Admitted;
         var session = TaskRegistry.SessionOf(context.Server);
         var requestKey = RequestKey(request.Id);
@@ -271,7 +300,7 @@ internal static class TaskFilters
             if (admitted.IsCompleted && form == TaskForm.Extension && !await BecomesTaskAsync(run, registry).ConfigureAwait(false))
             {
                 // Ended within the threshold: the answer is the call's own.
-                await AnswerSynchronouslyAsync(context, request, task, registry, cancellationToken).ConfigureAwait(false);
+                await AnswerSynchronouslyAsync(context, request, task, cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -279,7 +308,7 @@ internal static class TaskFilters
             {
                 // Refused by its checks, done before it said it started, or its request cancelled: answered as a call
                 // without a task.
-                await AnswerSynchronouslyAsync(context, request, task, registry, cancellationToken).ConfigureAwait(false);
+                await AnswerSynchronouslyAsync(context, request, task, cancellationToken).ConfigureAwait(false);
                 return;
             }
         }
@@ -356,9 +385,10 @@ internal static class TaskFilters
     /// Answers a call that did not become a task as a call without one: its result or error. A request the client
     /// cancelled gets no answer.
     /// </summary>
-    private static async Task AnswerSynchronouslyAsync(MessageContext context, JsonRpcRequest request, FarolTask task, TaskRegistry registry, CancellationToken cancellationToken)
+    private static async Task AnswerSynchronouslyAsync(MessageContext context, JsonRpcRequest request, FarolTask task, CancellationToken cancellationToken)
     {
-        registry.Untrack(task);
+        // The run stays tracked until its call returns (RunAsync forgets it then): a call whose request was cancelled may
+        // still answer later, and that answer, under the run's own id, must be caught rather than reach the client.
         if (task.CancelledByRequest)
         {
             return;
@@ -602,18 +632,21 @@ internal static class TaskFilters
 
     private static object List(MessageContext context, JsonRpcRequest request, TaskRegistry registry)
     {
-        var offset = 0;
+        // The cursor is the creation order of the last task listed: a task created between pages, which goes first,
+        // does not push one already listed onto the next page.
+        var after = long.MaxValue;
         if (request.Params is JsonObject p && p["cursor"] is JsonValue c && c.TryGetValue<string>(out var cursor)
-            && !(int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out offset) && offset >= 0))
+            && !(long.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out after) && after > 0))
         {
             return Error(McpErrorCode.InvalidParams, $"Unknown cursor '{cursor}'; pass the nextCursor of the previous page.");
         }
 
-        var tasks = registry.List(TaskRegistry.SessionOf(context.Server));
-        var page = new JsonObject { ["tasks"] = new JsonArray([.. tasks.Skip(offset).Take(PageSize).Select(t => (JsonNode)t.ToJson())]) };
-        if (offset + PageSize < tasks.Count)
+        var remaining = registry.List(TaskRegistry.SessionOf(context.Server)).Where(t => t.Sequence < after).ToList();
+        var listed = remaining.Take(PageSize).ToList();
+        var page = new JsonObject { ["tasks"] = new JsonArray([.. listed.Select(t => (JsonNode)t.ToJson())]) };
+        if (remaining.Count > PageSize)
         {
-            page["nextCursor"] = (offset + PageSize).ToString(CultureInfo.InvariantCulture);
+            page["nextCursor"] = listed[^1].Sequence.ToString(CultureInfo.InvariantCulture);
         }
 
         return page;

@@ -116,11 +116,18 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
         return found;
     }
 
-    /// <summary>Forgets a call that ended before it became a task (refused by its checks).</summary>
-    public void Untrack(FarolTask task) => _runs.TryRemove(task.RunId, out _);
-
-    /// <summary>Called when a task's call has returned.</summary>
-    public void Finished(FarolTask task) => _runs.TryRemove(task.RunId, out _);
+    /// <summary>
+    /// Called when a task's call has returned: from then on its response, if any, has been caught, so the run is
+    /// forgotten. A call that never became a task is let go of here; a task is when it is dropped.
+    /// </summary>
+    public void Finished(FarolTask task)
+    {
+        _runs.TryRemove(task.RunId, out _);
+        if (!task.Visible)
+        {
+            task.Release();
+        }
+    }
 
     public FarolTask? FindRun(RequestId id) => _runs.TryGetValue(id, out var task) ? task : null;
 
@@ -194,6 +201,8 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
         {
             return;
         }
+
+        task.Release();
 
         lock (_expiredGate)
         {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ModelContextProtocol;
@@ -23,6 +24,7 @@ internal sealed class FarolTask
     private DateTimeOffset _lastNotified = DateTimeOffset.MinValue;
     private JsonNode? _result;
     private JsonRpcErrorDetail? _error;
+    private DateTimeOffset? _endedAt;
 
     public FarolTask(string id, string session, string tool, TimeSpan ttl, TimeSpan pollInterval, DateTimeOffset now, McpServer server, JsonNode? clientProgressToken, TaskForm form = TaskForm.Classic)
     {
@@ -35,7 +37,10 @@ internal sealed class FarolTask
         CreatedAt = LastUpdatedAt = now;
         Server = server;
         ClientProgressToken = clientProgressToken;
-        RunId = new RequestId(RunPrefix + id);
+        // Not the task id, which the client knows: a request of its own could otherwise carry this id and have its
+        // response kept here.
+        RunToken = RunPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        RunId = new RequestId(RunToken);
     }
 
     public const string RunPrefix = "farol-task-";
@@ -58,6 +63,9 @@ internal sealed class FarolTask
     /// <summary>The request id the call runs under, and the progress token it reports with.</summary>
     public RequestId RunId { get; }
 
+    /// <summary><see cref="RunId"/> as text.</summary>
+    public string RunToken { get; }
+
     public TimeSpan Ttl { get; }
 
     public TimeSpan PollInterval { get; }
@@ -66,7 +74,17 @@ internal sealed class FarolTask
 
     public DateTimeOffset LastUpdatedAt { get; private set; }
 
-    public DateTimeOffset? EndedAt { get; private set; }
+    /// <summary>When the task ended; read under the task's lock, as the purge reads it from other threads.</summary>
+    public DateTimeOffset? EndedAt
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _endedAt;
+            }
+        }
+    }
 
     public string Status { get; private set; } = Working;
 
@@ -203,7 +221,7 @@ internal sealed class FarolTask
             End(Cancelled, "Cancelled by the client.", now);
         }
 
-        Cancellation.Cancel();
+        CancelCall();
         return true;
     }
 
@@ -226,7 +244,7 @@ internal sealed class FarolTask
             CancelledByRequest = true;
         }
 
-        Cancellation.Cancel();
+        CancelCall();
         return true;
     }
 
@@ -326,12 +344,33 @@ internal sealed class FarolTask
             ? content.OfType<JsonObject>().Select(c => c["text"] is JsonValue t && t.TryGetValue<string>(out var s) ? s : null).FirstOrDefault(s => s is not null)
             : null;
 
+    /// <summary>Lets go of the cancellation source once the task is dropped and its call has returned.</summary>
+    public void Release()
+    {
+        if (Finished.IsCompleted)
+        {
+            Cancellation.Dispose();
+        }
+    }
+
+    // A task dropped from the registry has its source disposed; a late cancel then has nothing left to stop.
+    private void CancelCall()
+    {
+        try
+        {
+            Cancellation.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
     private void End(string status, string? message, DateTimeOffset now)
     {
         Status = status;
         StatusMessage = message ?? StatusMessage;
         LastUpdatedAt = now;
-        EndedAt = now;
+        _endedAt = now;
     }
 
     private static string Timestamp(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
