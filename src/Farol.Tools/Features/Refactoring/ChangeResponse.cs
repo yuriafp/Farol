@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
@@ -43,8 +42,11 @@ internal static class ChangeResponse
     private const int MaxPreviews = 64;
 
     // The files each preview showed, by tool and arguments, as hashes of their content then: an apply of the same call
-    // refuses when one of them has changed since, instead of writing a change the agent never saw.
-    private static readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, string>> Previews = new(StringComparer.Ordinal);
+    // refuses when one of them has changed since, instead of writing a change the agent never saw. The oldest preview
+    // goes first when there are too many, so the one an agent just saw is still there for its apply.
+    private static readonly Lock PreviewsGate = new();
+    private static readonly Dictionary<string, IReadOnlyDictionary<string, string>> Previews = new(StringComparer.Ordinal);
+    private static readonly LinkedList<string> PreviewOrder = new();
 
     public static async Task<ToolOutput<ChangeOutput>> RespondAsync(
         ChangeRequest request, WorkspaceSession session, WorkspaceManager workspaces, ResponseBuilder text, CancellationToken cancellationToken)
@@ -128,18 +130,40 @@ internal static class ChangeResponse
     /// <summary>Records the files a preview showed, for the apply of the same call to compare with.</summary>
     public static void Remember(string key, CodeActionChanges changes)
     {
-        if (Previews.Count >= MaxPreviews)
+        var fingerprint = Fingerprint(changes);
+        lock (PreviewsGate)
         {
-            Previews.Clear();
-        }
+            if (Previews.ContainsKey(key))
+            {
+                PreviewOrder.Remove(key);
+            }
 
-        Previews[key] = Fingerprint(changes);
+            Previews[key] = fingerprint;
+            PreviewOrder.AddLast(key);
+            while (PreviewOrder.Count > MaxPreviews)
+            {
+                Previews.Remove(PreviewOrder.First!.Value);
+                PreviewOrder.RemoveFirst();
+            }
+        }
     }
 
-    /// <summary>Refuses an apply when a file its preview showed has changed since.</summary>
+    /// <summary>
+    /// Refuses an apply when a file its preview showed has changed since. An apply with no preview before it writes the
+    /// change computed now, after the same check that the files on disk are the ones it was computed from.
+    /// </summary>
     public static void EnsureAsPreviewed(string key, CodeActionChanges changes, string tool, string root)
     {
-        if (Previews.TryRemove(key, out var previewed) && Changed(previewed, Fingerprint(changes)) is { Count: > 0 } changed)
+        IReadOnlyDictionary<string, string>? previewed;
+        lock (PreviewsGate)
+        {
+            if (Previews.Remove(key, out previewed))
+            {
+                PreviewOrder.Remove(key);
+            }
+        }
+
+        if (previewed is not null && Changed(previewed, Fingerprint(changes)) is { Count: > 0 } changed)
         {
             throw new FarolException(
                 ErrorCodes.Conflict,

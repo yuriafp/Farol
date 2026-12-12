@@ -8,18 +8,30 @@ namespace Farol.Core.Files;
 /// </summary>
 public static class AtomicFile
 {
-    public static async Task WriteAllTextAsync(string path, string content, Encoding encoding, CancellationToken cancellationToken)
+    public static Task WriteAllTextAsync(string path, string content, Encoding encoding, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(encoding);
+        return WriteAsync(path, temporary => File.WriteAllTextAsync(temporary, content, encoding, cancellationToken));
+    }
 
+    /// <summary>As <see cref="WriteAllTextAsync"/>, with the exact bytes.</summary>
+    public static Task WriteAllBytesAsync(string path, byte[] content, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(content);
+        return WriteAsync(path, temporary => File.WriteAllBytesAsync(temporary, content, cancellationToken));
+    }
+
+    private static async Task WriteAsync(string path, Func<string, Task> write)
+    {
         var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Directory.CreateDirectory(directory);
         var temporary = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
         try
         {
-            await File.WriteAllTextAsync(temporary, content, encoding, cancellationToken);
+            await write(temporary);
             File.Move(temporary, path, overwrite: true);
         }
         catch

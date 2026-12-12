@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text;
 using Farol.Core;
+using Farol.Core.Files;
 using Farol.Core.Paths;
 using Farol.Core.Text;
 using Farol.Engine.Building;
@@ -88,9 +89,13 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             var context = NuGetContext.Load(session.Target.Directory);
             var before = await ConversionComparison.CaptureAsync(snapshot, context, entry.FilePath, cancellationToken);
 
+            // The bytes as they are now, so a cancelled conversion puts back exactly these, whatever their encoding.
+            var originals = files.Where(f => f.OldText is not null).ToDictionary(f => f.FilePath, f => File.ReadAllBytes(f.FilePath), StringComparer.OrdinalIgnoreCase);
+
             // The workspace reloads once, after the restore, rather than when the watcher sees the files change.
             session.ExpectProjectWrites(files.Select(f => (f.FilePath, f.NewText ?? string.Empty)));
             IReadOnlyList<string> written;
+            var reload = Task.CompletedTask;
             bool restored;
             string? restoreOutput;
             ConversionDelta delta;
@@ -106,10 +111,10 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
                 {
                     // Whatever was written, or failed to be, the workspace reads the project files again.
                     reporter.Report("reloading the workspace");
-                    _ = session.ReloadAsync();
+                    reload = session.ReloadFreshAsync();
                 }
 
-                await session.ReloadAsync().WaitAsync(cancellationToken);
+                await reload.WaitAsync(cancellationToken);
                 var updated = await session.GetSnapshotAsync(wait: true, cancellationToken);
                 var after = await ConversionComparison.CaptureAsync(updated, context, entry.FilePath, cancellationToken);
                 delta = ConversionComparison.Compare(before, after);
@@ -117,7 +122,7 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 // Cancelled once writing started: the project goes back to how it was (spec 003, AC-77).
-                var (undone, failed) = await UndoAsync(session, files, root);
+                var (undone, failed) = await UndoAsync(session, originals, root);
                 TaskCall.Current?.EndAfterCancel(undone, failed);
                 throw;
             }
@@ -143,31 +148,30 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
     /// Puts back the original content of every file the conversion writes or deletes, then reloads the workspace. Says
     /// which files could not be restored; those make the result an error.
     /// </summary>
-    private static async Task<(CallToolResult Result, bool Failed)> UndoAsync(WorkspaceSession session, IReadOnlyList<FileEdit> files, string root)
+    private static async Task<(CallToolResult Result, bool Failed)> UndoAsync(WorkspaceSession session, IReadOnlyDictionary<string, byte[]> originals, string root)
     {
         var restored = new List<string>();
         var failed = new List<string>();
-        foreach (var file in files.Where(f => f.OldText is not null))
+        foreach (var (path, bytes) in originals)
         {
             try
             {
-                if (!File.Exists(file.FilePath) || await File.ReadAllTextAsync(file.FilePath, CancellationToken.None) != file.OldText)
+                if (!File.Exists(path) || !(await File.ReadAllBytesAsync(path, CancellationToken.None)).AsSpan().SequenceEqual(bytes))
                 {
-                    await File.WriteAllTextAsync(file.FilePath, file.OldText, file.Encoding, CancellationToken.None);
-                    restored.Add(DisplayPath.From(root, file.FilePath));
+                    await AtomicFile.WriteAllBytesAsync(path, bytes, CancellationToken.None);
+                    restored.Add(DisplayPath.From(root, path));
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                failed.Add($"{DisplayPath.From(root, file.FilePath)} ({ex.Message})");
+                failed.Add($"{DisplayPath.From(root, path)} ({ex.Message})");
             }
         }
 
         // A reload started while the converted files were on disk may still run: let it end, then load what is there now.
         try
         {
-            await session.ReloadAsync();
-            await session.ReloadAsync();
+            await session.ReloadFreshAsync();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -211,15 +215,23 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
         return new ReloadOutput(same, restored, delta.MissingDocuments, delta.AddedDocuments, delta.MissingReferences, delta.AddedReferences, delta.MissingPackages, delta.AddedPackages, delta.NewErrors);
     }
 
-    private static UTF8Encoding EncodingOf(string path)
+    // The file's own encoding, by its byte order mark: a UTF-16 project file stays UTF-16, as its XML declaration says.
+    private static Encoding EncodingOf(string path)
     {
         var bytes = new byte[3];
+        int read;
         using (var stream = File.OpenRead(path))
         {
-            _ = stream.Read(bytes, 0, 3);
+            read = stream.ReadAtLeast(bytes, 3, throwOnEndOfStream: false);
         }
 
-        return new UTF8Encoding(encoderShouldEmitUTF8Identifier: bytes is [0xEF, 0xBB, 0xBF]);
+        return bytes.AsSpan(0, read) switch
+        {
+            [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
+            [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
+            [0xEF, 0xBB, 0xBF] => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+            _ => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+        };
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Applied {Change} in {Files} file(s) for {User} via {Origin}")]
