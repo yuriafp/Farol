@@ -149,7 +149,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
                     TaskCreation.Add($"build task {i}", created.Elapsed);
                     id = taskId;
                 }
-                else if (!created.Text.Contains("is building", StringComparison.Ordinal) || waited.Elapsed > TimeSpan.FromMinutes(2))
+                else if (!IsBusy(created.Text) || waited.Elapsed > TimeSpan.FromMinutes(2))
                 {
                     Failures.Add($"build task {i}: no task: {FirstLine(created.Text)}");
                     return;
@@ -170,6 +170,10 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
             await server.RequestAsync("tasks/cancel", new() { ["taskId"] = id }, cancellationToken);
         }
     }
+
+    // The conflict a build task gets while another task holds the workspace, or while the cancelled one is stopping.
+    private static bool IsBusy(string text) =>
+        text.Contains("is building", StringComparison.Ordinal) || text.Contains("is still stopping", StringComparison.Ordinal);
 
     private async Task<string?> CreateTaskAsync(string tool, Dictionary<string, object?> arguments, string label, CancellationToken cancellationToken)
     {
