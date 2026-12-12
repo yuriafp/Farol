@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 
 namespace Farol.Core.Execution;
@@ -25,6 +27,12 @@ public interface IProcessRunner
 
 public sealed class LocalProcessRunner : IProcessRunner
 {
+    /// <summary>
+    /// The most characters kept of each stream: past it, the start and the end are kept and the lines in between are
+    /// counted, so a runaway tool cannot fill the server's memory.
+    /// </summary>
+    public const int MaxOutputChars = 4_000_000;
+
     public async Task<ProcessResult> RunAsync(ProcessSpec spec, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(spec);
@@ -60,8 +68,8 @@ public sealed class LocalProcessRunner : IProcessRunner
         }
 
         using var process = new Process { StartInfo = startInfo };
-        var stdout = new StringBuilder();
-        var stderr = new StringBuilder();
+        var stdout = new CappedOutput(MaxOutputChars);
+        var stderr = new CappedOutput(MaxOutputChars);
         var stdoutGate = new Lock();
         var stderrGate = new Lock();
         process.OutputDataReceived += (_, e) =>
@@ -70,7 +78,7 @@ public sealed class LocalProcessRunner : IProcessRunner
             {
                 lock (stdoutGate)
                 {
-                    stdout.AppendLine(e.Data);
+                    stdout.Add(e.Data);
                 }
 
                 spec.OnOutputLine?.Invoke(e.Data);
@@ -82,7 +90,7 @@ public sealed class LocalProcessRunner : IProcessRunner
             {
                 lock (stderrGate)
                 {
-                    stderr.AppendLine(e.Data);
+                    stderr.Add(e.Data);
                 }
             }
         };
@@ -102,7 +110,15 @@ public sealed class LocalProcessRunner : IProcessRunner
         }
         catch (OperationCanceledException)
         {
-            process.Kill(entireProcessTree: true);
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+            {
+                // It exited on its own meanwhile, or a child could not be stopped: wait for what is left.
+            }
+
             await process.WaitForExitAsync(CancellationToken.None);
             if (cancellationToken.IsCancellationRequested)
             {
@@ -119,5 +135,55 @@ public sealed class LocalProcessRunner : IProcessRunner
                 return new ProcessResult(process.ExitCode, stdout.ToString(), stderr.ToString(), stopwatch.Elapsed, timedOut);
             }
         }
+    }
+}
+
+/// <summary>A stream's lines, up to a size: past it, the first half and the last half are kept.</summary>
+internal sealed class CappedOutput(int maxChars)
+{
+    private readonly StringBuilder _head = new();
+    private readonly Queue<string> _tail = new();
+    private bool _headFull;
+    private int _tailChars;
+    private long _leftOut;
+
+    public void Add(string line)
+    {
+        var half = maxChars / 2;
+        if (line.Length > half)
+        {
+            line = line[..half];
+        }
+
+        if (!_headFull && _head.Length + line.Length + 1 <= half)
+        {
+            _head.AppendLine(line);
+            return;
+        }
+
+        _headFull = true;
+        _tail.Enqueue(line);
+        _tailChars += line.Length + 1;
+        while (_tailChars > half && _tail.Count > 1)
+        {
+            _tailChars -= _tail.Dequeue().Length + 1;
+            _leftOut++;
+        }
+    }
+
+    public override string ToString()
+    {
+        var text = new StringBuilder(_head.Length + _tailChars + 64).Append(_head);
+        if (_leftOut > 0)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"[... {_leftOut} lines of output left out ...]").AppendLine();
+        }
+
+        foreach (var line in _tail)
+        {
+            text.AppendLine(line);
+        }
+
+        return text.ToString();
     }
 }

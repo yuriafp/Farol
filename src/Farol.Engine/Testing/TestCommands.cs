@@ -52,11 +52,21 @@ public static class TestCommands
                 return exact;
             }
 
-            var classes = string.Join('|', names.Select(n => n[..n.LastIndexOf('.')]).Distinct(StringComparer.Ordinal).Select(c => $"FullyQualifiedName~{Escape(c)}."));
+            var classes = string.Join('|', names.Select(ClassClause).Distinct(StringComparer.Ordinal));
             return classes.Length <= MaxFilterLength ? classes : null;
         }
 
         return target.NameContains is { Length: > 0 } text ? $"FullyQualifiedName~{Escape(text)}" : null;
+    }
+
+    // The class a test name belongs to, as a filter clause. Dots inside NUnit parameters ("Total(1.5)") are not the
+    // class's; a name with no dot at all stands for itself.
+    private static string ClassClause(string name)
+    {
+        var call = name.IndexOf('(', StringComparison.Ordinal);
+        var method = call < 0 ? name : name[..call];
+        var dot = method.LastIndexOf('.');
+        return dot < 0 ? $"FullyQualifiedName~{Escape(method)}" : $"FullyQualifiedName~{Escape(method[..dot])}.";
     }
 
     public static IReadOnlyList<string> Arguments(TestHost host, TestTarget target, string assemblyOrProject, string configuration, string resultsDirectory, string trxFileName)

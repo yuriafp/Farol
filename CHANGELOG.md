@@ -5,6 +5,35 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- `dotnet_build` and `dotnet_test` refuse a `configuration` that is not a plain name (letters, digits, `.`, `_`, `-`,
+  at most 64 characters), so it can no longer carry extra MSBuild properties.
+- Loading a workspace with MSBuild, or with the heuristic loader, leaves out source files outside the root and
+  `Farol:TrustedPaths`, as the binlog loader already did, and says so in the load issues.
+- On macOS, a case-sensitive volume is compared case-sensitively by the path sandbox.
+
+### Fixed
+
+- A code action that fails to write one of its files puts back the files it already wrote, and a cancelled one does
+  too.
+- Cancelling `dotnet_convert_project` puts the files back byte for byte, whatever their encoding, and the comparison
+  after a conversion waits for a reload that reads the converted files.
+- A reload no longer disposes the workspace that calls still running are using.
+- The preview cache drops the oldest preview instead of all of them when it is full.
+- A call that did not become a task can no longer send a late answer under an id the client never used, and a task's
+  internal request id is no longer derived from its task id.
+- A build or test refused because a cancelled task still holds the workspace says the task is stopping; a call whose
+  turn comes after a task claimed the workspace is refused instead of running ahead of it.
+- `tasks/list` pages by creation order, so a task created between pages does not repeat an item.
+- Process output is capped at 4 million characters per stream, keeping its start and end; stopping a process that
+  already exited no longer throws.
+- The class fallback of a long test filter handles names with dots in NUnit parameters and names without a class.
+
+### Changed
+
+- The README says that `--read-only` still runs a workspace's build logic when it loads it.
+
 ## [0.3.0] - 2026-12-02
 
 Phase 3 of [spec 003](docs/specs/003-phase-3.md): MCP tasks for long operations, and skills served by the server.
