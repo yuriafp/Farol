@@ -139,11 +139,12 @@ public static partial class CodeActionEditor
             }
         }
 
-        var written = new List<string>();
+        var written = new List<FileEdit>();
         foreach (var file in files)
         {
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (file.NewText is null)
                 {
                     File.Delete(file.FilePath);
@@ -153,19 +154,57 @@ public static partial class CodeActionEditor
                     await AtomicFile.WriteAllTextAsync(file.FilePath, file.NewText, file.Encoding, cancellationToken);
                 }
 
-                written.Add(file.FilePath);
+                written.Add(file);
+            }
+            catch (OperationCanceledException)
+            {
+                // Half an edit across files may not even compile: put back what was written, then stop.
+                await RestoreAsync(written);
+                throw;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                var done = written.Count == 0 ? string.Empty : $" Already written: {string.Join(", ", written.Select(p => DisplayPath.From(paths.Root, p)))}.";
+                var notRestored = await RestoreAsync(written);
+                var restored = written.Count == 0
+                    ? string.Empty
+                    : notRestored.Count == 0
+                        ? " The files already written were put back as they were."
+                        : $" These files already written could not be put back: {string.Join(", ", notRestored.Select(p => DisplayPath.From(paths.Root, p)))}.";
                 throw new FarolException(
                     ErrorCodes.WriteFailed,
-                    $"Could not write '{DisplayPath.From(paths.Root, file.FilePath)}': {ex.Message}{done}",
+                    $"Could not write '{DisplayPath.From(paths.Root, file.FilePath)}': {ex.Message}{restored}",
                     "Check that the file is not read-only or locked by another program, then call again.");
             }
         }
 
-        return written;
+        return [.. written.Select(f => f.FilePath)];
+    }
+
+    /// <summary>Puts the files already written back as they were, newest first; returns those it could not.</summary>
+    private static async Task<List<string>> RestoreAsync(List<FileEdit> written)
+    {
+        var failed = new List<string>();
+        for (var i = written.Count - 1; i >= 0; i--)
+        {
+            var file = written[i];
+            try
+            {
+                if (file.OldText is null)
+                {
+                    File.Delete(file.FilePath);
+                }
+                else
+                {
+                    await AtomicFile.WriteAllTextAsync(file.FilePath, file.OldText, file.Encoding, CancellationToken.None);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failed.Add(file.FilePath);
+            }
+        }
+
+        return failed;
     }
 
     // Generated code uses the host's default line break; keep the file's own, so the diff and git show only the real change.

@@ -368,8 +368,41 @@ public sealed partial class WorkspaceSession : IAsyncDisposable
         }
 
         watcher?.Dispose();
-        previous?.Workspace.Dispose();
-        return StartLoading();
+        var loading = StartLoading();
+        if (previous is not null)
+        {
+            // Calls that took a snapshot of the previous load may still be using its solution: dispose it once the new
+            // load is done, not under them.
+            _ = DisposeAfterAsync(previous.Workspace, loading);
+        }
+
+        return loading;
+    }
+
+    /// <summary>
+    /// Reloads from the files as they are now. A load already running may have read them before a change the caller just
+    /// made: it is let end, then another starts.
+    /// </summary>
+    public async Task ReloadFreshAsync()
+    {
+        Task? running;
+        lock (_gate)
+        {
+            running = _loadTask is { IsCompleted: false } task ? task : null;
+        }
+
+        if (running is not null)
+        {
+            await running.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+
+        await ReloadAsync();
+    }
+
+    private static async Task DisposeAfterAsync(Workspace workspace, Task loading)
+    {
+        await loading.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        workspace.Dispose();
     }
 
     public async ValueTask DisposeAsync()
