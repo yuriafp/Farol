@@ -49,6 +49,7 @@ public sealed partial class TestRunner(BuildRunner builds, IProcessRunner runner
         string? task = null)
     {
         ArgumentNullException.ThrowIfNull(targets);
+        configuration = BuildRunner.CheckConfiguration(configuration);
         using var turn = await builds.AcquireAsync(target, progress, cancellationToken, task);
         var runs = new List<TestProjectRun>();
         foreach (var testTarget in targets)

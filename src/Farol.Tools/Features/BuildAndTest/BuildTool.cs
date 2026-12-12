@@ -30,6 +30,7 @@ public sealed partial class BuildTool(WorkspaceManager workspaces, BuildRunner b
         ToolGuard.RunAsync(async () =>
         {
             permissions.Demand("build", "Use dotnet_check to find compiler errors without building.");
+            var buildConfiguration = BuildRunner.CheckConfiguration(configuration);
             var session = workspaces.GetSession(workspace);
             var task = TaskCall.Current;
             using var claim = task?.ClaimWorkspace(() => builds.ClaimForTask(session.Target, task.ToString()), () => builds.ClaimAtSwitch(session.Target, task.ToString()), () => builds.ThrowIfClaimed(session.Target));
@@ -37,7 +38,7 @@ public sealed partial class BuildTool(WorkspaceManager workspaces, BuildRunner b
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
             var projectFile = project is null ? null : ProjectFile(snapshot, project);
             LogBuild(logger, projectFile ?? session.Target.Path, caller.User, caller.Origin);
-            var build = await builds.BuildAsync(snapshot, session.Target, projectFile, configuration.Trim(), new ToolProgress(progress), cancellationToken, task?.ToString());
+            var build = await builds.BuildAsync(snapshot, session.Target, projectFile, buildConfiguration, new ToolProgress(progress), cancellationToken, task?.ToString());
 
             var text = new ResponseBuilder(maxTokens);
             var data = BuildRenderer.Render(text, build, workspaces.RootDirectory);

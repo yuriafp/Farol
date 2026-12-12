@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Farol.Core.Paths;
 using Farol.Engine.Loading;
 using Farol.Engine.Workspaces;
 using Microsoft.CodeAnalysis;
@@ -40,6 +41,43 @@ public sealed class LoaderTests
         var issue = Assert.Single(issues);
         Assert.Equal("warning", issue.Severity);
         Assert.Contains(missing, issue.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A solution, a project reference or a Compile item can name sources anywhere: those outside the root and
+    /// Farol:TrustedPaths stay out of the workspace, with a load issue, as in a binary-log load.
+    /// </summary>
+    [Fact]
+    public void Sources_outside_the_trusted_folders_are_left_out_with_a_load_issue()
+    {
+        var temp = Directory.CreateTempSubdirectory("farol-trust-").FullName;
+        try
+        {
+            var root = Directory.CreateDirectory(Path.Combine(temp, "repo")).FullName;
+            var elsewhere = Directory.CreateDirectory(Path.Combine(temp, "elsewhere")).FullName;
+            var inside = Path.Combine(root, "Cart.cs");
+            var outside = Path.Combine(elsewhere, "Secret.cs");
+            File.WriteAllText(inside, "class Cart { }");
+            File.WriteAllText(outside, "class Secret { }");
+            using var workspace = new AdhocWorkspace();
+            var solution = workspace.AddProject("Shop", LanguageNames.CSharp)
+                .AddDocument("Cart.cs", SourceText.From("class Cart { }"), filePath: inside).Project
+                .AddDocument("Secret.cs", SourceText.From("class Secret { }"), filePath: outside).Project.Solution;
+
+            var (trusted, issues) = MSBuildWorkspaceLoader.WithinTrust(solution, new PathSandbox(root));
+            var (allowed, none) = MSBuildWorkspaceLoader.WithinTrust(solution, new PathSandbox(root, [elsewhere]));
+
+            Assert.Equal(inside, Assert.Single(trusted.Projects.Single().Documents).FilePath);
+            var issue = Assert.Single(issues);
+            Assert.Equal("warning", issue.Severity);
+            Assert.Contains(outside, issue.Message, StringComparison.Ordinal);
+            Assert.Equal(2, allowed.Projects.Single().Documents.Count());
+            Assert.Empty(none);
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
     }
 
     /// <summary>
