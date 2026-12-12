@@ -37,6 +37,16 @@ public sealed class TestCommandsTests
     }
 
     [Fact]
+    public void The_class_fallback_ignores_dots_in_parameters_and_names_without_a_class()
+    {
+        var names = Enumerable.Range(0, 400).Select(i => $"App.Tests.PriceTests.Total({i}.5,\"a.b\")").Append("Standalone").ToList();
+
+        Assert.Equal(
+            "FullyQualifiedName~App.Tests.PriceTests.|FullyQualifiedName~Standalone",
+            TestCommands.Filter(new TestTarget(Project(TestFrameworks.NUnit), names)));
+    }
+
+    [Fact]
     public void Each_host_gets_its_own_trx_options()
     {
         var all = new TestTarget(Project(TestFrameworks.MSTest), NameContains: "Pricing");

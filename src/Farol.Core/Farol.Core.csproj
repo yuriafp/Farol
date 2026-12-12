@@ -2,4 +2,8 @@
   <PropertyGroup>
     <Description>Transport-agnostic primitives shared by every Farol host: response budgeting, path display, process execution and the error model. No Roslyn dependency.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Farol.Engine.Tests" />
+  </ItemGroup>
 </Project>
