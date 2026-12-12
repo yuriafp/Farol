@@ -37,6 +37,7 @@ public sealed partial class TestTool(WorkspaceManager workspaces, TestRunner tes
         ToolGuard.RunAsync(async () =>
         {
             permissions.Demand("run tests", "Use dotnet_check to verify edits without running code.");
+            var buildConfiguration = BuildRunner.CheckConfiguration(configuration);
             var root = workspaces.RootDirectory;
             var session = workspaces.GetSession(workspace, SymbolLocator.LocationPath(affectedBy));
             var task = TaskCall.Current;
@@ -67,7 +68,7 @@ public sealed partial class TestTool(WorkspaceManager workspaces, TestRunner tes
             }
 
             LogTests(logger, selection.Description, caller.User, caller.Origin);
-            var runs = await tests.RunAsync(snapshot, session.Target, selection.Targets, configuration.Trim(), root, workspaces.Paths.Contains, new ToolProgress(progress), cancellationToken, task?.ToString());
+            var runs = await tests.RunAsync(snapshot, session.Target, selection.Targets, buildConfiguration, root, workspaces.Paths.Contains, new ToolProgress(progress), cancellationToken, task?.ToString());
 
             var text = new ResponseBuilder(maxTokens);
             var data = TestRenderer.Render(text, runs, selection, root);

@@ -15,6 +15,7 @@ public sealed class PathSandbox
     private static readonly char[] Separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
 
     private readonly string[] _trusted;
+    private readonly StringComparison _comparison;
 
     public PathSandbox(string rootDirectory, IEnumerable<string>? trustedPaths = null)
     {
@@ -22,6 +23,7 @@ public sealed class PathSandbox
         Root = Path.GetFullPath(rootDirectory);
         TrustedPaths = [.. (trustedPaths ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Path.GetFullPath(p.Trim(), Root))];
         _trusted = [.. new[] { Root }.Concat(TrustedPaths).Select(Canonical)];
+        _comparison = OperatingSystem.IsMacOS() && IsCaseSensitive(Root) ? StringComparison.Ordinal : Comparison;
     }
 
     public string Root { get; }
@@ -84,7 +86,19 @@ public sealed class PathSandbox
     public bool Contains(string fullPath)
     {
         var canonical = Canonical(fullPath);
-        return _trusted.Any(directory => IsSameOrUnder(canonical, directory));
+        return _trusted.Any(directory => IsSameOrUnder(canonical, directory, _comparison));
+    }
+
+    /// <summary>
+    /// macOS volumes ignore case by default, but APFS and HFS+ can be formatted case-sensitive, where /repo and /Repo are
+    /// two folders: ask the volume that holds the root whether the root answers to its name in the other case.
+    /// </summary>
+    private static bool IsCaseSensitive(string directory)
+    {
+        var name = Path.GetFileName(directory.TrimEnd(Separators));
+        var parent = Path.GetDirectoryName(directory.TrimEnd(Separators));
+        var flipped = new string(name.Select(c => char.IsAsciiLetterUpper(c) ? (char)(c + 32) : char.IsAsciiLetterLower(c) ? (char)(c - 32) : c).ToArray());
+        return parent is not null && flipped != name && Directory.Exists(directory) && !Directory.Exists(Path.Combine(parent, flipped));
     }
 
     /// <summary>Throws an actionable error when <paramref name="fullPath"/> is outside the trusted directories.</summary>
@@ -163,11 +177,13 @@ public sealed class PathSandbox
     }
 
     /// <summary>Whether <paramref name="path"/> is <paramref name="directory"/> or below it, also when the directory is a drive root such as <c>D:\</c>.</summary>
-    public static bool IsSameOrUnder(string path, string directory)
+    public static bool IsSameOrUnder(string path, string directory) => IsSameOrUnder(path, directory, Comparison);
+
+    private static bool IsSameOrUnder(string path, string directory, StringComparison comparison)
     {
         var trimmed = directory.TrimEnd(Separators);
-        return path.TrimEnd(Separators).Equals(trimmed, Comparison)
-            || path.StartsWith(trimmed + Path.DirectorySeparatorChar, Comparison);
+        return path.TrimEnd(Separators).Equals(trimmed, comparison)
+            || path.StartsWith(trimmed + Path.DirectorySeparatorChar, comparison);
     }
 
     private static string Display(string path) => path.Replace('\\', '/');

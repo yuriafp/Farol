@@ -25,6 +25,26 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
 
     private TimeSpan Timeout => TimeSpan.FromMinutes(Math.Max(1, options.Value.BuildTimeoutMinutes));
 
+    /// <summary>
+    /// A build configuration as MSBuild names one: letters, digits, '.', '_' and '-'. It reaches MSBuild as
+    /// <c>-p:Configuration=…</c>, where a ';' would start another property (an import of targets from anywhere, for one),
+    /// so any other character is refused.
+    /// </summary>
+    public static string CheckConfiguration(string configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var name = configuration.Trim();
+        if (name.Length is 0 or > 64 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+        {
+            throw new FarolException(
+                ErrorCodes.InvalidArgument,
+                "The build configuration must be a name such as Debug or Release.",
+                "Pass a name of letters, digits, '.', '_' and '-' only, at most 64 characters.");
+        }
+
+        return name;
+    }
+
     /// <summary>Builds the whole workspace, or one project file and the projects it references.</summary>
     public async Task<BuildResult> BuildAsync(
         WorkspaceSnapshot snapshot, WorkspaceTarget target, string? projectFile, string configuration, IProgress<string>? progress, CancellationToken cancellationToken, string? task = null)
@@ -214,6 +234,7 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
     internal async Task<BuildResult> BuildCoreAsync(
         WorkspaceSnapshot snapshot, WorkspaceTarget target, string? projectFile, string configuration, IProgress<string>? progress, CancellationToken cancellationToken)
     {
+        configuration = CheckConfiguration(configuration);
         var command = await PlanAsync(snapshot, target, projectFile, configuration, cancellationToken);
         if (File.Exists(command.BinaryLog))
         {

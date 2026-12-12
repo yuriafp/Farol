@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Farol.Core.Paths;
 using Farol.Engine.Packages;
 using Farol.Engine.Toolchain;
 using Farol.Engine.Workspaces;
@@ -17,7 +18,7 @@ public sealed record LoadedWorkspace(Workspace Workspace, Solution Solution, Loa
 /// SDK-style projects use the .NET SDK host, and classic .NET Framework projects use the net472 host
 /// with Visual Studio's MSBuild — which is what gives legacy projects full fidelity.
 /// </summary>
-public sealed partial class MSBuildWorkspaceLoader(ToolchainProbe toolchain, ILogger<MSBuildWorkspaceLoader> logger)
+public sealed partial class MSBuildWorkspaceLoader(ToolchainProbe toolchain, PathSandbox sandbox, ILogger<MSBuildWorkspaceLoader> logger)
 {
     public const string Name = "msbuild-workspace";
 
@@ -48,6 +49,7 @@ public sealed partial class MSBuildWorkspaceLoader(ToolchainProbe toolchain, ILo
             var solution = target.Kind == WorkspaceTargetKind.Project
                 ? (await workspace.OpenProjectAsync(target.Path, progress, cancellationToken)).Solution
                 : await workspace.OpenSolutionAsync(target.Path, progress, cancellationToken);
+            (solution, var outside) = WithinTrust(solution, sandbox);
             (solution, var prepared) = await PrepareAsync(solution, target.Directory, cancellationToken);
             stopwatch.Stop();
 
@@ -61,7 +63,7 @@ public sealed partial class MSBuildWorkspaceLoader(ToolchainProbe toolchain, ILo
                     kv => kv.Key,
                     kv => (IReadOnlyList<string>)[.. kv.Value.Keys.Order(StringComparer.OrdinalIgnoreCase)],
                     StringComparer.OrdinalIgnoreCase),
-                Issues: [.. Issues(workspace.Diagnostics, solution), .. prepared]);
+                Issues: [.. Issues(workspace.Diagnostics, solution), .. outside, .. prepared]);
 
             LogLoaded(logger, target.Path, report.ProjectFiles, report.Documents, report.Issues.Count, report.Elapsed);
             return new LoadedWorkspace(workspace, solution, report);
@@ -96,6 +98,83 @@ public sealed partial class MSBuildWorkspaceLoader(ToolchainProbe toolchain, ILo
         (solution, var uncopiedAnalyzers) = AnalyzerCopies.WithCopies(solution);
         await ReadAllTextAsync(solution, cancellationToken);
         return (solution, [.. missingAnalyzers, .. newerAnalyzers, .. uncopiedAnalyzers]);
+    }
+
+    /// <summary>
+    /// Sources outside the root and Farol:TrustedPaths are left out of the workspace, as a binary-log load does: a solution,
+    /// a project reference or a Compile item can name files anywhere, and Farol only reads inside the folders it trusts.
+    /// </summary>
+    internal static (Solution Solution, List<LoadIssue> Issues) WithinTrust(Solution solution, PathSandbox paths)
+    {
+        ArgumentNullException.ThrowIfNull(solution);
+        ArgumentNullException.ThrowIfNull(paths);
+        var outside = new List<string>();
+        var directories = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var documents = new List<DocumentId>();
+        var additional = new List<DocumentId>();
+        foreach (var project in solution.Projects)
+        {
+            documents.AddRange(project.Documents.Where(d => IsOutside(d.FilePath)).Select(d => d.Id));
+            additional.AddRange(project.AdditionalDocuments.Where(d => IsOutside(d.FilePath)).Select(d => d.Id));
+        }
+
+        if (outside.Count == 0)
+        {
+            return (solution, []);
+        }
+
+        solution = solution.RemoveDocuments([.. documents]).RemoveAdditionalDocuments([.. additional]);
+        var example = outside.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).First();
+        return (solution, [new LoadIssue(
+            "warning",
+            $"{outside.Distinct(StringComparer.OrdinalIgnoreCase).Count()} source file(s) the projects name are outside the root and Farol:TrustedPaths and were left out, e.g. {example}. " +
+            "Add their folder to Farol:TrustedPaths to load them.")]);
+
+        // One look per folder: resolving links segment by segment for every file of a large solution is slow. A file that
+        // is itself a link is resolved on its own.
+        bool IsOutside(string? filePath)
+        {
+            if (filePath is null)
+            {
+                return false;
+            }
+
+            var fullPath = Path.GetFullPath(filePath);
+            var directory = Path.GetDirectoryName(fullPath);
+            bool trusted;
+            if (directory is null)
+            {
+                trusted = paths.Contains(fullPath);
+            }
+            else
+            {
+                if (!directories.TryGetValue(directory, out var folderTrusted))
+                {
+                    directories[directory] = folderTrusted = paths.Contains(directory);
+                }
+
+                trusted = folderTrusted && (!IsLink(fullPath) || paths.Contains(fullPath));
+            }
+
+            if (!trusted)
+            {
+                outside.Add(fullPath);
+            }
+
+            return !trusted;
+        }
+    }
+
+    private static bool IsLink(string path)
+    {
+        try
+        {
+            return new FileInfo(path).LinkTarget is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
     }
 
     /// <summary>MSBuildWorkspace's diagnostics as load issues (see <see cref="Issues(IEnumerable{WorkspaceDiagnostic}, Solution)"/>).</summary>
