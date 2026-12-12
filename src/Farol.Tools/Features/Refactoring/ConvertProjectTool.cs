@@ -95,7 +95,7 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             // The workspace reloads once, after the restore, rather than when the watcher sees the files change.
             session.ExpectProjectWrites(files.Select(f => (f.FilePath, f.NewText ?? string.Empty)));
             IReadOnlyList<string> written;
-            var reload = Task.CompletedTask;
+            var reloading = Task.CompletedTask;
             bool restored;
             string? restoreOutput;
             ConversionDelta delta;
@@ -111,10 +111,10 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
                 {
                     // Whatever was written, or failed to be, the workspace reads the project files again.
                     reporter.Report("reloading the workspace");
-                    reload = session.ReloadFreshAsync();
+                    reloading = session.ReloadFreshAsync();
                 }
 
-                await reload.WaitAsync(cancellationToken);
+                await reloading.WaitAsync(cancellationToken);
                 var updated = await session.GetSnapshotAsync(wait: true, cancellationToken);
                 var after = await ConversionComparison.CaptureAsync(updated, context, entry.FilePath, cancellationToken);
                 delta = ConversionComparison.Compare(before, after);
