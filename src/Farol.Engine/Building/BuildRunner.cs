@@ -22,6 +22,7 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
 
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _claims = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _stopping = new(StringComparer.Ordinal);
 
     private TimeSpan Timeout => TimeSpan.FromMinutes(Math.Max(1, options.Value.BuildTimeoutMinutes));
 
@@ -82,6 +83,16 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
 
         try
         {
+            // A task may have claimed the workspace between the check above and this turn: it never waits behind this
+            // call, so this call is the one refused.
+            lock (_claims)
+            {
+                if (_claims.TryGetValue(target.Path, out var holder) && holder != task)
+                {
+                    throw Busy(target, holder);
+                }
+            }
+
             return new Turn(gate, await HoldTurnFileAsync(target, progress, cancellationToken));
         }
         catch
@@ -139,7 +150,24 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
             }
         }
 
-        return new Claim(this, target.Path);
+        return new Claim(this, target.Path, task);
+    }
+
+    /// <summary>
+    /// The task was cancelled but its call still holds the workspace until it returns (a test host stopping, a convert
+    /// putting its files back): a call refused meanwhile is told so, rather than seeing a task its client already shows
+    /// as cancelled said to be building.
+    /// </summary>
+    public void MarkStopping(string task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        lock (_claims)
+        {
+            if (_claims.ContainsValue(task))
+            {
+                _stopping.Add(task);
+            }
+        }
     }
 
     private Claim Take(WorkspaceTarget target, string owner, bool waitForRunning)
@@ -161,14 +189,21 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
             _claims[target.Path] = owner;
         }
 
-        return new Claim(this, target.Path);
+        return new Claim(this, target.Path, owner);
     }
 
-    private static FarolException Busy(WorkspaceTarget target, string? task) => task is null
-        ? new FarolException(ErrorCodes.Conflict, $"A build or test run of {target.DisplayName} is already running.", "Wait for it to end, then try again.")
-        : new FarolException(ErrorCodes.Conflict, $"{task} is building, testing or converting {target.DisplayName}.", "Wait for it to end (a task: follow it with tasks/get, or stop it with tasks/cancel), then try again.");
+    // Called with _claims locked.
+    private FarolException Busy(WorkspaceTarget target, string? task) => task switch
+    {
+        null => new FarolException(ErrorCodes.Conflict, $"A build or test run of {target.DisplayName} is already running.", "Wait for it to end, then try again."),
+        _ when _stopping.Contains(task) => new FarolException(
+            ErrorCodes.Conflict,
+            $"{task} was cancelled and is still stopping; it holds {target.DisplayName} until its build, test or conversion has ended.",
+            "Try again in a few seconds."),
+        _ => new FarolException(ErrorCodes.Conflict, $"{task} is building, testing or converting {target.DisplayName}.", "Wait for it to end (a task: follow it with tasks/get, or stop it with tasks/cancel), then try again."),
+    };
 
-    private sealed class Claim(BuildRunner owner, string path) : IDisposable
+    private sealed class Claim(BuildRunner owner, string path, string holder) : IDisposable
     {
         private int _released;
 
@@ -179,6 +214,7 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
                 lock (owner._claims)
                 {
                     owner._claims.Remove(path);
+                    owner._stopping.Remove(holder);
                 }
             }
         }
