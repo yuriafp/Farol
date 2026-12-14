@@ -79,6 +79,23 @@
   method's parameters itself (`WithShipping(shipping, totals)`). Finding a text in a 5,000-line file stays well under
   50 ms. The surface snapshot shows `text` as a new optional parameter and `startLine` and `endLine` as optional, a
   compatible change. The README, the `refactor` skill and wiki page 07 describe the text form.
+- 2026-12-14 — **Slice 2, the five changes of slice 0.**
+  1. `dotnet_convert_project` keeps a classic `DebugType` of `full` or `pdbonly`.
+  2. The classic build references the project's own framework assemblies plus mscorlib and System.Core, which its
+     targets add by themselves. When the SDK would add others, the converted project sets
+     `DisableImplicitFrameworkReferences` and keeps its own references, naming System.Core if the classic project did
+     not. On the legacy fixture, the reload after applying lists no reference lost and none added. Before this change,
+     the comparison said "same references" even while the SDK added assemblies, because only lost references count
+     as a difference.
+  3. The preview's notes name the implicit references turned off or the ones left to the SDK, every property removed
+     and why (the project's GUID included), and what `apply=true` compares.
+  4. The server instructions say that the refactoring tools are worth calling even for a handful of uses, that
+     `dotnet_extract_method` takes the code as text, and that `dotnet_convert_project` compares the project before
+     and after, so no baseline by hand is needed.
+  5. `dotnet_change_signature` notes a call from the other language only when a new value may read differently there.
+     These pass without a note: `true` and `false`, numbers without a suffix, strings without escapes, and dotted
+     names that are not keywords (Visual Basic takes keywords as names after a dot). `lm03`'s `true` no longer gets a
+     note, and `0m` still does.
 
 ## Problem
 

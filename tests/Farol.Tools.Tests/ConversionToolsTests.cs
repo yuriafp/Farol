@@ -24,8 +24,17 @@ public sealed class ConversionToolsTests
         Has(text, "+<Project Sdk=\"Microsoft.NET.Sdk\">");
         Has(text, "+    <TargetFramework>net48</TargetFramework>");
         Has(text, "+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>");
-        Has(text, "     <Reference Include=\"System.Configuration\" />");
         Assert.DoesNotContain("-    <Reference Include=\"System.Configuration\" />", text, StringComparison.Ordinal);
+
+        // Spec 005, slice 2: the PDB format and the referenced assemblies stay, and the notes say what was removed and why.
+        Has(text, "     <DebugType>full</DebugType>");
+        Has(text, "     <DebugType>pdbonly</DebugType>");
+        Assert.DoesNotContain("-    <DebugType>", text, StringComparison.Ordinal);
+        Has(text, "+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>");
+        Has(text, "turned off the SDK's implicit framework references, since it would add System.Data");
+        Has(text, "removed ");
+        Has(text, "the solution keeps the project's GUID");
+        Has(text, "compares its source files, references, packages and errors with before");
         Assert.DoesNotContain("<Compile Include=", text.Split('\n').Where(l => l.StartsWith('+')).Aggregate(string.Empty, (a, l) => a + l), StringComparison.Ordinal);
         Assert.Equal(before, await File.ReadAllTextAsync(projectFile, Ct));
     }
@@ -40,6 +49,8 @@ public sealed class ConversionToolsTests
 
         Has(text, "applied convert Legacy.Core to an SDK-style project");
         Has(text, "after reloading: same source files, references and packages, and no new error");
+        Assert.DoesNotContain("references the SDK adds", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("references lost", text, StringComparison.Ordinal);
         Has(await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Legacy.Core.csproj"), Ct), "<Project Sdk=\"Microsoft.NET.Sdk\">");
         var overview = await server.CallAsync("dotnet_overview", []);
         Has(overview, "Legacy.Core");

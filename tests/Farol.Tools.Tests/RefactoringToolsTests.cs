@@ -213,6 +213,20 @@ public sealed class RefactoringToolsTests
     }
 
     [Fact]
+    public async Task Change_signature_notes_a_visual_basic_call_only_when_the_new_value_may_read_differently_there()
+    {
+        await using var server = await LegacyServer.StartAsync();
+        Assert.SkipUnless(server.Available, "Needs Windows with Visual Studio Build Tools to load the legacy fixture.");
+
+        // Spec 005, slice 2: lm03's change. true is the same in Visual Basic, so the VB caller needs no note.
+        var same = await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "orderId" }, new { name = "includeTax", type = "bool", value = "true" })) { ["symbol"] = "OrderCalculator.GetTotal" });
+        Assert.DoesNotContain("ShippingCalculator.vb calls GetTotal from Visual Basic", same, StringComparison.Ordinal);
+
+        var different = await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "orderId" }, new { name = "discount", type = "decimal", value = "0m" })) { ["symbol"] = "OrderCalculator.GetTotal" });
+        Has(different, "ShippingCalculator.vb calls GetTotal from Visual Basic");
+    }
+
+    [Fact]
     public async Task AC62_change_signature_of_an_interface_member_changes_its_implementations()
     {
         await using var server = await LegacyServer.StartAsync();

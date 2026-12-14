@@ -69,6 +69,62 @@ public sealed class ProjectConverterTests : IDisposable
     }
 
     [Fact]
+    public void A_project_that_references_what_the_sdk_adds_leaves_its_framework_references_to_the_sdk()
+    {
+        Write("App/Class1.cs", "class C {}");
+        Classic("""
+            <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+              <DebugType>portable</DebugType>
+            </PropertyGroup>
+            """, """
+            <ItemGroup>
+              <Reference Include="System" />
+              <Reference Include="System.Data" />
+              <Reference Include="System.Drawing" />
+              <Reference Include="System.IO.Compression.FileSystem" />
+              <Reference Include="System.Numerics" />
+              <Reference Include="System.Runtime.Serialization" />
+              <Reference Include="System.Xml" />
+              <Reference Include="System.Xml.Linq" />
+              <Reference Include="System.Configuration" />
+            </ItemGroup>
+            """);
+
+        var conversion = ProjectConverter.Convert(Project, ConversionKind.SdkStyle);
+
+        Assert.DoesNotContain("DisableImplicitFrameworkReferences", conversion.NewText, StringComparison.Ordinal);
+        Assert.DoesNotContain("<Reference Include=\"System.Data\" />", conversion.NewText, StringComparison.Ordinal);
+        Has(conversion.NewText, "<Reference Include=\"System.Configuration\" />");
+        Assert.DoesNotContain("<DebugType>", conversion.NewText, StringComparison.Ordinal);
+        Assert.Contains(conversion.Notes, n => n.StartsWith("removed the references System, System.Data", StringComparison.Ordinal) && n.EndsWith("the SDK references them itself", StringComparison.Ordinal));
+        Assert.Contains(conversion.Notes, n => n.Contains("compares its source files, references, packages and errors with before", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_project_that_references_less_than_the_sdk_adds_keeps_its_own_references_and_its_pdb_format()
+    {
+        Write("App/Class1.cs", "class C {}");
+        Classic("""
+            <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+              <DebugType>pdbonly</DebugType>
+            </PropertyGroup>
+            """, """
+            <ItemGroup>
+              <Reference Include="System" />
+            </ItemGroup>
+            """);
+
+        var conversion = ProjectConverter.Convert(Project, ConversionKind.SdkStyle);
+
+        Has(conversion.NewText, "<DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>");
+        Has(conversion.NewText, "<Reference Include=\"System\" />");
+        // The classic targets add System.Core by themselves, so the converted project names it.
+        Has(conversion.NewText, "<Reference Include=\"System.Core\" />");
+        Has(conversion.NewText, "<DebugType>pdbonly</DebugType>");
+        Assert.Contains(conversion.Notes, n => n.StartsWith("turned off the SDK's implicit framework references, since it would add System.Data, System.Drawing", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Wildcard_compile_items_are_kept_as_written_without_the_default_globs()
     {
         Write("App/Class1.cs", "class C {}");

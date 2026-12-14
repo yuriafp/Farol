@@ -25,7 +25,7 @@ public sealed record SignatureParameter(string Name, string? Type = null, string
 /// overrides and implementations, and the argument lists of every call site in C# and VB, named and omitted
 /// arguments included. Parameters can be reordered, removed and added; their types do not change.
 /// </summary>
-public static class ChangeSignatureRefactoring
+public static partial class ChangeSignatureRefactoring
 {
     public static async Task<RefactoringResult> ComputeAsync(WorkspaceSnapshot snapshot, ISymbol symbol, IReadOnlyList<SignatureParameter> parameters, string root, CancellationToken cancellationToken)
     {
@@ -443,7 +443,7 @@ public static class ChangeSignatureRefactoring
                 if (CallRewrite(call, bound, slots, where, notes) is { } rewrite)
                 {
                     Add(work, document.Id, rewrite);
-                    if (document.Project.Language != method.Language && slots.Any(s => s.Existing is null))
+                    if (document.Project.Language != method.Language && slots.Any(s => s.Existing is null && !ReadsTheSame(s.Value, document.Project.Language)))
                     {
                         var note = $"{DisplayPath.From(root, document.FilePath ?? document.Name)} calls {method.Name} from {LanguageName(document.Project.Language)}: the new arguments are written there as given, so check that they read as {LanguageName(document.Project.Language)}";
                         if (!notes.Contains(note))
@@ -455,6 +455,37 @@ public static class ChangeSignatureRefactoring
             }
         }
     }
+
+    /// <summary>
+    /// Whether an argument given in one language means the same in <paramref name="language"/> (spec 005): true and
+    /// false, numbers without a type suffix, strings without escapes, and dotted names that are not a keyword of either
+    /// language (after a dot, Visual Basic takes its keywords as names). Anything else may read differently (null and Nothing, 0m and 0D, escapes), so the call is noted.
+    /// </summary>
+    internal static bool ReadsTheSame(string? value, string language)
+    {
+        var text = (value ?? string.Empty).Trim();
+        if (text.Length == 0)
+        {
+            return false;
+        }
+
+        if (text is "true" or "false" || NumberWithoutSuffix().IsMatch(text) || (text.Length >= 2 && text[0] == '"' && text[^1] == '"' && text.IndexOfAny(['\\', '"', '{'], 1) == text.Length - 1))
+        {
+            return true;
+        }
+
+        var names = text.Split('.');
+        if (!names.All(n => n.Length > 0 && (char.IsLetter(n[0]) || n[0] == '_') && n.All(c => char.IsLetterOrDigit(c) || c == '_')))
+        {
+            return false;
+        }
+
+        return !names.Select((n, i) => Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(n) != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None || (i == 0 && Microsoft.CodeAnalysis.VisualBasic.SyntaxFacts.GetKeywordKind(n) != Microsoft.CodeAnalysis.VisualBasic.SyntaxKind.None)).Any(keyword => keyword)
+            && (language == LanguageNames.VisualBasic || language == LanguageNames.CSharp);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^-?\d+(\.\d+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex NumberWithoutSuffix();
 
     private static IMethodSymbol? Bound(SemanticModel model, SyntaxNode node, CancellationToken cancellationToken)
     {

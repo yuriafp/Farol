@@ -296,6 +296,23 @@ public static partial class ProjectConverter
             main.Add(new XElement("GenerateAssemblyInfo", "false"));
         }
 
+        // The framework assemblies the classic build references: its own, plus mscorlib and System.Core, which the classic
+        // targets add by themselves. When the SDK would add others, its implicit references are turned off and the
+        // project keeps its own, so the build references the same assemblies (spec 005).
+        var ownFramework = root.Descendants(ns + "Reference")
+            .Where(r => r.Element(ns + "HintPath") is null && ConditionOf(r) is null)
+            .Select(ReferenceName)
+            .Append("mscorlib")
+            .Append("System.Core")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var sdkExtra = ImplicitReferences.Where(r => !ownFramework.Contains(r)).Order(StringComparer.Ordinal).ToList();
+        var keepOwnReferences = sdkExtra.Count > 0;
+        if (keepOwnReferences)
+        {
+            main.Add(new XElement("DisableImplicitFrameworkReferences", "true"));
+            notes.Add($"turned off the SDK's implicit framework references, since it would add {string.Join(", ", sdkExtra)}, which the project does not reference: the project keeps its own references, so the build references the same assemblies");
+        }
+
         if (visualBasic)
         {
             // The project's own Imports items stay, and are the only ones, as before.
@@ -332,6 +349,12 @@ public static partial class ProjectConverter
 
         // References: framework assemblies the SDK does not add, assemblies by path, packages, projects.
         var references = new XElement("ItemGroup");
+        var leftToSdk = new List<string>();
+        if (keepOwnReferences && !root.Descendants(ns + "Reference").Any(r => ReferenceName(r).Equals("System.Core", StringComparison.OrdinalIgnoreCase)))
+        {
+            references.Add(new XElement("Reference", new XAttribute("Include", "System.Core")));
+        }
+
         foreach (var reference in root.Descendants(ns + "Reference"))
         {
             var hint = reference.Element(ns + "HintPath")?.Value;
@@ -342,8 +365,9 @@ public static partial class ProjectConverter
 
             var metadata = reference.Elements().Where(m => m.Name.LocalName is not ("RequiredTargetFramework" or "HintPath")).Select(Strip).ToList();
             var condition = ConditionOf(reference);
-            if (hint is null && ImplicitReferences.Contains(ReferenceName(reference)) && metadata.Count == 0 && condition is null)
+            if (!keepOwnReferences && hint is null && ImplicitReferences.Contains(ReferenceName(reference)) && metadata.Count == 0 && condition is null)
             {
+                leftToSdk.Add(ReferenceName(reference));
                 continue;
             }
 
@@ -383,6 +407,11 @@ public static partial class ProjectConverter
             project.Add(references);
         }
 
+        if (leftToSdk.Count > 0)
+        {
+            notes.Add($"removed the references {string.Join(", ", leftToSdk)}: the SDK references them itself");
+        }
+
         project.Add(Items(root, ns, directory, visualBasic, main, notes));
 
         // Imports: the SDK brings the language targets; package imports come back with PackageReference; others are kept.
@@ -413,6 +442,19 @@ public static partial class ProjectConverter
             notes.Add(PackagesNote(packages.Count) + "; an SDK-style project cannot use packages.config");
         }
 
+        var removed = properties.SelectMany(g => g.Elements())
+            .Where(e => e.Value.Trim().Length > 0 && DroppedProperties.Contains(e.Name.LocalName) && !KeptValue(e.Name.LocalName, e.Value.Trim(), (string?)e.Parent?.Attribute("Condition")))
+            .Select(e => e.Name.LocalName)
+            .Where(n => project.Descendants(n).FirstOrDefault() is null)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (removed.Count > 0)
+        {
+            notes.Add($"removed {string.Join(", ", removed)}: the SDK sets them the same way or only the classic format used them{(removed.Contains("ProjectGuid", StringComparer.OrdinalIgnoreCase) ? " (the solution keeps the project's GUID; an SDK-style project needs none of its own)" : string.Empty)}, so the build does not change");
+        }
+
+        notes.Add("with apply=true, Farol writes the project, restores, reloads and compares its source files, references, packages and errors with before");
+
         var builder = new StringBuilder();
         using (var writer = XmlWriter.Create(builder, new XmlWriterSettings { OmitXmlDeclaration = true, Indent = true, IndentChars = "  ", NewLineChars = LineBreak(oldText) }))
         {
@@ -429,20 +471,10 @@ public static partial class ProjectConverter
     private static List<XElement> Kept(XElement group, string? condition, XNamespace ns)
     {
         var kept = new List<XElement>();
-        var debug = condition?.Contains("Debug", StringComparison.OrdinalIgnoreCase) == true;
-        var release = condition?.Contains("Release", StringComparison.OrdinalIgnoreCase) == true;
         foreach (var element in group.Elements().Where(e => e.Value.Trim().Length > 0))
         {
             var value = element.Value.Trim();
-            var keep = element.Name.LocalName switch
-            {
-                "DefineConstants" => value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Any(c => c is not ("DEBUG" or "TRACE")),
-                "Optimize" => (debug && value.Equals("true", StringComparison.OrdinalIgnoreCase)) || (release && value.Equals("false", StringComparison.OrdinalIgnoreCase)) || (!debug && !release && condition is not null),
-                "OutputPath" => !DefaultOutputPath().IsMatch(value),
-                "Deterministic" => value.Equals("false", StringComparison.OrdinalIgnoreCase),
-                var other => !DroppedProperties.Contains(other),
-            };
-            if (keep)
+            if (KeptValue(element.Name.LocalName, value, condition))
             {
                 kept.Add(new XElement(element.Name.LocalName, element.Attributes().Where(a => !a.IsNamespaceDeclaration).Select(a => new XAttribute(a.Name.LocalName, a.Value)), value));
             }
@@ -450,6 +482,22 @@ public static partial class ProjectConverter
 
         _ = ns;
         return kept;
+    }
+
+    private static bool KeptValue(string property, string value, string? condition)
+    {
+        var debug = condition?.Contains("Debug", StringComparison.OrdinalIgnoreCase) == true;
+        var release = condition?.Contains("Release", StringComparison.OrdinalIgnoreCase) == true;
+        return property switch
+        {
+            "DefineConstants" => value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Any(c => c is not ("DEBUG" or "TRACE")),
+            "Optimize" => (debug && value.Equals("true", StringComparison.OrdinalIgnoreCase)) || (release && value.Equals("false", StringComparison.OrdinalIgnoreCase)) || (!debug && !release && condition is not null),
+            "OutputPath" => !DefaultOutputPath().IsMatch(value),
+            "Deterministic" => value.Equals("false", StringComparison.OrdinalIgnoreCase),
+            // The classic PDB format (spec 005): the SDK's default would be portable.
+            "DebugType" => value.Equals("full", StringComparison.OrdinalIgnoreCase) || value.Equals("pdbonly", StringComparison.OrdinalIgnoreCase),
+            var other => !DroppedProperties.Contains(other),
+        };
     }
 
     [GeneratedRegex(@"^bin\\(Debug|Release)\\?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
