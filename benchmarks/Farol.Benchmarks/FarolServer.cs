@@ -15,6 +15,9 @@ internal sealed class FarolServer : IAsyncDisposable
     /// <summary>The tasks extension of protocol 2026-07-28 (spec 004), which the SDK's client speaks with Farol.</summary>
     private const string TasksExtension = "io.modelcontextprotocol/tasks";
 
+    /// <summary>The threshold the benchmark server runs with: Farol's default.</summary>
+    public const double TaskAfterSeconds = 2;
+
     private const string ClientCapabilitiesMeta = "io.modelcontextprotocol/clientCapabilities";
 
     private readonly Process _process;
@@ -62,9 +65,9 @@ internal sealed class FarolServer : IAsyncDisposable
             UseShellExecute = false,
             WorkingDirectory = root,
         };
-        // TaskAfterSeconds 0: every call of the task tools that declares the extension becomes a task, so a status task,
-        // which ends at once, is still a task to measure (spec 004, AC-96).
-        foreach (var argument in new[] { hostAssembly, "--root", root, "--workspace", workspace, "--Farol:TaskAfterSeconds", "0" })
+        // The default threshold, stated: a build outlasts it and becomes a task; a status call ends before it and
+        // answers as without the extension (spec 004).
+        foreach (var argument in new[] { hostAssembly, "--root", root, "--workspace", workspace, "--Farol:TaskAfterSeconds", TaskAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) })
         {
             start.ArgumentList.Add(argument);
         }
@@ -90,17 +93,18 @@ internal sealed class FarolServer : IAsyncDisposable
 
     /// <summary>
     /// A tools/call under the tasks extension of protocol 2026-07-28 (spec 004): the request declares the extension and
-    /// the server decides; with TaskAfterSeconds 0 it answers a <c>CreateTaskResult</c>. The task's id, or the text of
-    /// the answer that is not one.
+    /// the server decides, answering a <c>CreateTaskResult</c> for a call that outlasts <see cref="TaskAfterSeconds"/>.
+    /// The task's id, or the text of the answer that is not one. Without <paramref name="declareExtension"/>, the same
+    /// call as a client without the extension sends it.
     /// </summary>
-    public async Task<TaskAnswer> CallTaskAsync(string tool, Dictionary<string, object?> arguments, CancellationToken cancellationToken)
+    public async Task<TaskAnswer> CallTaskAsync(string tool, Dictionary<string, object?> arguments, CancellationToken cancellationToken, bool declareExtension = true)
     {
         var parameters = new JsonObject
         {
             ["name"] = tool,
             ["arguments"] = JsonSerializer.SerializeToNode(arguments),
         };
-        var (result, elapsed) = await RequestAsync("tools/call", parameters, cancellationToken);
+        var (result, elapsed) = await RequestAsync("tools/call", parameters, cancellationToken, declareExtension);
         var text = result?["content"] is JsonArray content
             ? string.Join('\n', content.OfType<JsonObject>().Select(c => (string?)c["text"]))
             : result?.ToJsonString() ?? "";
@@ -113,18 +117,22 @@ internal sealed class FarolServer : IAsyncDisposable
     /// under 2026-07-28 a request counts only if it declares the extension itself. The SDK adds the protocol version and
     /// client info to <c>_meta</c> and merges these capabilities into its own.
     /// </summary>
-    public async Task<(JsonNode? Result, TimeSpan Elapsed)> RequestAsync(string method, JsonObject parameters, CancellationToken cancellationToken)
+    public async Task<(JsonNode? Result, TimeSpan Elapsed)> RequestAsync(string method, JsonObject parameters, CancellationToken cancellationToken, bool declareExtension = true)
     {
-        if (parameters["_meta"] is not JsonObject meta)
+        if (declareExtension)
         {
-            meta = [];
-            parameters["_meta"] = meta;
+            if (parameters["_meta"] is not JsonObject meta)
+            {
+                meta = [];
+                parameters["_meta"] = meta;
+            }
+
+            meta[ClientCapabilitiesMeta] = new JsonObject
+            {
+                ["extensions"] = new JsonObject { [TasksExtension] = new JsonObject() },
+            };
         }
 
-        meta[ClientCapabilitiesMeta] = new JsonObject
-        {
-            ["extensions"] = new JsonObject { [TasksExtension] = new JsonObject() },
-        };
         var clock = Stopwatch.StartNew();
         var response = await Client.SendRequestAsync(new JsonRpcRequest { Method = method, Params = parameters }, cancellationToken);
         return (response.Result, clock.Elapsed);

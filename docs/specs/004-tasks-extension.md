@@ -165,6 +165,15 @@
   `notifications/tasks`, a test task is cancelled, and another test task's result is read inline. It runs on the
   legacy fixture where Visual Studio's MSBuild is, and on the modern fixture elsewhere, as the 0.3.0 stdio test does.
   The test needed one change outside it: the raw client can now start the host in 2026-07-28 mode.
+- 2026-12-14 — **Slice 5, exit and release.** The benchmark server now runs at the default threshold (2 s) instead of
+  0, so the targets are measured as a client meets them. A build task's creation is timed beyond the threshold
+  (target: p95 under 200 ms), and its `tasks/get` reads stay under 50 ms. For a call that ends before the threshold, I
+  time twenty `dotnet_workspace` status calls in pairs, once without the declaration and once with it, and take the
+  extra time of the second (target: p95 under 50 ms). Pairs measure what the extension costs a short call better than
+  two separate series, which would mostly measure the machine's noise. The proxy check, repeated on Claude Code
+  2.1.336, finds what 0.3.0 found: it declares the extension when it connects and in `subscriptions/listen`, but not
+  on `tools/call`, so it gets no task (smoke tests, 2026-12-14). Neither the server instructions nor the prompts
+  changed since 0.3.0, so AC-36 does not ask a person for V1–V6 in this release.
 
 ## Problem
 

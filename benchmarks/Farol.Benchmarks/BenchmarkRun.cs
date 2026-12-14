@@ -8,8 +8,9 @@ namespace Farol.Benchmarks;
 /// One benchmark of one corpus against a running server: load, warm symbol queries, find_references, and dotnet_check
 /// after single-file edits, with the spec 001 targets (Non-Functional Requirements, AC-35); dotnet_check with the
 /// projects' analyzers (spec 002, AC-59); and, after the server stops, new servers answering from the index the first
-/// one wrote (AC-53); and tasks (specs 003 and 004): a tools/call that declares the 2026-07-28 tasks extension answered
-/// with a task within 200 ms (TaskAfterSeconds 0), tasks/get within 50 ms.
+/// one wrote (AC-53); and tasks (specs 003 and 004) under the 2026-07-28 tasks extension, at the default threshold: a
+/// build answered with a task within the threshold plus 200 ms, tasks/get within 50 ms, and a call that ends before the
+/// threshold at most 50 ms slower than without the extension.
 /// </summary>
 internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer server, int rounds, TextWriter progress)
 {
@@ -23,11 +24,13 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
 
     public Series Startup { get; } = new("Server start to the first dotnet_find_symbols answer, from the index", 2000);
 
-    public Series TaskCreation { get; } = new("Task created (tools/call under the tasks extension)", 200);
+    public Series TaskCreation { get; } = new("Task created, beyond the threshold (tools/call under the tasks extension)", 200);
 
     public Series TaskGet { get; } = new("tasks/get", 50);
 
-    public IReadOnlyList<Series> All => [SymbolQueries, FindReferences, Check, CheckWithAnalyzers, TaskCreation, TaskGet, Startup];
+    public Series ShortCallOverhead { get; } = new("A call that ends before the threshold: extra time under the tasks extension", 50);
+
+    public IReadOnlyList<Series> All => [SymbolQueries, FindReferences, Check, CheckWithAnalyzers, TaskCreation, TaskGet, ShortCallOverhead, Startup];
 
     /// <summary>From the warm-up's end until dotnet_workspace reported the index written (the calls are timed after it).</summary>
     public TimeSpan IndexWrite { get; private set; }
@@ -110,30 +113,29 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
     }
 
     /// <summary>
-    /// Spec 003: the time to create a task and to read it. Status tasks end at once; build tasks of the loaded solution
-    /// are read while they build, then cancelled (the next build task waits until the cancelled build has stopped).
+    /// Specs 003 and 004: status calls that end before the threshold, each timed with and without the extension
+    /// declared, the extra time being what the extension costs a short call; then build tasks of the loaded solution,
+    /// timed beyond the threshold, read while they build, and cancelled (the next build task waits until the cancelled
+    /// build has stopped).
     /// </summary>
     private async Task MeasureTasksAsync(CancellationToken cancellationToken)
     {
-        const int StatusTasks = 10;
+        const int ShortCalls = 20;
         const int BuildTasks = 3;
-        progress.WriteLine($"Tasks: {StatusTasks} status, {BuildTasks} builds cancelled...");
-        for (var i = 1; i <= StatusTasks; i++)
+        var threshold = TimeSpan.FromSeconds(FarolServer.TaskAfterSeconds);
+        progress.WriteLine($"Tasks: {ShortCalls} short calls with and without the extension, {BuildTasks} build tasks cancelled...");
+        for (var i = 1; i <= ShortCalls; i++)
         {
-            if (await CreateTaskAsync("dotnet_workspace", Arguments(("action", "status")), $"status task {i}", cancellationToken) is not { } id)
+            var plain = await server.CallTaskAsync("dotnet_workspace", Arguments(("action", "status")), cancellationToken, declareExtension: false);
+            var declared = await server.CallTaskAsync("dotnet_workspace", Arguments(("action", "status")), cancellationToken);
+            if (declared.TaskId is not null)
             {
+                Failures.Add($"status call {i}: became a task before the threshold");
                 return;
             }
 
-            for (var poll = 1; ; poll++)
-            {
-                var (status, elapsed) = await GetTaskAsync(id, cancellationToken);
-                TaskGet.Add($"status task {i}, read {poll}", elapsed);
-                if (status != "working")
-                {
-                    break;
-                }
-            }
+            var extra = declared.Elapsed - plain.Elapsed;
+            ShortCallOverhead.Add($"status call {i} ({declared.Elapsed.TotalMilliseconds:0} ms against {plain.Elapsed.TotalMilliseconds:0} ms)", extra > TimeSpan.Zero ? extra : TimeSpan.Zero);
         }
 
         for (var i = 1; i <= BuildTasks; i++)
@@ -146,7 +148,8 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
                 var created = await server.CallTaskAsync("dotnet_build", new(), cancellationToken);
                 if (created.TaskId is { } taskId)
                 {
-                    TaskCreation.Add($"build task {i}", created.Elapsed);
+                    var beyond = created.Elapsed - threshold;
+                    TaskCreation.Add($"build task {i} ({created.Elapsed.TotalMilliseconds:0} ms)", beyond > TimeSpan.Zero ? beyond : TimeSpan.Zero);
                     id = taskId;
                 }
                 else if (!IsBusy(created.Text) || waited.Elapsed > TimeSpan.FromMinutes(2))
@@ -160,7 +163,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
                 }
             }
 
-            for (var poll = 1; poll <= 5; poll++)
+            for (var poll = 1; poll <= 10; poll++)
             {
                 var (_, elapsed) = await GetTaskAsync(id, cancellationToken);
                 TaskGet.Add($"build task {i}, read {poll}", elapsed);
@@ -174,19 +177,6 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
     // The conflict a build task gets while another task holds the workspace, or while the cancelled one is stopping.
     private static bool IsBusy(string text) =>
         text.Contains("is building", StringComparison.Ordinal) || text.Contains("is still stopping", StringComparison.Ordinal);
-
-    private async Task<string?> CreateTaskAsync(string tool, Dictionary<string, object?> arguments, string label, CancellationToken cancellationToken)
-    {
-        var created = await server.CallTaskAsync(tool, arguments, cancellationToken);
-        if (created.TaskId is null)
-        {
-            Failures.Add($"{label}: no task: {FirstLine(created.Text)}");
-            return null;
-        }
-
-        TaskCreation.Add(label, created.Elapsed);
-        return created.TaskId;
-    }
 
     private async Task<(string? Status, TimeSpan Elapsed)> GetTaskAsync(string id, CancellationToken cancellationToken)
     {

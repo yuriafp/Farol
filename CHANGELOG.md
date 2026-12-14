@@ -5,6 +5,29 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
+Phase 4 of [spec 004](docs/specs/004-tasks-extension.md): the tasks extension of MCP 2026-07-28, next to the tasks of
+2025-11-25, and the review fixes below.
+
+### Added
+
+- The tasks extension of MCP 2026-07-28 (`io.modelcontextprotocol/tasks`), announced in `server/discover`. For a client
+  that declares it on its `tools/call`, `dotnet_build`, `dotnet_test`, `dotnet_workspace` (`action=load`) and
+  `dotnet_convert_project` answer synchronously when they end within `Farol:TaskAfterSeconds` (default 2 s, counted
+  from the call's admission) and with a task otherwise. The client follows the task with `tasks/get`, which carries
+  the result or the error once the task ends, stops it with `tasks/cancel`, and can listen for `notifications/tasks`
+  through `subscriptions/listen`. A cancel of the original request stops a call that has not become a task.
+- `Farol:TaskAfterSeconds` (0 to 3600) sets that threshold.
+- The benchmarks time an extension task beyond the threshold, `tasks/get`, and the extra time a short call takes when
+  it declares the extension.
+
+### Changed
+
+- A build or test that waits for another build or test of the same workspace reports "waiting for another build or test
+  run" in its progress.
+- The 2025-11-25 tasks are unchanged and still served to clients that ask with `task` on the call.
+
 ### Security
 
 - `dotnet_build` and `dotnet_test` refuse a `configuration` that is not a plain name (letters, digits, `.`, `_`, `-`,
@@ -250,7 +273,8 @@ The first alpha.
 - A Claude Code plugin: the server, a hook that checks every `.cs` and `.vb` edit, and a .NET Framework modernization
   skill.
 
-[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/yuriafp/Farol/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yuriafp/Farol/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/yuriafp/Farol/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/yuriafp/Farol/compare/v0.1.0...v0.1.1

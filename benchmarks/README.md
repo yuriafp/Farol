@@ -11,8 +11,9 @@ numbers include the protocol and the rendering of every answer.
 | `dotnet_find_references` | each symbol of the corpus file once (the first one only warms the solution up): a repeated search would reuse the semantic models of the first, and agents rarely repeat one | p95 under 1 s |
 | `dotnet_check` after editing one file | each edit of the corpus file written to disk and checked the way the plugin's hook does (`edited` set), then put back: bodies, new members, a changed interface signature, a rename that breaks callers in other projects | p95 under 2 s |
 | `dotnet_check` with analyzers after editing one file | the same edits checked with `analyzers=true`; the analyzers load once per session, so a first edit is checked untimed | p95 under 4 s |
-| Task creation | a `tools/call` that declares the 2026-07-28 tasks extension (`io.modelcontextprotocol/tasks` in `_meta`), on a server started with `--Farol:TaskAfterSeconds 0` so that every such call becomes a task, until the task comes back: ten `dotnet_workspace` status tasks and three `dotnet_build` tasks of the loaded solution (each cancelled after five reads) | p95 under 200 ms |
-| `tasks/get` | every read of those tasks, until each status task ends and five times while each build runs | p95 under 50 ms |
+| Task creation | a `dotnet_build` that declares the 2026-07-28 tasks extension (`io.modelcontextprotocol/tasks` in `_meta`), on a server at the default threshold (`--Farol:TaskAfterSeconds 2`), until its task comes back, timed beyond the threshold: three build tasks of the loaded solution, each cancelled before the next | p95 under 200 ms |
+| `tasks/get` | ten reads of each build task while it builds | p95 under 50 ms |
+| A call that ends before the threshold | twenty `dotnet_workspace` status calls, each sent once declaring the extension and once without it; the extra time of the first over the second (0 when it was faster) | p95 under 50 ms |
 | Server start to the first answer from the index | after the run, five new servers started on the indexed workspace, each timed from its process start to its first `dotnet_find_symbols` answer, which must come from the index while the load runs | p95 under 2 s |
 | Peak memory | peak working set of the server process at the end of the run | under 3 GB |
 
