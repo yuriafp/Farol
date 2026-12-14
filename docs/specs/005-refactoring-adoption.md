@@ -1,0 +1,227 @@
+# Spec 005: Refactoring tools the agent chooses
+
+**Status:** Approved (2026-12-14)
+**Date:** 2026-12-14
+
+> Source: the open items of the [2026-11-30 adoption round](../../evals/results/2026-11-30-refactoring-adoption-haiku.md)
+> and of the [Phase 2 round](../../evals/results/2026-11-25-phase2-haiku.md). I asked for this spec on 2026-12-14 ("pode
+> começar a spec 005"), confirmed the restated idea with all three fronts together, and answered the `/spec` questioning
+> rounds the same day. Every answer I gave is a requirement. Items marked *filled* fill gaps the rounds did not ask
+> about and are confirmed at review.
+
+## Process log
+
+- 2026-12-14 — **Facts checked before the rounds.**
+  - **Adoption so far.** In the 2026-11-30 round (Haiku 5.5, Farol arm, 3 runs per task), after the server
+    instructions, `dotnet_migration_plan` and the playbook named the refactoring tools: `dotnet_move_type` 3/3,
+    `dotnet_convert_project` for packages.config 3/3, `dotnet_rename` 3/3, `dotnet_convert_project` for SDK-style 1/3,
+    `dotnet_change_signature` 1/3, `dotnet_extract_method` 0/3.
+  - **Why extract is never chosen.** `dotnet_extract_method` takes `path`, `startLine` and `endLine` and moves whole
+    statements only. `md07` asks to extract an expression (the value assigned to `discount`), which the tool cannot do
+    at all. Roslyn's extract method on that expression gives `private decimal DiscountFor(decimal weekendDiscount)`,
+    which is what `md07`'s checks expect, so the task stays as it is.
+  - **The evals measure cost, not success.** Every task of the Phase 2 and adoption rounds passed in both arms. The
+    existing harder set (`xm*`, `xg*`, `xu*`) asks only for callers and writers; it has no refactoring task.
+- 2026-12-14 — **Rounds.** My answers:
+  - Scope: the three fronts together.
+  - Extract: the agent passes the text of the code to extract, and the text may be an expression or whole statements,
+    in C# and VB. Whitespace differences are ignored; an ambiguous text is refused with the line of each occurrence,
+    and `startLine` picks one.
+  - The fronts where adoption is 1/3 (`change_signature`, SDK-style conversion): any change is allowed, descriptions,
+    instructions, playbook or the tool itself, as long as the transcripts show why and the change is logged here.
+  - A new harder set of 10 refactoring tasks on the real corpora (DNN Platform, Umbraco, eShop), graded by build and
+    tests.
+  - Exit: on the new set, Farol's success at least 10 points higher or its tokens at least 20% lower than grep + build,
+    and each refactoring tool chosen in at least 2 of 3 runs of the tasks made for it.
+  - The six tasks of the 2026-11-30 round run again, Farol arm only, as the adoption regression.
+  - Model: Claude Haiku 5.5, as the rounds since 2026-11-25.
+  - Release: 0.5.0 at the end.
+- 2026-12-14 — **Approved.** I approved the spec as written, the *filled* items included, and asked to go on with
+  slice 0 and the rest ("aprovado, pode seguir com o slice 0 e seguir as demais").
+- 2026-12-14 — **Slice 0, why the agent edited by hand (AC-109).** I read the six Farol runs of `lm03` and `lg03` in
+  the 2026-11-30 round (`artifacts/evals/adoption-haiku`, kept locally).
+  - **Discovery (4 of 6 runs).** Claude Code defers MCP tools: the agent sees their names and loads a schema through
+    its tool search. In `lm03` runs 1 and 2 and `lg03` runs 1 and 3 it began with grep or the shell, found the work
+    small enough (8 call sites; one project file) and never loaded the refactoring tool. In `lg03` it rebuilt a
+    baseline of compile items, references and defines by hand, because the prompt asks not to change what the project
+    compiles. The server instructions name `dotnet_convert_project` but do not say that it compares the project before
+    and after, which is the check the agent made by hand.
+  - **`lg03` run 2 loaded the tool and rejected its preview.** The preview's `notes` were empty, and the agent named
+    three removals it could not account for: `ProjectGuid` (harmless in SDK-style, but nothing said so); `DebugType`
+    (`full` and `pdbonly` become the SDK's `portable`, a real change of the PDB format); and the explicit framework
+    references, which the SDK adds itself along with ones the classic project never had (`System.Data`, `System.Xml`
+    and others), so the reference set grows. It then wrote the project by hand.
+  - **`lm03` run 3 used the tool**, then fixed the Visual Basic call by hand, because the preview noted that new
+    arguments in VB files are written as given and should be checked. The value was `true`, which is valid Visual
+    Basic; the note is shown whenever a VB file calls the method, whatever the value.
+  - **Changes this justifies, for slice 2:**
+    1. `dotnet_convert_project` keeps the PDB format: a classic `DebugType` of `full` or `pdbonly` stays in the SDK-style
+       project.
+    2. When the classic project references fewer framework assemblies than the SDK adds itself, the converted project
+       turns the implicit references off and keeps its own, so the reference set stays equal.
+    3. The preview's `notes` say what each removed property or item was and why the build does not change, and that
+       `apply=true` compares compile items, references, packages and errors with before.
+    4. The server instructions say that `dotnet_convert_project` compares the project before and after, and that the
+       refactoring tools are worth calling for a handful of uses too. This changes the server instructions, so AC-36
+       asks a person for V1–V6 at the release (AC-114).
+    5. `dotnet_change_signature` notes a Visual Basic call only when the new value does not parse as the same Visual
+       Basic expression.
+  - **Extract.** `ExtractMethodRefactoring` runs Roslyn's extract method refactoring on a span. That provider accepts
+    an expression span as well as statements, as in Visual Studio, so slice 1 resolves `text` to a span and keeps the
+    rest of the path.
+
+## Problem
+
+Farol has had compiler-backed refactorings since 0.2.0: rename, change signature, move type, extract method and project
+conversion. An agent that edits by hand instead misses callers in other projects, in VB and in markup, and spends tokens
+re-reading files. The 2026-11-30 round showed that naming the tools where the agent looks makes it choose most of them.
+Three gaps remain:
+
+- `dotnet_extract_method` asks for a line range of whole statements. Agents are asked to extract expressions and
+  name code by its text, so the tool is never chosen.
+- `dotnet_change_signature` and the SDK-style conversion are chosen in 1 of 3 runs, and nobody knows why yet.
+- The eval tasks are within reach of grep + build, so they show tokens, not whether Farol makes a refactoring succeed
+  where hand edits fail.
+
+## Scope
+
+### In
+
+- `dotnet_extract_method` takes the code to extract by its text, as an alternative to the line range, and extracts an
+  expression as well as whole statements, in C# and VB.
+- An investigation of the runs that did not choose `dotnet_change_signature` or `dotnet_convert_project` (SDK-style),
+  and the changes it justifies, to descriptions, instructions, the playbook or the tools.
+- A harder eval set of 10 refactoring tasks on DNN Platform, Umbraco and eShop, both arms, 3 runs each.
+- The six tasks of the 2026-11-30 round again, Farol arm, 3 runs each.
+- Release 0.5.0.
+
+### Out
+
+- New refactorings (inline method, extract interface, and so on).
+- Choosing which values become the extracted method's parameters: Roslyn decides, as in Visual Studio. *filled*
+- Sonnet rounds.
+- Changes to the other tools' parameters, unless the investigation of front 2 justifies them.
+
+## Domain Model
+
+- **Selection.** What `dotnet_extract_method` extracts: a span of one source file. It is given either as a line range
+  (`startLine`, `endLine`, as today) or as `text`.
+- **Text match.** The file is searched for `text` with every run of whitespace (spaces, tabs, line breaks) in `text`
+  matching any run of whitespace in the file, and leading and trailing whitespace of `text` ignored. Everything else,
+  comments included, must be equal. *filled: comments are not skipped.*
+- **Occurrence.** Each place the text matches. With one, it is the selection. With several, `startLine` picks the one
+  that starts on that line; without it the call is refused.
+- **Extractable selection.** A whole expression, or whole consecutive statements of one block, as Roslyn's extract
+  method accepts them. Anything else is refused.
+
+## API Contract
+
+`dotnet_extract_method` (a compatible change: every call valid today stays valid and does the same):
+
+| Parameter | Today | 0.5.0 |
+|---|---|---|
+| `path` | required | required |
+| `text` | — | optional: the exact code to extract, an expression or whole statements, as the file writes it; whitespace may differ |
+| `startLine` | required | required without `text`; with `text`, picks the occurrence that starts on this line |
+| `endLine` | required | required without `text`; refused with `text` |
+| `name`, `apply`, `workspace`, `maxTokens` | as today | as today |
+
+- The description says that `text` is the usual way and that an expression can be extracted. *filled*
+- Errors use the existing `invalid_argument` code, with no new code, and the message says which case it is: `text`
+  and `endLine` together, or neither `text` nor a line range; a text that matches nothing, naming the closest line
+  when one exists *filled*; a text that occurs more than once, with the line of every occurrence; a selection that is
+  not extractable, saying whether it starts or ends inside an expression or a statement.
+- The answer is the existing `ChangeOutput`: a unified diff, and with `apply=true` the written file and a fresh check.
+
+Changes to other tools come from front 2 and are logged here before they are made.
+
+## Authorization
+
+Unchanged. `apply=true` writes and is refused under `--read-only`; without it no file changes. Paths stay inside the
+root and the trusted paths.
+
+## Edge Cases & Failure Modes
+
+- **Text in a comment or a string.** A match inside a comment or a string literal is not extractable and is refused,
+  not skipped. *filled*
+- **Several occurrences.** Refused with every line; `startLine` picks one. An occurrence that spans lines is picked by
+  its first line.
+- **Expression with side effects or `ref`/`out` flow.** Whatever Roslyn does; when Roslyn reports that the extraction
+  changes meaning or fails, the call is refused with Roslyn's reason.
+- **Partial expression** (`a + b` out of `a + b + c`, which parses as `(a + b) + c`, is whole; `b + c` is not). Refused
+  as not extractable, naming the expression it is part of. *filled*
+- **File changed since the diff was shown.** Refused, as today.
+- **VB.** The same rules; VB's line continuations are whitespace.
+- **Eval tasks.** A task whose grep + build runs never fail can still enter the set if fewer than 10 candidates fail
+  (see Integrations).
+
+## Non-Functional Requirements
+
+- Finding the text adds at most 50 ms at p95 to an extract on a file of up to 5,000 lines. *filled; measured in a unit
+  test, not in the benchmark corpora.*
+- The tool descriptions stay within the token budget the `mcp-surface.json` snapshot reports today plus 10%. *filled*
+
+## Integrations
+
+- **Evals.** The new set follows the rules of the existing harder set (evals README, "The harder set"), adapted to
+  refactorings. *filled:*
+  - Candidates: at least 16 refactoring tasks on DNN Platform, Umbraco and eShop, about four per tool (rename, change
+    signature, move type, extract method), each with a `reference.patch` that `validate` proves, and checks of build,
+    tests, and patterns of the result.
+  - Calibration: 2 grep + build runs per candidate on Haiku 5.5, not counted.
+  - Selection: every candidate that grep + build failed at least once, in task-id order, up to 10 and at least two per
+    tool. If fewer than 10 fail, the set is filled with the candidates whose calibration runs cost the most tokens, and
+    the results say so.
+  - Measurement: 3 fresh runs per arm on Haiku 5.5.
+- **Claude Code.** The evals run the version in hand on the day; the results name it.
+- **Plugin.** The playbook's refactoring guidance changes if front 2 says so.
+
+## Acceptance Criteria
+
+### Extract by text
+
+- **AC-101** — Given `text` that matches one expression in a C# file, then the diff replaces it with a call to the new
+  method, which returns its value; with `apply=true` the file is written and the check is clean.
+- **AC-102** — Given `text` that matches whole statements, then the result is the same as for their line range today.
+- **AC-103** — Given `text` whose whitespace differs from the file's (indentation, line breaks), then it matches.
+- **AC-104** — Given `text` that occurs twice, then the call is refused with both lines; with `startLine` set to one
+  of them, that occurrence is extracted.
+- **AC-105** — Given `text` that matches nothing, or a selection that is not a whole expression or whole statements,
+  or text inside a comment or a string, then the call is refused with a reason that says which.
+- **AC-106** — Given a VB file, then AC-101 – AC-105 hold.
+- **AC-107** — Given a call with `startLine` and `endLine` and no `text`, then the answer is what 0.4.0 gives.
+- **AC-108** — Given `md07`'s fixture and its prompt's expression, then the tool's diff matches `md07`'s reference.
+
+### Front 2
+
+- **AC-109** — Given the transcripts of the 2026-11-30 runs of `lm03` and `lg03` that did not choose the tool, then
+  the process log records why each one edited by hand, and every change made for front 2 cites that finding.
+
+### Evals
+
+- **AC-110** — Given the new set, then it has 10 tasks, at least two per tool, each validated, and the selection
+  follows the rules in Integrations.
+- **AC-111** — Given the new set, 3 runs per arm on Haiku 5.5, then Farol's success rate is at least 10 points higher
+  or its tokens per task at least 20% lower than grep + build.
+- **AC-112** — Given the new set, then each refactoring tool is chosen in at least 2 of 3 Farol runs of each task made
+  for it. *filled: per task, not pooled per tool.*
+- **AC-113** — Given the six tasks of the 2026-11-30 round, Farol arm, 3 runs each, then each task's tool is chosen
+  in at least 2 of 3 runs, and every run passes.
+
+### Release
+
+- **AC-114** — Given 0.5.0, then the version, CHANGELOG, READMEs, wiki and `server.json` say 0.5.0, the
+  `mcp-surface.json` snapshot shows the new parameter, the benchmarks still meet every earlier target, and the smoke
+  tests pass. If the server instructions or prompts changed, AC-36 asks a person for V1–V6.
+
+## Deferred Decisions
+
+| Decision | Fallback chosen now | Revisit when |
+|---|---|---|
+| Choosing the extracted method's parameters | Roslyn decides | A task or a user needs a value kept out of the parameters |
+| Text selection for the other tools that take lines | Only `dotnet_extract_method` | Front 2 or a later round shows agents miss them for the same reason |
+| Sonnet rounds | Haiku 5.5 only | Haiku's adoption differs from what users report |
+
+## Open Questions
+
+None.
