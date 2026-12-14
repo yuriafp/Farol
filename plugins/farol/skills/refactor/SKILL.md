@@ -15,7 +15,7 @@ the preview, and its answer ends with a fresh `dotnet_check`.
   file (and its markup and project items) follows its name. A name that clashes or would rebind is refused.
 - `dotnet_change_signature`: reorder, remove and add parameters, updating every call in C# and VB.
 - `dotnet_move_type`: a type to its own file, another namespace or both, with the `using`/`Imports` its users need.
-- `dotnet_extract_method`: whole statements, by line range, into a new method.
+- `dotnet_extract_method`: an expression or whole statements into a new method; pass the code as `text`, copied from the file.
 - `dotnet_code_actions`: the compiler's own fixes and refactorings at a line: listed, then one previewed as a diff, then
   written with `apply=true`.
 

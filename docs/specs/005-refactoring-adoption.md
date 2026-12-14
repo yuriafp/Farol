@@ -69,6 +69,16 @@
   - **Extract.** `ExtractMethodRefactoring` runs Roslyn's extract method refactoring on a span. That provider accepts
     an expression span as well as statements, as in Visual Studio, so slice 1 resolves `text` to a span and keeps the
     rest of the path.
+- 2026-12-14 — **Slice 1, extract by text.** `TextSelection` turns `text` into a pattern: a run of whitespace in the
+  text matches one or more whitespace characters in the file between two word characters, and zero or more next to
+  punctuation, where whitespace may also be missing in the text (`a+b` finds `a + b`). In Visual Basic, a line
+  continuation counts as whitespace. Everything else must be equal. Before Roslyn sees the span, the tool refuses one
+  in a comment, inside a string literal, or that starts or ends inside an expression or a statement, naming it. The
+  rest of the path is unchanged. On `md07`'s fixture, the expression gives `private decimal
+  DiscountFor(decimal weekendDiscount)`, and both of `md07`'s pattern checks pass. In VB, Roslyn orders the new
+  method's parameters itself (`WithShipping(shipping, totals)`). Finding a text in a 5,000-line file stays well under
+  50 ms. The surface snapshot shows `text` as a new optional parameter and `startLine` and `endLine` as optional, a
+  compatible change. The README, the `refactor` skill and wiki page 07 describe the text form.
 
 ## Problem
 

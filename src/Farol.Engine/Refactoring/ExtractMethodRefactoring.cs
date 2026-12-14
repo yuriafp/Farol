@@ -24,30 +24,65 @@ public sealed record RefactoringResult(string Title, CodeActionChanges Changes, 
 /// </summary>
 public static class ExtractMethodRefactoring
 {
-    public static async Task<RefactoringResult> ComputeAsync(WorkspaceSnapshot snapshot, Document document, int startLine, int endLine, string name, string displayPath, CancellationToken cancellationToken)
+    public static Task<RefactoringResult> ComputeAsync(WorkspaceSnapshot snapshot, Document document, int startLine, int endLine, string name, string displayPath, CancellationToken cancellationToken) =>
+        ComputeAsync(snapshot, document, null, startLine, endLine, name, displayPath, cancellationToken);
+
+    /// <summary>
+    /// Extracts the code given by <paramref name="text"/> (spec 005: an expression or whole statements, found with
+    /// flexible whitespace, the occurrence on <paramref name="startLine"/> when there are several), or else the whole
+    /// statements of lines <paramref name="startLine"/>–<paramref name="endLine"/>.
+    /// </summary>
+    public static async Task<RefactoringResult> ComputeAsync(WorkspaceSnapshot snapshot, Document document, string? text, int? startLine, int? endLine, string name, string displayPath, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(document);
 
-        var text = await document.GetTextAsync(cancellationToken);
-        if (startLine < 1 || endLine < startLine || endLine > text.Lines.Count)
-        {
-            throw new FarolException(
-                ErrorCodes.InvalidArgument,
-                $"Lines {startLine}–{endLine} are not a range of {displayPath}, which has {text.Lines.Count} lines.",
-                "Pass startLine ≤ endLine within the file, as dotnet_outline or dotnet_symbol report them.");
-        }
-
-        var span = Trimmed(text, TextSpan.FromBounds(text.Lines[startLine - 1].Start, text.Lines[endLine - 1].End));
+        var source = await document.GetTextAsync(cancellationToken);
         var root = await document.GetSyntaxRootAsync(cancellationToken);
         var model = await document.GetSemanticModelAsync(cancellationToken);
+        TextSpan span;
+        string what;
+        if (text is not null)
+        {
+            if (endLine is not null)
+            {
+                throw new FarolException(ErrorCodes.InvalidArgument, "Pass 'text' or a line range, not both: endLine goes with startLine alone.", "With 'text', startLine only picks the occurrence that starts on that line.");
+            }
+
+            span = TextSelection.Find(source, text, startLine, document.Project.Language, displayPath);
+            if (root is not null)
+            {
+                TextSelection.EnsureExtractable(root, span, displayPath);
+            }
+
+            what = $"`{TextSelection.Excerpt(source.ToString(span))}` on line {source.Lines.GetLineFromPosition(span.Start).LineNumber + 1} of {displayPath}";
+        }
+        else
+        {
+            if (startLine is not { } first || endLine is not { } last)
+            {
+                throw new FarolException(ErrorCodes.InvalidArgument, "Pass the code to extract as 'text', or startLine and endLine.", "'text' is the code as the file writes it: an expression or whole statements.");
+            }
+
+            if (first < 1 || last < first || last > source.Lines.Count)
+            {
+                throw new FarolException(
+                    ErrorCodes.InvalidArgument,
+                    $"Lines {first}–{last} are not a range of {displayPath}, which has {source.Lines.Count} lines.",
+                    "Pass startLine ≤ endLine within the file, as dotnet_outline or dotnet_symbol report them.");
+            }
+
+            span = Trimmed(source, TextSpan.FromBounds(source.Lines[first - 1].Start, source.Lines[last - 1].End));
+            what = $"lines {first}–{last} of {displayPath}";
+        }
+
         var container = root is null || model is null ? null : Container(model, root.FindNode(span, getInnermostNodeForTie: true), cancellationToken);
         if (container is null)
         {
             throw new FarolException(
                 ErrorCodes.InvalidArgument,
-                $"Lines {startLine}–{endLine} of {displayPath} are not inside a method, property or constructor body.",
-                "Pass lines that hold whole statements of one member.");
+                $"{Capitalized(what)} {(text is null ? "are" : "is")} not inside a method, property or constructor body.",
+                "Pass code of one member's body.");
         }
 
         name = (name ?? string.Empty).Trim();
@@ -64,19 +99,19 @@ public static class ExtractMethodRefactoring
         var action = await ExtractActionAsync(document, span, cancellationToken)
             ?? throw new FarolException(
                 ErrorCodes.InvalidArgument,
-                $"Roslyn cannot extract lines {startLine}–{endLine} of {displayPath} into a method{(document.Project.Language == LanguageNames.VisualBasic ? " (Visual Basic)" : string.Empty)}: the range must be whole statements of one block, without a return of only some paths or a jump out of it.",
-                "Widen or narrow the range to whole statements; dotnet_code_actions on one line lists what Roslyn offers there.");
+                $"Roslyn cannot extract {what} into a method{(document.Project.Language == LanguageNames.VisualBasic ? " (Visual Basic)" : string.Empty)}: it must be a whole expression, or whole statements of one block without a return of only some paths or a jump out of it.",
+                "Pass a whole expression or whole statements; dotnet_code_actions on one line lists what Roslyn offers there.");
 
         var operations = await action.GetOperationsAsync(cancellationToken);
         if (operations.OfType<ApplyChangesOperation>().FirstOrDefault()?.ChangedSolution is not { } extracted)
         {
-            throw new FarolException(ErrorCodes.InvalidArgument, $"Roslyn's extract method changed no file for lines {startLine}–{endLine} of {displayPath}.");
+            throw new FarolException(ErrorCodes.InvalidArgument, $"Roslyn's extract method changed no file for {what}.");
         }
 
         var renamed = await RenameGeneratedAsync(document, extracted, name, cancellationToken);
-        var encoding = text.Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        var encoding = source.Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         var changes = await CodeActionEditor.ComputeAsync(snapshot, renamed, encoding, cancellationToken);
-        return new RefactoringResult($"extract lines {startLine}–{endLine} of {displayPath} into {name}", changes, [], []);
+        return new RefactoringResult($"extract {what} into {name}", changes, [], []);
     }
 
     // The member whose body holds the range: a method, an accessor, a constructor, a local function's owner.
@@ -169,6 +204,8 @@ public static class ExtractMethodRefactoring
         [.. (await DeclaredWithKeysAsync(document, cancellationToken)).Select(d => d.Key)];
 
     private static string Key(ISymbol symbol) => SymbolFormatter.Id(symbol);
+
+    private static string Capitalized(string text) => string.Concat(char.ToUpperInvariant(text[0]).ToString(), text.AsSpan(1));
 
     private static TextSpan Trimmed(SourceText text, TextSpan span)
     {

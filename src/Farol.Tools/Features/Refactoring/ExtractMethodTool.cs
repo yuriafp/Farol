@@ -16,14 +16,16 @@ public sealed partial class ExtractMethodTool(WorkspaceManager workspaces, Serve
 {
     [McpServerTool(Name = "dotnet_extract_method", Title = "Extract C#/VB statements into a new method", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false, UseStructuredContent = true, OutputSchemaType = typeof(ChangeOutput))]
     [Description(
-        "Moves a range of whole statements into a new method with the parameters and return value they need, and calls it in their place " +
-        "(Roslyn's extract method, as in Visual Studio), in C# and VB. Returns a unified diff and changes no file; with apply=true it writes " +
-        "the file and returns a fresh dotnet_check.")]
+        "Moves an expression or whole statements into a new method with the parameters and return value they need, and calls it in their place " +
+        "(Roslyn's extract method, as in Visual Studio), in C# and VB. Give the code as text, copied from the file (whitespace may differ); " +
+        "a line range of whole statements works too. Returns a unified diff and changes no file; with apply=true it writes the file and " +
+        "returns a fresh dotnet_check.")]
     public Task<CallToolResult> Run(
         [Description("Source file, relative to the root as responses write paths (e.g. src/App/Orders/OrderService.cs).")] string path,
-        [Description("1-based first line of the statements.")] int startLine,
-        [Description("1-based last line of the statements.")] int endLine,
         [Description("The new method's name, e.g. LoadOrder.")] string name,
+        [Description("The code to extract as the file writes it, an expression or whole statements, e.g. order.Lines.Sum(l => l.Price). Whitespace and line breaks may differ.")] string? text = null,
+        [Description("Without text: 1-based first line of the statements. With text: the line where the occurrence to extract starts, when the text occurs more than once.")] int? startLine = null,
+        [Description("Without text: 1-based last line of the statements. Not used with text.")] int? endLine = null,
         [Description("Write the change and return a fresh check. Refused when Farol runs with --read-only, or when the file changed since the diff was shown.")] bool apply = false,
         [McpHeader(ToolParameters.WorkspaceHeader), Description(ToolParameters.WorkspaceDescription)] string? workspace = null,
         [Description(ToolParameters.MaxTokensDescription)] int maxTokens = TokenBudget.DefaultTokens,
@@ -44,10 +46,10 @@ public sealed partial class ExtractMethodTool(WorkspaceManager workspaces, Serve
             var fullPath = workspaces.Paths.Resolve(path, session.Target.Directory);
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
             var document = snapshot.Solution.GetDocument(SourceDocuments.Find(snapshot, fullPath, path.Trim())[0])!;
-            var result = await ExtractMethodRefactoring.ComputeAsync(snapshot, document, startLine, endLine, name, DisplayPath.From(workspaces.RootDirectory, fullPath), cancellationToken);
-            var key = $"dotnet_extract_method|{fullPath}|{startLine}|{endLine}|{name?.Trim()}";
-            var text = new ResponseBuilder(maxTokens);
-            var output = await ChangeResponse.RespondAsync(ChangeRequest.For("dotnet_extract_method", key, result, apply), session, workspaces, text, cancellationToken);
+            var result = await ExtractMethodRefactoring.ComputeAsync(snapshot, document, text, startLine, endLine, name, DisplayPath.From(workspaces.RootDirectory, fullPath), cancellationToken);
+            var key = $"dotnet_extract_method|{fullPath}|{text}|{startLine}|{endLine}|{name?.Trim()}";
+            var response = new ResponseBuilder(maxTokens);
+            var output = await ChangeResponse.RespondAsync(ChangeRequest.For("dotnet_extract_method", key, result, apply), session, workspaces, response, cancellationToken);
             if (apply && output.Data.Mode == "applied")
             {
                 LogApplied(logger, result.Title, result.Changes.Files.Count, caller.User, caller.Origin);

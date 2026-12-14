@@ -372,9 +372,10 @@
       "openWorld": false,
       "parameters": [
         "path: string",
-        "startLine: integer",
-        "endLine: integer",
         "name: string",
+        "text?: string|null",
+        "startLine?: integer|null",
+        "endLine?: integer|null",
         "apply?: boolean",
         "workspace?: string|null",
         "maxTokens?: integer"
