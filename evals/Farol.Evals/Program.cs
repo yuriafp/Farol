@@ -27,7 +27,7 @@ try
     {
         "run" => await Suite.RunAsync(root, home, options, cancel.Token),
         "validate" => await Suite.ValidateAsync(root, home, options, cancel.Token),
-        "report" when options.GetValueOrDefault("out") is { } directory => Suite.Report(Path.GetFullPath(directory)),
+        "report" when options.GetValueOrDefault("out") is { } directory => Suite.Report(root, Path.GetFullPath(directory)),
         _ => Arguments.Usage(),
     };
 }

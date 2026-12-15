@@ -16,12 +16,20 @@
     "corpus": "dnn-platform"
   },
   "umbraco": {
-    "corpus": "umbraco"
+    "corpus": "umbraco",
+    // The unit tests' build runs npm for a package schema unless the (git-ignored) file exists; the evals have no Node.
+    "prepare": [
+      "dotnet restore umbraco.sln -p:NuGetAudit=false -v:q -nologo",
+      "cmd /c \"echo {}> src\\Umbraco.Cms.Targets\\umbraco-package-schema.json\""
+    ]
   },
   "eshop": {
     "repository": "https://github.com/dotnet/eShop",
     "commit": "dc7ea499cd356924fb6689b3702964a5869dbae9",
     "workspace": "eShop.slnx",
-    "prepare": [ "dotnet restore eShop.slnx -p:NuGetAudit=false -v:q -nologo" ]
+    "prepare": [
+      "dotnet sln eShop.slnx remove src/ClientApp/ClientApp.csproj src/HybridApp/HybridApp.csproj tests/ClientApp.UnitTests/ClientApp.UnitTests.csproj",
+      "dotnet restore eShop.slnx -p:NuGetAudit=false -v:q -nologo"
+    ]
   }
 }

@@ -1,0 +1,15 @@
+{
+  "job": "modern",
+  "repo": "umbraco",
+  "tool": "dotnet_change_signature",
+  "maxTurns": 60,
+  "timeoutMinutes": 35,
+  "checks": [
+    {"type": "file", "name": "the interface takes the culture", "path": "src/Umbraco.Core/DeliveryApi/IApiPropertyRenderer.cs", "patterns": ["object\\?\\s+GetPropertyValue\\s*\\(\\s*IPublishedProperty\\s+property\\s*,\\s*bool\\s+expanding\\s*,\\s*string\\?\\s+culture\\s*\\)"]},
+    {"type": "file", "name": "the renderer takes the culture and passes it to the fallback", "path": "src/Umbraco.Core/DeliveryApi/ApiPropertyRenderer.cs", "patterns": ["public\\s+object\\?\\s+GetPropertyValue\\s*\\(\\s*IPublishedProperty\\s+property\\s*,\\s*bool\\s+expanding\\s*,\\s*string\\?\\s+culture\\s*\\)", "TryGetValue\\(\\s*property\\s*,\\s*culture\\s*,"]},
+    {"type": "file", "name": "the element-only strategy passes null", "path": "src/Umbraco.Cms.Api.Common/Rendering/ElementOnlyOutputExpansionStrategy.cs", "patterns": ["_propertyRenderer\\.GetPropertyValue\\(\\s*property\\s*,\\s*expanding\\s*,\\s*null\\s*\\)"]},
+    {"type": "file", "name": "the request context strategy passes null", "path": "src/Umbraco.Cms.Api.Delivery/Rendering/RequestContextOutputExpansionStrategy.cs", "patterns": ["_propertyRenderer\\.GetPropertyValue\\(\\s*property\\s*,\\s*expanding\\s*,\\s*null\\s*\\)"]},
+    {"type": "command", "name": "Umbraco.Cms.Api.Delivery builds", "run": "dotnet build src/Umbraco.Cms.Api.Delivery/Umbraco.Cms.Api.Delivery.csproj -p:NuGetAudit=false -v:q -nologo", "timeoutMinutes": 15},
+    {"type": "command", "name": "the Delivery API unit tests pass", "run": "dotnet test tests/Umbraco.Tests.UnitTests/Umbraco.Tests.UnitTests.csproj -p:NuGetAudit=false -p:UmbracoBuild=Eval --filter FullyQualifiedName~Delivery", "timeoutMinutes": 25}
+  ]
+}

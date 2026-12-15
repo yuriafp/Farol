@@ -1,0 +1,17 @@
+{
+  "job": "modern",
+  "repo": "eshop",
+  "tool": "dotnet_change_signature",
+  "maxTurns": 50,
+  "timeoutMinutes": 25,
+  "checks": [
+    {"type": "file", "name": "the constructor takes zipcode before country", "path": "src/Ordering.Domain/AggregatesModel/OrderAggregate/Address.cs", "patterns": ["public\\s+Address\\s*\\(\\s*string\\s+street\\s*,\\s*string\\s+city\\s*,\\s*string\\s+state\\s*,\\s*string\\s+zipcode\\s*,\\s*string\\s+country\\s*\\)"]},
+    {"type": "file", "name": "the create command passes ZipCode before Country", "path": "src/Ordering.API/Application/Commands/CreateOrderCommandHandler.cs", "patterns": ["new\\s+Address\\s*\\(\\s*message\\.Street\\s*,\\s*message\\.City\\s*,\\s*message\\.State\\s*,\\s*message\\.ZipCode\\s*,\\s*message\\.Country\\s*\\)"]},
+    {"type": "file", "name": "the builder passes zipcode before country", "path": "tests/Ordering.UnitTests/Builders.cs", "patterns": ["new\\s+Address\\s*\\(\\s*\"street\"\\s*,\\s*\"city\"\\s*,\\s*\"state\"\\s*,\\s*\"zipcode\"\\s*,\\s*\"country\"\\s*\\)"]},
+    {"type": "file", "name": "the handler test passes zipcode before country", "path": "tests/Ordering.UnitTests/Application/NewOrderCommandHandlerTest.cs", "patterns": ["new\\s+Address\\s*\\(\\s*\"street\"\\s*,\\s*\"city\"\\s*,\\s*\"state\"\\s*,\\s*\"zipcode\"\\s*,\\s*\"country\"\\s*\\)"]},
+    {"type": "file", "name": "the aggregate tests pass zipcode before country", "path": "tests/Ordering.UnitTests/Domain/OrderAggregateTest.cs", "patterns": ["new\\s+Address\\s*\\(\\s*street\\s*,\\s*city\\s*,\\s*state\\s*,\\s*zipcode\\s*,\\s*country\\s*\\)"]},
+    {"type": "file", "name": "no call passes country before zipcode", "path": "tests/Ordering.UnitTests/Domain/OrderAggregateTest.cs", "patterns": ["new\\s+Address\\s*\\(\\s*street\\s*,\\s*city\\s*,\\s*state\\s*,\\s*country\\s*,"], "match": "none"},
+    {"type": "command", "name": "Ordering.API builds", "run": "dotnet build src/Ordering.API/Ordering.API.csproj -v:q -nologo", "timeoutMinutes": 10},
+    {"type": "command", "name": "the ordering unit tests pass", "run": "dotnet test --project tests/Ordering.UnitTests/Ordering.UnitTests.csproj", "timeoutMinutes": 10}
+  ]
+}

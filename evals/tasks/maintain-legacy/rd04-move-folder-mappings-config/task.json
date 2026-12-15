@@ -1,0 +1,14 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_move_type",
+  "maxTurns": 60,
+  "timeoutMinutes": 30,
+  "checks": [
+    {"type": "file", "name": "the class in the new namespace", "path": "DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs", "patterns": ["namespace\\s+DotNetNuke\\.Services\\.FileSystem\\.FolderMappings\\b", "class\\s+FolderMappingsConfigController\\b"]},
+    {"type": "file", "name": "no longer in the old namespace", "path": "DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs", "patterns": ["namespace\\s+DotNetNuke\\.Services\\.FileSystem\\s*[{;\\r\\n]"], "match": "none"},
+    {"type": "file", "name": "the other folder mapping types stay", "path": "DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingController.cs", "patterns": ["namespace\\s+DotNetNuke\\.Services\\.FileSystem\\s*[{\\r\\n]"]},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DotNetNuke.Website builds", "run": "{msbuild} \"DNN Platform/Website/DotNetNuke.Website.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 20}
+  ]
+}

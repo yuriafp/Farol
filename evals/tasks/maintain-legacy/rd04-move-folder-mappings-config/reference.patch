@@ -1,0 +1,93 @@
+diff --git a/DNN Platform/Library/Entities/Portals/PortalController.cs b/DNN Platform/Library/Entities/Portals/PortalController.cs
+index bbab998..6602381 100644
+--- a/DNN Platform/Library/Entities/Portals/PortalController.cs	
++++ b/DNN Platform/Library/Entities/Portals/PortalController.cs	
+@@ -46,6 +46,7 @@ namespace DotNetNuke.Entities.Portals
+     using DotNetNuke.Services.Cryptography;
+     using DotNetNuke.Services.Exceptions;
+     using DotNetNuke.Services.FileSystem;
++    using DotNetNuke.Services.FileSystem.FolderMappings;
+     using DotNetNuke.Services.Localization;
+     using DotNetNuke.Services.Log.EventLog;
+     using DotNetNuke.Services.Search.Entities;
+diff --git a/DNN Platform/Library/Entities/Portals/Templates/PortalTemplateImporter.cs b/DNN Platform/Library/Entities/Portals/Templates/PortalTemplateImporter.cs
+index c0df378..38370e6 100644
+--- a/DNN Platform/Library/Entities/Portals/Templates/PortalTemplateImporter.cs	
++++ b/DNN Platform/Library/Entities/Portals/Templates/PortalTemplateImporter.cs	
+@@ -36,6 +36,7 @@ namespace DotNetNuke.Entities.Portals.Templates
+     using DotNetNuke.Services.Cache;
+     using DotNetNuke.Services.Exceptions;
+     using DotNetNuke.Services.FileSystem;
++    using DotNetNuke.Services.FileSystem.FolderMappings;
+     using DotNetNuke.Services.Localization;
+ 
+     internal class PortalTemplateImporter
+diff --git a/DNN Platform/Library/Services/FileSystem/FolderManager.cs b/DNN Platform/Library/Services/FileSystem/FolderManager.cs
+index 20c78ea..2e72e6f 100644
+--- a/DNN Platform/Library/Services/FileSystem/FolderManager.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FolderManager.cs	
+@@ -31,6 +31,7 @@ namespace DotNetNuke.Services.FileSystem
+     using DotNetNuke.Instrumentation;
+     using DotNetNuke.Security.Permissions;
+     using DotNetNuke.Services.FileSystem.EventArgs;
++    using DotNetNuke.Services.FileSystem.FolderMappings;
+     using DotNetNuke.Services.FileSystem.Internal;
+     using DotNetNuke.Services.Log.EventLog;
+ 
+diff --git a/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs b/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs
+index c7f1e13..fa08b8d 100644
+--- a/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs	
+@@ -2,7 +2,7 @@
+ // The .NET Foundation licenses this file to you under the MIT license.
+ // See the LICENSE file in the project root for more information
+ 
+-namespace DotNetNuke.Services.FileSystem
++namespace DotNetNuke.Services.FileSystem.FolderMappings
+ {
+     using System;
+     using System.Collections.Generic;
+@@ -12,7 +12,6 @@ namespace DotNetNuke.Services.FileSystem
+     using DotNetNuke.Common.Utilities;
+     using DotNetNuke.Framework;
+     using DotNetNuke.Instrumentation;
+-    using DotNetNuke.Services.FileSystem.FolderMappings;
+ 
+     public class FolderMappingsConfigController : ServiceLocator<IFolderMappingsConfigController, FolderMappingsConfigController>, IFolderMappingsConfigController
+     {
+diff --git a/DNN Platform/Library/Services/Upgrade/Internals/InstallControllerImpl.cs b/DNN Platform/Library/Services/Upgrade/Internals/InstallControllerImpl.cs
+index 4213d1f..2f5c6b2 100644
+--- a/DNN Platform/Library/Services/Upgrade/Internals/InstallControllerImpl.cs	
++++ b/DNN Platform/Library/Services/Upgrade/Internals/InstallControllerImpl.cs	
+@@ -16,6 +16,7 @@ namespace DotNetNuke.Services.Upgrade.Internals
+     using DotNetNuke.Common.Utilities;
+     using DotNetNuke.Data;
+     using DotNetNuke.Services.FileSystem;
++    using DotNetNuke.Services.FileSystem.FolderMappings;
+     using DotNetNuke.Services.Installer;
+     using DotNetNuke.Services.Upgrade.Internals.InstallConfiguration;
+ 
+diff --git a/DNN Platform/Library/Services/Upgrade/Internals/Steps/InstallSiteStep.cs b/DNN Platform/Library/Services/Upgrade/Internals/Steps/InstallSiteStep.cs
+index fc608c4..044b2f3 100644
+--- a/DNN Platform/Library/Services/Upgrade/Internals/Steps/InstallSiteStep.cs	
++++ b/DNN Platform/Library/Services/Upgrade/Internals/Steps/InstallSiteStep.cs	
+@@ -13,6 +13,7 @@ namespace DotNetNuke.Services.Upgrade.InternalController.Steps
+     using DotNetNuke.Entities.Users;
+     using DotNetNuke.Security.Membership;
+     using DotNetNuke.Services.FileSystem;
++    using DotNetNuke.Services.FileSystem.FolderMappings;
+     using DotNetNuke.Services.Localization;
+     using DotNetNuke.Services.Upgrade.Internals;
+     using DotNetNuke.Services.Upgrade.Internals.InstallConfiguration;
+diff --git a/DNN Platform/Website/Install/Install.aspx.cs b/DNN Platform/Website/Install/Install.aspx.cs
+index 42032a2..152622b 100644
+--- a/DNN Platform/Website/Install/Install.aspx.cs	
++++ b/DNN Platform/Website/Install/Install.aspx.cs	
+@@ -24,6 +24,7 @@ namespace DotNetNuke.Services.Install
+     using DotNetNuke.Maintenance.Telerik;
+     using DotNetNuke.Maintenance.Telerik.Removal;
+     using DotNetNuke.Services.FileSystem;
++    using DotNetNuke.Services.FileSystem.FolderMappings;
+     using DotNetNuke.Services.Installer.Blocker;
+     using DotNetNuke.Services.Localization;
+     using DotNetNuke.Services.Scheduling;

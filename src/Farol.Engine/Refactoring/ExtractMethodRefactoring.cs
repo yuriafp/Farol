@@ -8,6 +8,8 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeRefactorings;
 using Microsoft.CodeAnalysis.Rename;
 using Microsoft.CodeAnalysis.Text;
+using CS = Microsoft.CodeAnalysis.CSharp.Syntax;
+using CSharpSyntaxFactory = Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 
 namespace Farol.Engine.Refactoring;
 
@@ -108,7 +110,7 @@ public static class ExtractMethodRefactoring
             throw new FarolException(ErrorCodes.InvalidArgument, $"Roslyn's extract method changed no file for {what}.");
         }
 
-        var renamed = await RenameGeneratedAsync(document, extracted, name, cancellationToken);
+        var renamed = await AmongMethodsAsync(document.Id, await RenameGeneratedAsync(document, extracted, name, cancellationToken), name, cancellationToken);
         var encoding = source.Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         var changes = await CodeActionEditor.ComputeAsync(snapshot, renamed, encoding, cancellationToken);
         return new RefactoringResult($"extract {what} into {name}", changes, [], []);
@@ -181,6 +183,48 @@ public static class ExtractMethodRefactoring
             ? extracted
             : await Renamer.RenameSymbolAsync(extracted, generated, new SymbolRenameOptions(), name, cancellationToken);
     }
+
+    /// <summary>
+    /// Roslyn puts the new method right after the member it came from. When that member is a property, a field or a
+    /// constructor followed by more of them, the method lands among them, which the usual member order (StyleCop's
+    /// SA1201, an error in projects that treat its warnings so) forbids: in C#, it moves after the type's last method.
+    /// </summary>
+    private static async Task<Solution> AmongMethodsAsync(DocumentId id, Solution solution, string name, CancellationToken cancellationToken)
+    {
+        if (solution.GetDocument(id) is not { } document || document.Project.Language != LanguageNames.CSharp
+            || await document.GetSyntaxRootAsync(cancellationToken) is not { } root)
+        {
+            return solution;
+        }
+
+        var methods = root.DescendantNodes().OfType<CS.MethodDeclarationSyntax>().Where(m => m.Identifier.ValueText == name).ToList();
+        if (methods is not [{ Parent: CS.TypeDeclarationSyntax type } method])
+        {
+            return solution;
+        }
+
+        var members = type.Members;
+        var index = members.IndexOf(method);
+        if (index + 1 >= members.Count || !BeforeMethods(members[index + 1]))
+        {
+            return solution;
+        }
+
+        var anchor = members.Skip(index + 1).LastOrDefault(m => m is CS.MethodDeclarationSyntax)
+            ?? members.Skip(index + 1).Last(BeforeMethods);
+        var lineBreak = (await document.GetTextAsync(cancellationToken)).ToString().Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var indentation = method.GetLeadingTrivia().LastOrDefault(t => t.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.WhitespaceTrivia));
+        var moved = method.WithLeadingTrivia(CSharpSyntaxFactory.EndOfLine(lineBreak), indentation);
+        var tracked = type.TrackNodes(method, anchor);
+        tracked = tracked.RemoveNode(tracked.GetCurrentNode(method)!, SyntaxRemoveOptions.KeepNoTrivia)!;
+        tracked = tracked.InsertNodesAfter(tracked.GetCurrentNode(anchor)!, [moved]);
+        return solution.WithDocumentSyntaxRoot(id, root.ReplaceNode(type, tracked));
+    }
+
+    // The members StyleCop orders before methods.
+    private static bool BeforeMethods(CS.MemberDeclarationSyntax member) =>
+        member is CS.FieldDeclarationSyntax or CS.ConstructorDeclarationSyntax or CS.DestructorDeclarationSyntax or CS.DelegateDeclarationSyntax
+            or CS.EventDeclarationSyntax or CS.EventFieldDeclarationSyntax or CS.PropertyDeclarationSyntax or CS.IndexerDeclarationSyntax;
 
     private static async Task<List<(ISymbol Symbol, string Key)>> DeclaredWithKeysAsync(Document document, CancellationToken cancellationToken)
     {

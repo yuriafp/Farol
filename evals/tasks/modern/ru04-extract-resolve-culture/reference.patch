@@ -1,0 +1,22 @@
+diff --git a/src/Umbraco.Core/DeliveryApi/ApiContentRouteBuilder.cs b/src/Umbraco.Core/DeliveryApi/ApiContentRouteBuilder.cs
+index 2672756bc..5a8655deb 100644
+--- a/src/Umbraco.Core/DeliveryApi/ApiContentRouteBuilder.cs
++++ b/src/Umbraco.Core/DeliveryApi/ApiContentRouteBuilder.cs
+@@ -146,7 +146,7 @@ public ApiContentRouteBuilder(
+             return null;
+         }
+ 
+-        var resolvedCulture = culture ?? _variationContextAccessor.VariationContext?.Culture ?? string.Empty;
++        var resolvedCulture = ResolveCulture(culture);
+         var rootPath = _documentUrlService.GetUrlSegment(root.Key, resolvedCulture, isPreview) ?? string.Empty;
+ 
+         if (_globalSettings.HideTopLevelNodeFromPath == false)
+@@ -157,6 +157,8 @@ public ApiContentRouteBuilder(
+         return new ApiContentRoute(contentPath, new ApiContentStartItem(root.Key, rootPath));
+     }
+ 
++    private string ResolveCulture(string? culture) => culture ?? _variationContextAccessor.VariationContext?.Culture ?? string.Empty;
++
+     private string? GetContentPath(IPublishedContent content, string? culture, bool isPreview)
+     {
+         // entirely unpublished content does not resolve any route, but we need one i.e. for preview to work,

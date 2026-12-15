@@ -1,0 +1,121 @@
+diff --git a/DNN Platform/Library/Entities/Portals/Templates/PortalTemplateImporter.cs b/DNN Platform/Library/Entities/Portals/Templates/PortalTemplateImporter.cs
+index c0df378..a2d6b13 100644
+--- a/DNN Platform/Library/Entities/Portals/Templates/PortalTemplateImporter.cs	
++++ b/DNN Platform/Library/Entities/Portals/Templates/PortalTemplateImporter.cs	
+@@ -404,9 +404,9 @@ private static FolderMappingInfo GetFolderMappingFromStorageLocation(int portalI
+             switch (storageLocation)
+             {
+                 case (int)FolderController.StorageLocationTypes.SecureFileSystem:
+-                    return FolderMappingController.Instance.GetFolderMapping(portalId, "Secure");
++                    return FolderMappingController.Instance.GetFolderMappingByName(portalId, "Secure");
+                 case (int)FolderController.StorageLocationTypes.DatabaseSecure:
+-                    return FolderMappingController.Instance.GetFolderMapping(portalId, "Database");
++                    return FolderMappingController.Instance.GetFolderMappingByName(portalId, "Database");
+                 default:
+                     return FolderMappingController.Instance.GetDefaultFolderMapping(portalId);
+             }
+diff --git a/DNN Platform/Library/Services/FileSystem/FileInfo.cs b/DNN Platform/Library/Services/FileSystem/FileInfo.cs
+index 7011581..87e1470 100644
+--- a/DNN Platform/Library/Services/FileSystem/FileInfo.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FileInfo.cs	
+@@ -391,13 +391,13 @@ public int FolderMappingID
+                     switch (this.StorageLocation)
+                     {
+                         case (int)FolderController.StorageLocationTypes.InsecureFileSystem:
+-                            this.folderMappingID = FolderMappingController.Instance.GetFolderMapping(this.PortalId, "Standard").FolderMappingID;
++                            this.folderMappingID = FolderMappingController.Instance.GetFolderMappingByName(this.PortalId, "Standard").FolderMappingID;
+                             break;
+                         case (int)FolderController.StorageLocationTypes.SecureFileSystem:
+-                            this.folderMappingID = FolderMappingController.Instance.GetFolderMapping(this.PortalId, "Secure").FolderMappingID;
++                            this.folderMappingID = FolderMappingController.Instance.GetFolderMappingByName(this.PortalId, "Secure").FolderMappingID;
+                             break;
+                         case (int)FolderController.StorageLocationTypes.DatabaseSecure:
+-                            this.folderMappingID = FolderMappingController.Instance.GetFolderMapping(this.PortalId, "Database").FolderMappingID;
++                            this.folderMappingID = FolderMappingController.Instance.GetFolderMappingByName(this.PortalId, "Database").FolderMappingID;
+                             break;
+                         default:
+                             this.folderMappingID = FolderMappingController.Instance.GetDefaultFolderMapping(this.PortalId).FolderMappingID;
+diff --git a/DNN Platform/Library/Services/FileSystem/FolderInfo.cs b/DNN Platform/Library/Services/FileSystem/FolderInfo.cs
+index fd843c4..efd2189 100644
+--- a/DNN Platform/Library/Services/FileSystem/FolderInfo.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FolderInfo.cs	
+@@ -233,13 +233,13 @@ public int FolderMappingID
+                     switch (this.StorageLocation)
+                     {
+                         case (int)FolderController.StorageLocationTypes.InsecureFileSystem:
+-                            this.folderMappingId = FolderMappingController.Instance.GetFolderMapping(this.PortalID, "Standard").FolderMappingID;
++                            this.folderMappingId = FolderMappingController.Instance.GetFolderMappingByName(this.PortalID, "Standard").FolderMappingID;
+                             break;
+                         case (int)FolderController.StorageLocationTypes.SecureFileSystem:
+-                            this.folderMappingId = FolderMappingController.Instance.GetFolderMapping(this.PortalID, "Secure").FolderMappingID;
++                            this.folderMappingId = FolderMappingController.Instance.GetFolderMappingByName(this.PortalID, "Secure").FolderMappingID;
+                             break;
+                         case (int)FolderController.StorageLocationTypes.DatabaseSecure:
+-                            this.folderMappingId = FolderMappingController.Instance.GetFolderMapping(this.PortalID, "Database").FolderMappingID;
++                            this.folderMappingId = FolderMappingController.Instance.GetFolderMappingByName(this.PortalID, "Database").FolderMappingID;
+                             break;
+                         default:
+                             this.folderMappingId = FolderMappingController.Instance.GetDefaultFolderMapping(this.PortalID).FolderMappingID;
+diff --git a/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingController.cs b/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingController.cs
+index be5d19a..cece0d4 100644
+--- a/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingController.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingController.cs	
+@@ -48,8 +48,8 @@ public FolderMappingInfo GetDefaultFolderMapping(int portalId)
+         {
+             var defaultFolderMapping = Config.GetSection("dotnetnuke/folder") != null ?
+                 this.GetFolderMappings(portalId).Find(fm => fm.FolderProviderType == Config.GetDefaultProvider("folder").Name) :
+-                this.GetFolderMapping(portalId, "Standard");
+-            return defaultFolderMapping ?? this.GetFolderMapping(portalId, "Standard");
++                this.GetFolderMappingByName(portalId, "Standard");
++            return defaultFolderMapping ?? this.GetFolderMappingByName(portalId, "Standard");
+         }
+ 
+         /// <inheritdoc />
+@@ -152,7 +152,7 @@ public FolderMappingInfo GetFolderMapping(int portalId, int folderMappingID)
+         }
+ 
+         /// <inheritdoc />
+-        public FolderMappingInfo GetFolderMapping(int portalId, string mappingName)
++        public FolderMappingInfo GetFolderMappingByName(int portalId, string mappingName)
+         {
+             return this.GetFolderMappings(portalId).SingleOrDefault(fm => fm.MappingName == mappingName);
+         }
+diff --git a/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs b/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs
+index c7f1e13..8aba575 100644
+--- a/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs	
+@@ -89,7 +89,7 @@ public FolderMappingInfo GetFolderMapping(int portalId, string folderPath)
+                 return null;
+             }
+ 
+-            return FolderMappingController.Instance.GetFolderMapping(portalId, mapping);
++            return FolderMappingController.Instance.GetFolderMappingByName(portalId, mapping);
+         }
+ 
+         /// <inheritdoc />
+diff --git a/DNN Platform/Library/Services/FileSystem/FolderMappings/IFolderMappingController.cs b/DNN Platform/Library/Services/FileSystem/FolderMappings/IFolderMappingController.cs
+index d8d8e73..5651e30 100644
+--- a/DNN Platform/Library/Services/FileSystem/FolderMappings/IFolderMappingController.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FolderMappings/IFolderMappingController.cs	
+@@ -21,7 +21,7 @@ public interface IFolderMappingController
+ 
+         FolderMappingInfo GetFolderMapping(int portalId, int folderMappingId);
+ 
+-        FolderMappingInfo GetFolderMapping(int portalId, string mappingName);
++        FolderMappingInfo GetFolderMappingByName(int portalId, string mappingName);
+ 
+         List<FolderMappingInfo> GetFolderMappings(int portalId);
+ 
+diff --git a/DNN Platform/Modules/DnnExportImport/Components/Services/AssetsExportService.cs b/DNN Platform/Modules/DnnExportImport/Components/Services/AssetsExportService.cs
+index 86caaf9..353644d 100644
+--- a/DNN Platform/Modules/DnnExportImport/Components/Services/AssetsExportService.cs	
++++ b/DNN Platform/Modules/DnnExportImport/Components/Services/AssetsExportService.cs	
+@@ -673,7 +673,7 @@ private bool ProcessFolder(ExportImportJob importJob, ImportDto importDto, Expor
+             }
+ 
+             folder.FolderPath = string.IsNullOrEmpty(folder.FolderPath) ? string.Empty : folder.FolderPath;
+-            var folderMapping = FolderMappingController.Instance.GetFolderMapping(portalId, folder.FolderMappingName);
++            var folderMapping = FolderMappingController.Instance.GetFolderMappingByName(portalId, folder.FolderMappingName);
+             if (folderMapping == null)
+             {
+                 return false;

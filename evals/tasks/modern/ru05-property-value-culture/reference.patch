@@ -1,0 +1,89 @@
+diff --git a/src/Umbraco.Cms.Api.Common/Rendering/ElementOnlyOutputExpansionStrategy.cs b/src/Umbraco.Cms.Api.Common/Rendering/ElementOnlyOutputExpansionStrategy.cs
+index 15d7c7e94..b379bd6fb 100644
+--- a/src/Umbraco.Cms.Api.Common/Rendering/ElementOnlyOutputExpansionStrategy.cs
++++ b/src/Umbraco.Cms.Api.Common/Rendering/ElementOnlyOutputExpansionStrategy.cs
+@@ -153,7 +153,7 @@ public ElementOnlyOutputExpansionStrategy(
+     private object? GetPropertyValue(IPublishedProperty property)
+     {
+         var expanding = ExpandProperties.Peek() is not null;
+-        var propertyValue = _propertyRenderer.GetPropertyValue(property, expanding);
++        var propertyValue = _propertyRenderer.GetPropertyValue(property, expanding, null);
+ 
+         // If the property value is content (e.g. from a content picker or a multi-node tree picker), we need to
+         // add additional access control handling, to prevent leaking content that should not have been output.
+diff --git a/src/Umbraco.Cms.Api.Delivery/Rendering/RequestContextOutputExpansionStrategy.cs b/src/Umbraco.Cms.Api.Delivery/Rendering/RequestContextOutputExpansionStrategy.cs
+index 5bac7f38f..0f7792783 100644
+--- a/src/Umbraco.Cms.Api.Delivery/Rendering/RequestContextOutputExpansionStrategy.cs
++++ b/src/Umbraco.Cms.Api.Delivery/Rendering/RequestContextOutputExpansionStrategy.cs
+@@ -111,7 +111,7 @@ public RequestContextOutputExpansionStrategy(IHttpContextAccessor httpContextAcc
+     }
+ 
+     private object? GetPropertyValue(IPublishedProperty property, bool expanding)
+-        => _propertyRenderer.GetPropertyValue(property, expanding);
++        => _propertyRenderer.GetPropertyValue(property, expanding, null);
+ 
+     private enum ExpansionState
+     {
+diff --git a/src/Umbraco.Core/DeliveryApi/ApiPropertyRenderer.cs b/src/Umbraco.Core/DeliveryApi/ApiPropertyRenderer.cs
+index 5a144934e..a3642f3f7 100644
+--- a/src/Umbraco.Core/DeliveryApi/ApiPropertyRenderer.cs
++++ b/src/Umbraco.Core/DeliveryApi/ApiPropertyRenderer.cs
+@@ -17,14 +17,14 @@ public ApiPropertyRenderer(IPublishedValueFallback publishedValueFallback)
+         => _publishedValueFallback = publishedValueFallback;
+ 
+     /// <inheritdoc />
+-    public object? GetPropertyValue(IPublishedProperty property, bool expanding)
++    public object? GetPropertyValue(IPublishedProperty property, bool expanding, string? culture)
+     {
+         if (property.HasValue())
+         {
+             return property.GetDeliveryApiValue(expanding);
+         }
+ 
+-        return _publishedValueFallback.TryGetValue(property, null, null, Fallback.To(Fallback.None), null, out var fallbackValue)
++        return _publishedValueFallback.TryGetValue(property, culture, null, Fallback.To(Fallback.None), null, out var fallbackValue)
+             ? fallbackValue
+             : null;
+     }
+diff --git a/src/Umbraco.Core/DeliveryApi/IApiPropertyRenderer.cs b/src/Umbraco.Core/DeliveryApi/IApiPropertyRenderer.cs
+index cb0a4d389..f4ce6a969 100644
+--- a/src/Umbraco.Core/DeliveryApi/IApiPropertyRenderer.cs
++++ b/src/Umbraco.Core/DeliveryApi/IApiPropertyRenderer.cs
+@@ -13,5 +13,5 @@ public interface IApiPropertyRenderer
+     /// <param name="property">The published property to render.</param>
+     /// <param name="expanding">Whether the property value should be expanded.</param>
+     /// <returns>The rendered property value.</returns>
+-    object? GetPropertyValue(IPublishedProperty property, bool expanding);
++    object? GetPropertyValue(IPublishedProperty property, bool expanding, string? culture);
+ }
+diff --git a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/PropertyRendererTests.cs b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/PropertyRendererTests.cs
+index 23aa82d14..70ad6b07e 100644
+--- a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/PropertyRendererTests.cs
++++ b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/PropertyRendererTests.cs
+@@ -18,7 +18,7 @@ public void NoFallback_YieldsPropertyValueWhenValueIsSet(object value)
+         var property = SetupProperty(value, true);
+         var renderer = new ApiPropertyRenderer(new NoopPublishedValueFallback());
+ 
+-        Assert.AreEqual(value, renderer.GetPropertyValue(property, false));
++        Assert.AreEqual(value, renderer.GetPropertyValue(property, false, null));
+     }
+ 
+     [TestCase(123)]
+@@ -30,7 +30,7 @@ public void NoFallback_YieldsNullWhenValueIsNotSet(object? value)
+         var property = SetupProperty(value, false);
+         var renderer = new ApiPropertyRenderer(new NoopPublishedValueFallback());
+ 
+-        Assert.AreEqual(null, renderer.GetPropertyValue(property, false));
++        Assert.AreEqual(null, renderer.GetPropertyValue(property, false, null));
+     }
+ 
+     [TestCase(123)]
+@@ -47,7 +47,7 @@ public void CustomFallback_YieldsCustomFallbackValueWhenValueIsNotSet(object? va
+             .Returns(true);
+         var renderer = new ApiPropertyRenderer(customPublishedValueFallback.Object);
+ 
+-        Assert.AreEqual("Default value", renderer.GetPropertyValue(property, false));
++        Assert.AreEqual("Default value", renderer.GetPropertyValue(property, false, null));
+     }
+ 
+     private IPublishedProperty SetupProperty(object? value, bool isValue)

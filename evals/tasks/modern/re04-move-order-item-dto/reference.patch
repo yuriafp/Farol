@@ -1,0 +1,48 @@
+diff --git a/src/Ordering.API/Application/Commands/CreateOrderDraftCommandHandler.cs b/src/Ordering.API/Application/Commands/CreateOrderDraftCommandHandler.cs
+index 1549a80..7c37e61 100644
+--- a/src/Ordering.API/Application/Commands/CreateOrderDraftCommandHandler.cs
++++ b/src/Ordering.API/Application/Commands/CreateOrderDraftCommandHandler.cs
+@@ -42,18 +42,3 @@ public record OrderDraftDTO
+         };
+     }
+ }
+-
+-public record OrderItemDTO
+-{
+-    public int ProductId { get; init; }
+-
+-    public string ProductName { get; init; }
+-
+-    public decimal UnitPrice { get; init; }
+-
+-    public decimal Discount { get; init; }
+-
+-    public int Units { get; init; }
+-
+-    public string PictureUrl { get; init; }
+-}
+diff --git a/src/Ordering.API/Application/Models/OrderItemDTO.cs b/src/Ordering.API/Application/Models/OrderItemDTO.cs
+new file mode 100644
+index 0000000..8ee65ba
+--- /dev/null
++++ b/src/Ordering.API/Application/Models/OrderItemDTO.cs
+@@ -0,0 +1,19 @@
++﻿using eShop.Ordering.API.Extensions;
++using eShop.Ordering.Domain.AggregatesModel.OrderAggregate;
++
++namespace eShop.Ordering.API.Application.Models;
++
++public record OrderItemDTO
++{
++    public int ProductId { get; init; }
++
++    public string ProductName { get; init; }
++
++    public decimal UnitPrice { get; init; }
++
++    public decimal Discount { get; init; }
++
++    public int Units { get; init; }
++
++    public string PictureUrl { get; init; }
++}

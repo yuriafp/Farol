@@ -1,0 +1,1 @@
+In `Order.SetCancelledStatusWhenStockIsRejected` (Ordering domain), move the code that builds the comma-separated names of the rejected products into a private method `DescribeRejectedItems` that takes the rejected product ids and returns that string. The method must keep setting the same `Description`. Ordering.API must build and the ordering unit tests must pass.

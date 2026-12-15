@@ -51,7 +51,7 @@ internal static class Summary
             .Select(f => JsonSerializer.Deserialize(File.ReadAllText(f), RunJson.Default.RunRecord)!)
             .OrderBy(r => r.Task, StringComparer.Ordinal).ThenBy(r => r.Arm, StringComparer.Ordinal).ThenBy(r => r.Run)];
 
-    public static (string Markdown, bool Met) Write(string directory, IReadOnlyList<RunRecord> runs, string claudeVersion)
+    public static (string Markdown, bool Met) Write(string directory, IReadOnlyList<RunRecord> runs, string claudeVersion, IReadOnlyDictionary<string, string>? toolsByTask = null)
     {
         var valid = runs.Where(r => r.Valid).ToList();
         var farol = valid.Where(r => r.Arm == "farol").ToList();
@@ -102,6 +102,11 @@ internal static class Summary
             text.AppendLine(Invariant($"| {task.Key} | {task.First().Repo} | {f.Count(r => r.Success)}/{f.Count} | {b.Count(r => r.Success)}/{b.Count} | {Tokens(MeanTokens(f))} | {Tokens(MeanTokens(b))} | {f.Count(r => r.FarolCalls > 0)}/{f.Count} |"));
         }
 
+        if (toolsByTask is not null)
+        {
+            WriteToolChoice(text, farol, toolsByTask);
+        }
+
         var serverOnly = valid.Where(r => r.Arm == FarolPlugin.ServerOnlyArm).ToList();
         if (serverOnly.Count > 0)
         {
@@ -124,6 +129,29 @@ internal static class Summary
         var markdown = text.ToString();
         File.WriteAllText(Path.Combine(directory, "summary.md"), markdown);
         return (markdown, met);
+    }
+
+    /// <summary>Spec 005, AC-112 and AC-113: per task made for a refactoring tool, the Farol runs that chose it, at least 2 of 3 required.</summary>
+    private static void WriteToolChoice(StringBuilder text, List<RunRecord> farol, IReadOnlyDictionary<string, string> toolsByTask)
+    {
+        var tasks = farol.GroupBy(r => r.Task).Where(g => toolsByTask.ContainsKey(g.Key)).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+        if (tasks.Count == 0)
+        {
+            return;
+        }
+
+        text.AppendLine();
+        text.AppendLine("## The task's tool (spec 005)");
+        text.AppendLine();
+        text.AppendLine("| Task | Tool | Farol runs choosing it | Required | Result |");
+        text.AppendLine("|---|---|---:|---|---|");
+        foreach (var task in tasks)
+        {
+            var tool = toolsByTask[task.Key];
+            var chose = task.Count(r => r.ToolCalls.Keys.Any(k => k == tool || k.EndsWith("__" + tool, StringComparison.Ordinal)));
+            var enough = chose * 3 >= task.Count() * 2;
+            text.AppendLine(Invariant($"| {task.Key} | {tool} | {chose}/{task.Count()} | at least 2 of 3 | {Verdict(enough)} |"));
+        }
     }
 
     /// <summary>

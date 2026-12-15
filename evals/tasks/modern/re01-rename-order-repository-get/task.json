@@ -1,0 +1,18 @@
+{
+  "job": "modern",
+  "repo": "eshop",
+  "tool": "dotnet_rename",
+  "maxTurns": 50,
+  "timeoutMinutes": 25,
+  "checks": [
+    {"type": "file", "name": "renamed on the interface", "path": "src/Ordering.Domain/AggregatesModel/OrderAggregate/IOrderRepository.cs", "patterns": ["Task<Order>\\s+GetByIdAsync\\s*\\(\\s*int\\s+orderId\\s*\\)"]},
+    {"type": "file", "name": "no GetAsync left on the interface", "path": "src/Ordering.Domain/AggregatesModel/OrderAggregate/IOrderRepository.cs", "patterns": ["\\bGetAsync\\s*\\("], "match": "none"},
+    {"type": "file", "name": "renamed in the repository", "path": "src/Ordering.Infrastructure/Repositories/OrderRepository.cs", "patterns": ["public\\s+async\\s+Task<Order>\\s+GetByIdAsync\\s*\\(\\s*int\\s+orderId\\s*\\)"]},
+    {"type": "file", "name": "the ship command calls GetByIdAsync", "path": "src/Ordering.API/Application/Commands/ShipOrderCommandHandler.cs", "patterns": ["_orderRepository\\.GetByIdAsync\\("]},
+    {"type": "file", "name": "the paid handler calls GetByIdAsync", "path": "src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToPaidDomainEventHandler.cs", "patterns": ["_orderRepository\\.GetByIdAsync\\("]},
+    {"type": "file", "name": "the unit test stubs GetByIdAsync", "path": "tests/Ordering.UnitTests/Application/NewOrderCommandHandlerTest.cs", "patterns": ["\\.GetByIdAsync\\(Arg\\.Any<int>\\(\\)\\)"]},
+    {"type": "file", "name": "the buyer repository keeps FindAsync", "path": "src/Ordering.Domain/AggregatesModel/BuyerAggregate/IBuyerRepository.cs", "patterns": ["Task<Buyer>\\s+FindAsync\\s*\\(", "Task<Buyer>\\s+FindByIdAsync\\s*\\("]},
+    {"type": "command", "name": "Ordering.API builds", "run": "dotnet build src/Ordering.API/Ordering.API.csproj -v:q -nologo", "timeoutMinutes": 10},
+    {"type": "command", "name": "the ordering unit tests pass", "run": "dotnet test --project tests/Ordering.UnitTests/Ordering.UnitTests.csproj", "timeoutMinutes": 10}
+  ]
+}

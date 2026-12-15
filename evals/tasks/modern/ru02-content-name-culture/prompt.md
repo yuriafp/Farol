@@ -1,0 +1,1 @@
+In Umbraco, `IApiContentNameProvider.GetName(IPublishedContent content)` gets a second parameter, `string? culture`. Add it to the interface and to `ApiContentNameProvider` (which does not use it yet), and make every existing caller pass `null`, the unit tests' mocks included. Umbraco.Cms.Api.Delivery must build and the Delivery API unit tests must pass.

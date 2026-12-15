@@ -3,9 +3,10 @@ namespace Farol.Evals;
 /// <summary>
 /// task.json: the job the task belongs to (spec 001's three jobs), the repository it runs in, its limits and the checks
 /// that decide whether a run succeeded. The prompt is prompt.md; reference.md and reference.patch are a known-good
-/// answer and change, which `validate` uses to prove the checks pass on a right answer and fail on none.
+/// answer and change, which `validate` uses to prove the checks pass on a right answer and fail on none. Tool names the
+/// refactoring tool a task was made for (spec 005's set), so the results can say whether the Farol arm chose it.
 /// </summary>
-internal sealed record TaskDefinition(string Job, string Repo, int MaxTurns, int TimeoutMinutes, IReadOnlyList<Check> Checks);
+internal sealed record TaskDefinition(string Job, string Repo, int MaxTurns, int TimeoutMinutes, IReadOnlyList<Check> Checks, string? Tool = null);
 
 /// <summary>
 /// One check of a run's outcome. answer: regexes over the final reply. file: regexes over a file. changed: globs over the

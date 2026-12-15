@@ -1,6 +1,7 @@
 {
   "job": "modern",
   "repo": "modern",
+  "tool": "dotnet_rename",
   "maxTurns": 40,
   "timeoutMinutes": 20,
   "checks": [

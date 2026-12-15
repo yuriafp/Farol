@@ -1,0 +1,1 @@
+Rename `IOrderRepository.GetAsync` (the Ordering domain's order repository) to `GetByIdAsync`, together with its implementation, and update every caller, the unit tests included. Ordering.API must build and the ordering unit tests must pass.

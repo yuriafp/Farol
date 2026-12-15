@@ -1,0 +1,83 @@
+diff --git a/src/Ordering.API/Application/Commands/CreateOrderCommandHandler.cs b/src/Ordering.API/Application/Commands/CreateOrderCommandHandler.cs
+index 8a0365e..a763ad9 100644
+--- a/src/Ordering.API/Application/Commands/CreateOrderCommandHandler.cs
++++ b/src/Ordering.API/Application/Commands/CreateOrderCommandHandler.cs
+@@ -36,7 +36,7 @@ public class CreateOrderCommandHandler
+         // DDD patterns comment: Add child entities and value-objects through the Order Aggregate-Root
+         // methods and constructor so validations, invariants and business logic 
+         // make sure that consistency is preserved across the whole aggregate
+-        var address = new Address(message.Street, message.City, message.State, message.Country, message.ZipCode);
++        var address = new Address(message.Street, message.City, message.State, message.ZipCode, message.Country);
+         var order = new Order(message.UserId, message.UserName, address, message.CardTypeId, message.CardNumber, message.CardSecurityNumber, message.CardHolderName, message.CardExpiration);
+ 
+         foreach (var item in message.OrderItems)
+diff --git a/src/Ordering.Domain/AggregatesModel/OrderAggregate/Address.cs b/src/Ordering.Domain/AggregatesModel/OrderAggregate/Address.cs
+index 94a0b01..4487419 100644
+--- a/src/Ordering.Domain/AggregatesModel/OrderAggregate/Address.cs
++++ b/src/Ordering.Domain/AggregatesModel/OrderAggregate/Address.cs
+@@ -12,7 +12,7 @@ public class Address : ValueObject
+ 
+     public Address() { }
+ 
+-    public Address(string street, string city, string state, string country, string zipcode)
++    public Address(string street, string city, string state, string zipcode, string country)
+     {
+         Street = street;
+         City = city;
+diff --git a/tests/Ordering.UnitTests/Application/NewOrderCommandHandlerTest.cs b/tests/Ordering.UnitTests/Application/NewOrderCommandHandlerTest.cs
+index 8a66f4c..22c516e 100644
+--- a/tests/Ordering.UnitTests/Application/NewOrderCommandHandlerTest.cs
++++ b/tests/Ordering.UnitTests/Application/NewOrderCommandHandlerTest.cs
+@@ -60,7 +60,7 @@ public class NewOrderRequestHandlerTest
+ 
+     private Order FakeOrder()
+     {
+-        return new Order("1", "fakeName", new Address("street", "city", "state", "country", "zipcode"), 1, "12", "111", "fakeName", DateTime.UtcNow.AddYears(1));
++        return new Order("1", "fakeName", new Address("street", "city", "state", "zipcode", "country"), 1, "12", "111", "fakeName", DateTime.UtcNow.AddYears(1));
+     }
+ 
+     private CreateOrderCommand FakeOrderRequestWithBuyer(Dictionary<string, object> args = null)
+diff --git a/tests/Ordering.UnitTests/Builders.cs b/tests/Ordering.UnitTests/Builders.cs
+index 1b52f2a..6e926c6 100644
+--- a/tests/Ordering.UnitTests/Builders.cs
++++ b/tests/Ordering.UnitTests/Builders.cs
+@@ -6,7 +6,7 @@ public class AddressBuilder
+ {
+     public Address Build()
+     {
+-        return new Address("street", "city", "state", "country", "zipcode");
++        return new Address("street", "city", "state", "zipcode", "country");
+     }
+ }
+ 
+diff --git a/tests/Ordering.UnitTests/Domain/OrderAggregateTest.cs b/tests/Ordering.UnitTests/Domain/OrderAggregateTest.cs
+index f0af353..fb87775 100644
+--- a/tests/Ordering.UnitTests/Domain/OrderAggregateTest.cs
++++ b/tests/Ordering.UnitTests/Domain/OrderAggregateTest.cs
+@@ -122,7 +122,7 @@ public class OrderAggregateTest
+         var expectedResult = 1;
+ 
+         //Act 
+-        var fakeOrder = new Order("1", "fakeName", new Address(street, city, state, country, zipcode), cardTypeId, cardNumber, cardSecurityNumber, cardHolderName, cardExpiration);
++        var fakeOrder = new Order("1", "fakeName", new Address(street, city, state, zipcode, country), cardTypeId, cardNumber, cardSecurityNumber, cardHolderName, cardExpiration);
+ 
+         //Assert
+         Assert.HasCount(expectedResult, fakeOrder.DomainEvents);
+@@ -145,7 +145,7 @@ public class OrderAggregateTest
+         var expectedResult = 2;
+ 
+         //Act 
+-        var fakeOrder = new Order("1", "fakeName", new Address(street, city, state, country, zipcode), cardTypeId, cardNumber, cardSecurityNumber, cardHolderName, cardExpiration);
++        var fakeOrder = new Order("1", "fakeName", new Address(street, city, state, zipcode, country), cardTypeId, cardNumber, cardSecurityNumber, cardHolderName, cardExpiration);
+         fakeOrder.AddDomainEvent(new OrderStartedDomainEvent(fakeOrder, "fakeName", "1", cardTypeId, cardNumber, cardSecurityNumber, cardHolderName, cardExpiration));
+         //Assert
+         Assert.HasCount(expectedResult, fakeOrder.DomainEvents);
+@@ -165,7 +165,7 @@ public class OrderAggregateTest
+         var cardSecurityNumber = "123";
+         var cardHolderName = "FakeName";
+         var cardExpiration = DateTime.UtcNow.AddYears(1);
+-        var fakeOrder = new Order("1", "fakeName", new Address(street, city, state, country, zipcode), cardTypeId, cardNumber, cardSecurityNumber, cardHolderName, cardExpiration);
++        var fakeOrder = new Order("1", "fakeName", new Address(street, city, state, zipcode, country), cardTypeId, cardNumber, cardSecurityNumber, cardHolderName, cardExpiration);
+         var @fakeEvent = new OrderStartedDomainEvent(fakeOrder, "1", "fakeName", cardTypeId, cardNumber, cardSecurityNumber, cardHolderName, cardExpiration);
+         var expectedResult = 1;
+ 

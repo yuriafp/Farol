@@ -14,9 +14,10 @@ public sealed class ExtractByTextTests
 
     private static void Has(string text, string expected) => Assert.True(text.Contains(expected, StringComparison.Ordinal), $"Missing: {expected}\n{text}");
 
-    private static async Task<(FixtureCopy Copy, McpHarness Harness)> ModernAsync()
+    private static async Task<(FixtureCopy Copy, McpHarness Harness)> ModernAsync(Action<FixtureCopy>? prepare = null)
     {
         var copy = FixtureCopy.Create(TestPaths.ModernDirectory);
+        prepare?.Invoke(copy);
         await FixtureRestore.EnsureRestoredAsync(copy.PathOf("Modern.slnx"), Ct);
         var harness = await McpHarness.StartAsync(copy.Root, Ct);
         await harness.CallAsync("dotnet_workspace", new() { ["action"] = "load" }, Ct);
@@ -48,6 +49,65 @@ public sealed class ExtractByTextTests
             var code = await File.ReadAllTextAsync(copy.PathOf("src", "Modern.Core", "Pricing", "PriceCalculator.cs"), Ct);
             Assert.Matches(new Regex(@"private\s+(static\s+)?decimal\s+DiscountFor\s*\(\s*decimal\s+\w+"), code);
             Assert.Matches(new Regex(@"=\s*DiscountFor\s*\(\s*weekendDiscount"), code);
+        }
+    }
+
+    [Fact]
+    public async Task Code_extracted_from_a_property_followed_by_properties_goes_after_the_types_methods()
+    {
+        // Roslyn puts the method right after the property, among the properties, which StyleCop's SA1201 forbids
+        // (an error in DNN Platform). Farol moves it after the type's last method.
+        var (copy, harness) = await ModernAsync(c => File.WriteAllText(c.PathOf("src", "Modern.Core", "Pricing", "Badge.cs"), """
+            namespace Modern.Core.Pricing;
+
+            public sealed class Badge
+            {
+                private readonly string _name;
+
+                public Badge(string name) => _name = name;
+
+                public string Label
+                {
+                    get
+                    {
+                        var trimmed = _name.Trim();
+                        return trimmed.ToUpperInvariant();
+                    }
+                }
+
+                public int Length => _name.Length;
+
+                public override string ToString() => Label;
+            }
+
+            """));
+        await using (harness)
+        using (copy)
+        {
+            var (isError, applied) = await harness.CallAsync("dotnet_extract_method", new() { ["path"] = "src/Modern.Core/Pricing/Badge.cs", ["text"] = "_name.Trim()", ["name"] = "TrimmedName", ["apply"] = true }, Ct);
+            Assert.False(isError, applied);
+            Has(applied, "new since load: none");
+
+            var code = (await File.ReadAllTextAsync(copy.PathOf("src", "Modern.Core", "Pricing", "Badge.cs"), Ct)).Replace("\r\n", "\n", StringComparison.Ordinal);
+            Has(code, "var trimmed = TrimmedName();");
+            Has(code, "public override string ToString() => Label;\n\n    private string TrimmedName()");
+            Assert.True(code.IndexOf("public int Length", StringComparison.Ordinal) < code.IndexOf("private string TrimmedName", StringComparison.Ordinal), code);
+        }
+    }
+
+    [Fact]
+    public async Task Change_signature_keeps_the_nullable_annotation_of_a_new_parameters_type()
+    {
+        // Found while writing spec 005's eval set: string? came back as string, and every call passing null then warned.
+        var (copy, harness) = await ModernAsync();
+        await using (harness)
+        using (copy)
+        {
+            var parameters = new object[] { new { name = "prices" }, new { name = "weekendDiscount" }, new { name = "currency", type = "string?", value = "null" } };
+            var (isError, applied) = await harness.CallAsync("dotnet_change_signature", new() { ["symbol"] = "PriceCalculator.Total", ["parameters"] = parameters, ["apply"] = true }, Ct);
+            Assert.False(isError, applied);
+            Has(applied, "string? currency");
+            Has(applied, "new since load: none");
         }
     }
 

@@ -1,0 +1,16 @@
+{
+  "job": "modern",
+  "repo": "umbraco",
+  "tool": "dotnet_rename",
+  "maxTurns": 60,
+  "timeoutMinutes": 35,
+  "checks": [
+    {"type": "file", "name": "renamed on the interface", "path": "src/Umbraco.Core/DeliveryApi/IApiMediaUrlProvider.cs", "patterns": ["string\\s+GetMediaUrl\\s*\\(\\s*IPublishedContent\\s+media\\s*\\)"]},
+    {"type": "file", "name": "renamed in the implementation", "path": "src/Umbraco.Core/DeliveryApi/ApiMediaUrlProvider.cs", "patterns": ["public\\s+string\\s+GetMediaUrl\\s*\\(\\s*IPublishedContent\\s+media\\s*\\)"]},
+    {"type": "file", "name": "the media builder calls the new name", "path": "src/Umbraco.Core/DeliveryApi/ApiMediaBuilder.cs", "patterns": ["_apiMediaUrlProvider\\.GetMediaUrl\\(\\s*media\\s*\\)"]},
+    {"type": "file", "name": "the rich text parser calls the new name", "path": "src/Umbraco.Infrastructure/DeliveryApi/ApiRichTextParserBase.cs", "patterns": ["_apiMediaUrlProvider\\.GetUrl\\("], "match": "none"},
+    {"type": "file", "name": "the URL picker calls the new name", "path": "src/Umbraco.Infrastructure/PropertyEditors/ValueConverters/MultiUrlPickerValueConverter.cs", "patterns": ["_apiMediaUrlProvider\\.GetMediaUrl\\(\\s*media\\s*\\)"]},
+    {"type": "command", "name": "Umbraco.Cms.Api.Delivery builds", "run": "dotnet build src/Umbraco.Cms.Api.Delivery/Umbraco.Cms.Api.Delivery.csproj -p:NuGetAudit=false -v:q -nologo", "timeoutMinutes": 15},
+    {"type": "command", "name": "the Delivery API unit tests pass", "run": "dotnet test tests/Umbraco.Tests.UnitTests/Umbraco.Tests.UnitTests.csproj -p:NuGetAudit=false -p:UmbracoBuild=Eval --filter FullyQualifiedName~Delivery", "timeoutMinutes": 25}
+  ]
+}

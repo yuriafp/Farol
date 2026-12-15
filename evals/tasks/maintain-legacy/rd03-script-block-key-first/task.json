@@ -1,0 +1,15 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_change_signature",
+  "maxTurns": 60,
+  "timeoutMinutes": 30,
+  "checks": [
+    {"type": "file", "name": "the key comes first", "path": "DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb", "patterns": ["Function\\s+IsClientScriptBlockRegistered\\s*\\(\\s*ByVal\\s+key\\s+As\\s+String\\s*,\\s*ByVal\\s+objPage\\s+As\\s+Page\\s*\\)", "IsClientScriptBlockRegistered\\(\\s*\"dnn\\.js\"\\s*,\\s*objPage\\s*\\)"]},
+    {"type": "file", "name": "the toolbar passes the key first", "path": "DNN Platform/Controls/DotNetNuke.WebControls/DotNetNuke/UI/WebControls/DNNToolBar.vb", "patterns": ["IsClientScriptBlockRegistered\\(\\s*\\(?\\s*uniqueID\\s*&\\s*\"_toolbar\"\\s*\\)?\\s*,\\s*Me\\.Page\\s*\\)"]},
+    {"type": "file", "name": "the permission grid passes the key first", "path": "DNN Platform/Library/UI/WebControls/DataGrids/PermissionTriState.cs", "patterns": ["IsClientScriptBlockRegistered\\(\\s*scriptKey\\s*,\\s*page\\s*\\)"]},
+    {"type": "command", "name": "DotNetNuke.WebUtility builds", "run": "{msbuild} \"DNN Platform/DotNetNuke.WebUtility/DotNetNuke.WebUtility.vbproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DotNetNuke.WebControls builds", "run": "{msbuild} \"DNN Platform/Controls/DotNetNuke.WebControls/DotNetNuke.WebControls.vbproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

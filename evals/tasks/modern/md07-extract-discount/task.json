@@ -1,6 +1,7 @@
 {
   "job": "modern",
   "repo": "modern",
+  "tool": "dotnet_extract_method",
   "maxTurns": 40,
   "timeoutMinutes": 20,
   "checks": [

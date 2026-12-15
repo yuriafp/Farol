@@ -1,0 +1,15 @@
+{
+  "job": "modern",
+  "repo": "umbraco",
+  "tool": "dotnet_move_type",
+  "maxTurns": 60,
+  "timeoutMinutes": 35,
+  "checks": [
+    {"type": "file", "name": "SortOption in its new file and namespace", "path": "src/Umbraco.Core/DeliveryApi/Querying/SortOption.cs", "patterns": ["namespace\\s+Umbraco\\.Cms\\.Core\\.DeliveryApi\\.Querying\\b", "class\\s+SortOption\\b"]},
+    {"type": "file", "name": "the old file is gone", "path": "src/Umbraco.Core/DeliveryApi/SortOption.cs", "exists": false},
+    {"type": "file", "name": "FilterOption stays", "path": "src/Umbraco.Core/DeliveryApi/FilterOption.cs", "patterns": ["namespace\\s+Umbraco\\.Cms\\.Core\\.DeliveryApi\\s*;"]},
+    {"type": "file", "name": "SelectorOption stays", "path": "src/Umbraco.Core/DeliveryApi/SelectorOption.cs", "patterns": ["namespace\\s+Umbraco\\.Cms\\.Core\\.DeliveryApi\\s*;"]},
+    {"type": "command", "name": "Umbraco.Cms.Api.Delivery builds", "run": "dotnet build src/Umbraco.Cms.Api.Delivery/Umbraco.Cms.Api.Delivery.csproj -p:NuGetAudit=false -v:q -nologo", "timeoutMinutes": 15},
+    {"type": "command", "name": "the Delivery API unit tests pass", "run": "dotnet test tests/Umbraco.Tests.UnitTests/Umbraco.Tests.UnitTests.csproj -p:NuGetAudit=false -p:UmbracoBuild=Eval --filter FullyQualifiedName~Delivery", "timeoutMinutes": 25}
+  ]
+}

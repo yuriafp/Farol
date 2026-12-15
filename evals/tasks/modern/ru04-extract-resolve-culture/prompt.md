@@ -1,0 +1,1 @@
+In `ApiContentRouteBuilder.Build` (src/Umbraco.Core/DeliveryApi/ApiContentRouteBuilder.cs), move the expression that resolves the culture (the requested one, else the variation context's, else empty) into a private method `ResolveCulture` that takes the requested culture, and use it there. Umbraco.Cms.Api.Delivery must build and the Delivery API unit tests must pass.

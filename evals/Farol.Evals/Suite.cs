@@ -74,7 +74,7 @@ internal static class Suite
             Console.Error.WriteLine($"Stopped early: {stopped}.");
         }
 
-        var (markdown, met) = Summary.Write(output, Summary.Load(output), ClaudeVersion());
+        var (markdown, met) = Summary.Write(output, Summary.Load(output), ClaudeVersion(), ToolsByTask(root));
         Console.WriteLine();
         Console.WriteLine(markdown);
         return stopped is not null ? 2 : met ? 0 : 1;
@@ -122,9 +122,13 @@ internal static class Suite
         return broken == 0 ? 0 : 1;
     }
 
-    public static int Report(string output)
+    // The refactoring tool each task was made for (spec 005's set), from its task.json.
+    private static Dictionary<string, string> ToolsByTask(string root) =>
+        EvalTask.Load(root, null).Where(t => t.Definition.Tool is not null).ToDictionary(t => t.Id, t => t.Definition.Tool!, StringComparer.Ordinal);
+
+    public static int Report(string root, string output)
     {
-        var (markdown, met) = Summary.Write(output, Summary.Load(output), ClaudeVersion());
+        var (markdown, met) = Summary.Write(output, Summary.Load(output), ClaudeVersion(), ToolsByTask(root));
         Console.WriteLine(markdown);
         return met ? 0 : 1;
     }

@@ -1,0 +1,1 @@
+In Umbraco, rename `IApiDocumentUrlService.GetDocumentKeyByRoute` (the Delivery API's document URL service), with its implementation in `ApiDocumentUrlService`, to `GetDocumentKeyByApiRoute`, and update every caller, the unit tests included. `IDocumentUrlService.GetDocumentKeyByRoute` keeps its name. Umbraco.Cms.Api.Delivery must build and the Delivery API unit tests must pass.

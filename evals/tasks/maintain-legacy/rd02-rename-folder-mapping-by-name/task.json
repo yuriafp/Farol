@@ -1,0 +1,18 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_rename",
+  "maxTurns": 60,
+  "timeoutMinutes": 30,
+  "checks": [
+    {"type": "file", "name": "renamed on the interface, the other overloads kept", "path": "DNN Platform/Library/Services/FileSystem/FolderMappings/IFolderMappingController.cs", "patterns": ["FolderMappingInfo\\s+GetFolderMappingByName\\s*\\(\\s*int\\s+portalId\\s*,\\s*string\\s+mappingName\\s*\\)", "FolderMappingInfo\\s+GetFolderMapping\\s*\\(\\s*int\\s+folderMappingId\\s*\\)", "FolderMappingInfo\\s+GetFolderMapping\\s*\\(\\s*int\\s+portalId\\s*,\\s*int\\s+folderMappingId\\s*\\)"]},
+    {"type": "file", "name": "renamed in the implementation", "path": "DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingController.cs", "patterns": ["public\\s+FolderMappingInfo\\s+GetFolderMappingByName\\s*\\(\\s*int\\s+portalId\\s*,\\s*string\\s+mappingName\\s*\\)"]},
+    {"type": "file", "name": "FileInfo calls the new name", "path": "DNN Platform/Library/Services/FileSystem/FileInfo.cs", "patterns": ["GetFolderMappingByName\\(\\s*this\\.PortalId\\s*,\\s*\"Standard\"\\s*\\)", "GetFolderMappingByName\\(\\s*this\\.PortalId\\s*,\\s*\"Database\"\\s*\\)"]},
+    {"type": "file", "name": "FolderInfo calls the new name", "path": "DNN Platform/Library/Services/FileSystem/FolderInfo.cs", "patterns": ["GetFolderMappingByName\\(\\s*this\\.PortalID\\s*,\\s*\"Secure\"\\s*\\)"]},
+    {"type": "file", "name": "the export service calls the new name", "path": "DNN Platform/Modules/DnnExportImport/Components/Services/AssetsExportService.cs", "patterns": ["GetFolderMappingByName\\(\\s*portalId\\s*,\\s*folder\\.FolderMappingName\\s*\\)"]},
+    {"type": "file", "name": "the config controller's GetFolderMapping is untouched", "path": "DNN Platform/Library/Entities/Portals/Templates/PortalTemplateImporter.cs", "patterns": ["FolderMappingsConfigController\\.Instance\\.GetFolderMapping\\(\\s*portalId\\s*,\\s*\"Templates/\"\\s*\\)", "FolderMappingsConfigController\\.Instance\\.GetFolderMapping\\(\\s*portalId\\s*,\\s*folderPath\\s*\\)"]},
+    {"type": "file", "name": "the config controller keeps its method", "path": "DNN Platform/Library/Services/FileSystem/FolderMappings/FolderMappingsConfigController.cs", "patterns": ["public\\s+FolderMappingInfo\\s+GetFolderMapping\\s*\\(\\s*int\\s+portalId\\s*,\\s*string\\s+folderPath\\s*\\)"]},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DnnExportImport builds", "run": "{msbuild} \"DNN Platform/Modules/DnnExportImport/DnnExportImport.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

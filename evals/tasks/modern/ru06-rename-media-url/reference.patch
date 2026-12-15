@@ -1,0 +1,141 @@
+diff --git a/src/Umbraco.Core/DeliveryApi/ApiMediaBuilder.cs b/src/Umbraco.Core/DeliveryApi/ApiMediaBuilder.cs
+index 6e47d1eb3..3389d3776 100644
+--- a/src/Umbraco.Core/DeliveryApi/ApiMediaBuilder.cs
++++ b/src/Umbraco.Core/DeliveryApi/ApiMediaBuilder.cs
+@@ -39,7 +39,7 @@ public IApiMedia Build(IPublishedContent media) =>
+             media.Key,
+             _apiContentNameProvider.GetName(media),
+             media.ContentType.Alias,
+-            _apiMediaUrlProvider.GetUrl(media),
++            _apiMediaUrlProvider.GetMediaUrl(media),
+             Extension(media),
+             Width(media),
+             Height(media),
+diff --git a/src/Umbraco.Core/DeliveryApi/ApiMediaUrlProvider.cs b/src/Umbraco.Core/DeliveryApi/ApiMediaUrlProvider.cs
+index 411ec6961..deb9e909f 100644
+--- a/src/Umbraco.Core/DeliveryApi/ApiMediaUrlProvider.cs
++++ b/src/Umbraco.Core/DeliveryApi/ApiMediaUrlProvider.cs
+@@ -18,7 +18,7 @@ public ApiMediaUrlProvider(IPublishedUrlProvider publishedUrlProvider)
+         => _publishedUrlProvider = publishedUrlProvider;
+ 
+     /// <inheritdoc />
+-    public string GetUrl(IPublishedContent media)
++    public string GetMediaUrl(IPublishedContent media)
+     {
+         if (media.ItemType != PublishedItemType.Media)
+         {
+diff --git a/src/Umbraco.Core/DeliveryApi/IApiMediaUrlProvider.cs b/src/Umbraco.Core/DeliveryApi/IApiMediaUrlProvider.cs
+index 2c99524a7..13244c972 100644
+--- a/src/Umbraco.Core/DeliveryApi/IApiMediaUrlProvider.cs
++++ b/src/Umbraco.Core/DeliveryApi/IApiMediaUrlProvider.cs
+@@ -12,5 +12,5 @@ public interface IApiMediaUrlProvider
+     /// </summary>
+     /// <param name="media">The published media to get the URL for.</param>
+     /// <returns>The URL of the media item.</returns>
+-    string GetUrl(IPublishedContent media);
++    string GetMediaUrl(IPublishedContent media);
+ }
+diff --git a/src/Umbraco.Infrastructure/DeliveryApi/ApiRichTextParserBase.cs b/src/Umbraco.Infrastructure/DeliveryApi/ApiRichTextParserBase.cs
+index ff2e5c815..292ceb207 100644
+--- a/src/Umbraco.Infrastructure/DeliveryApi/ApiRichTextParserBase.cs
++++ b/src/Umbraco.Infrastructure/DeliveryApi/ApiRichTextParserBase.cs
+@@ -69,7 +69,7 @@ private ReplaceStatus ReplaceLocalLink(IPublishedContentCache contentCache, IPub
+                 IPublishedContent? media = mediaCache.GetById(guid);
+                 if (media != null)
+                 {
+-                    handleMediaUrl(_apiMediaUrlProvider.GetUrl(media), media);
++                    handleMediaUrl(_apiMediaUrlProvider.GetMediaUrl(media), media);
+                     return ReplaceStatus.Success;
+                 }
+ 
+@@ -117,7 +117,7 @@ private ReplaceStatus ReplaceLegacyLocalLink(IPublishedContentCache contentCache
+                 IPublishedContent? media = mediaCache.GetById(guidUdi.Guid);
+                 if (media != null)
+                 {
+-                    handleMediaUrl(_apiMediaUrlProvider.GetUrl(media), media);
++                    handleMediaUrl(_apiMediaUrlProvider.GetMediaUrl(media), media);
+                     return ReplaceStatus.Success;
+                 }
+ 
+@@ -140,7 +140,7 @@ protected void ReplaceLocalImages(IPublishedMediaCache mediaCache, string udi, A
+             return;
+         }
+ 
+-        handleMediaUrl(_apiMediaUrlProvider.GetUrl(media));
++        handleMediaUrl(_apiMediaUrlProvider.GetMediaUrl(media));
+     }
+ 
+     [GeneratedRegex("{localLink:(?<udi>umb:.+)}(?<query>[^\"]*)")]
+diff --git a/src/Umbraco.Infrastructure/PropertyEditors/ValueConverters/MultiUrlPickerValueConverter.cs b/src/Umbraco.Infrastructure/PropertyEditors/ValueConverters/MultiUrlPickerValueConverter.cs
+index 206b2e31e..36983f865 100644
+--- a/src/Umbraco.Infrastructure/PropertyEditors/ValueConverters/MultiUrlPickerValueConverter.cs
++++ b/src/Umbraco.Infrastructure/PropertyEditors/ValueConverters/MultiUrlPickerValueConverter.cs
+@@ -262,7 +262,7 @@ public override PropertyCacheLevel GetPropertyCacheLevel(IPublishedPropertyType
+                         ? null
+                         : ApiLink.Media(
+                             item.Name.IfNullOrWhiteSpace(_apiContentNameProvider.GetName(media)),
+-                            $"{_apiMediaUrlProvider.GetUrl(media)}{item.QueryString}",
++                            $"{_apiMediaUrlProvider.GetMediaUrl(media)}{item.QueryString}",
+                             item.QueryString,
+                             item.Target,
+                             media.Key,
+diff --git a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ApiMediaUrlProviderTests.cs b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ApiMediaUrlProviderTests.cs
+index 0dfffbf63..4bac6b07d 100644
+--- a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ApiMediaUrlProviderTests.cs
++++ b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ApiMediaUrlProviderTests.cs
+@@ -25,7 +25,7 @@ public void Media_Url_Provider_Returns_Relative_Published_Media_Url(string publi
+             .Returns(publishedUrl);
+ 
+         var apiMediaUrlProvider = new ApiMediaUrlProvider(publishedUrlProvider.Object);
+-        var result = apiMediaUrlProvider.GetUrl(content.Object);
++        var result = apiMediaUrlProvider.GetMediaUrl(content.Object);
+         Assert.AreEqual(publishedUrl, result);
+     }
+ 
+@@ -44,6 +44,6 @@ public void Does_Not_Support_Non_Media_Types(PublishedItemType itemType)
+             .Returns("somewhere.else");
+ 
+         var apiUrlProvider = new ApiMediaUrlProvider(publishedUrlProvider.Object);
+-        Assert.Throws<ArgumentException>(() => apiUrlProvider.GetUrl(content.Object));
++        Assert.Throws<ArgumentException>(() => apiUrlProvider.GetMediaUrl(content.Object));
+     }
+ }
+diff --git a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/MediaBuilderTests.cs b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/MediaBuilderTests.cs
+index e71e8252e..3227121cc 100644
+--- a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/MediaBuilderTests.cs
++++ b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/MediaBuilderTests.cs
+@@ -99,7 +99,7 @@ private IPublishedProperty SetupProperty<T>(string alias, T value)
+     private IApiMediaUrlProvider SetupMediaUrlProvider(string urlSegment = "media-url-segment")
+     {
+         var mock = new Mock<IApiMediaUrlProvider>();
+-        mock.Setup(m => m.GetUrl(It.IsAny<IPublishedContent>())).Returns($"media-url:{urlSegment}");
++        mock.Setup(m => m.GetMediaUrl(It.IsAny<IPublishedContent>())).Returns($"media-url:{urlSegment}");
+         return mock.Object;
+     }
+ }
+diff --git a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/RichTextParserTests.cs b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/RichTextParserTests.cs
+index 5903eed33..26b9b7021 100644
+--- a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/RichTextParserTests.cs
++++ b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/RichTextParserTests.cs
+@@ -749,7 +749,7 @@ private void SetupTestContent(out IApiContentRouteBuilder routeBuilder, out ICac
+ 
+         var apiMediaUrlProviderMock = new Mock<IApiMediaUrlProvider>();
+         apiMediaUrlProviderMock
+-            .Setup(m => m.GetUrl(mediaMock.Object))
++            .Setup(m => m.GetMediaUrl(mediaMock.Object))
+             .Returns("/some-media-url");
+ 
+         routeBuilder = routeBuilderMock.Object;
+diff --git a/tests/Umbraco.Tests.UnitTests/Umbraco.Infrastructure/DeliveryApi/ApiRichTextMarkupParserTests.cs b/tests/Umbraco.Tests.UnitTests/Umbraco.Infrastructure/DeliveryApi/ApiRichTextMarkupParserTests.cs
+index 5c69132a8..cbf2ffb47 100644
+--- a/tests/Umbraco.Tests.UnitTests/Umbraco.Infrastructure/DeliveryApi/ApiRichTextMarkupParserTests.cs
++++ b/tests/Umbraco.Tests.UnitTests/Umbraco.Infrastructure/DeliveryApi/ApiRichTextMarkupParserTests.cs
+@@ -256,7 +256,7 @@ private ApiRichTextMarkupParser BuildDefaultSut(Dictionary<Guid, MockData> mockD
+             .Returns<Guid>(key => mockData[key].PublishedContent);
+ 
+         _apiMediaUrlProvider = new Mock<IApiMediaUrlProvider>();
+-        _apiMediaUrlProvider.Setup(mup => mup.GetUrl(It.IsAny<IPublishedContent>()))
++        _apiMediaUrlProvider.Setup(mup => mup.GetMediaUrl(It.IsAny<IPublishedContent>()))
+             .Returns<IPublishedContent>(ipc => mockData[ipc.Key].MediaUrl);
+ 
+         _apiContentRouteBuilder = new Mock<IApiContentRouteBuilder>();

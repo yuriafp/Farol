@@ -1,0 +1,14 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_extract_method",
+  "maxTurns": 60,
+  "timeoutMinutes": 30,
+  "checks": [
+    {"type": "file", "name": "the new method holds the switch", "path": "DNN Platform/Library/Services/FileSystem/FileInfo.cs", "patterns": ["private\\s+void\\s+SetFolderMappingIdFromStorageLocation\\s*\\(\\s*\\)\\s*\\{\\s*switch\\s*\\(\\s*this\\.StorageLocation\\s*\\)"]},
+    {"type": "file", "name": "the property calls it", "path": "DNN Platform/Library/Services/FileSystem/FileInfo.cs", "patterns": ["(this\\.)?SetFolderMappingIdFromStorageLocation\\(\\s*\\)\\s*;"]},
+    {"type": "file", "name": "FolderInfo keeps its switch", "path": "DNN Platform/Library/Services/FileSystem/FolderInfo.cs", "patterns": ["switch\\s*\\(\\s*this\\.StorageLocation\\s*\\)"]},
+    {"type": "file", "name": "FolderInfo gets no new method", "path": "DNN Platform/Library/Services/FileSystem/FolderInfo.cs", "patterns": ["SetFolderMappingIdFromStorageLocation"], "match": "none"},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

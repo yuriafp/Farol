@@ -1,0 +1,88 @@
+diff --git a/src/Ordering.API/Apis/OrdersApi.cs b/src/Ordering.API/Apis/OrdersApi.cs
+index b8c339c..de97322 100644
+--- a/src/Ordering.API/Apis/OrdersApi.cs
++++ b/src/Ordering.API/Apis/OrdersApi.cs
+@@ -1,5 +1,5 @@
+ ﻿using Microsoft.AspNetCore.Http.HttpResults;
+-using CardType = eShop.Ordering.API.Application.Queries.CardType;
++using CardType = eShop.Ordering.API.Application.Queries.Lookups.CardType;
+ using Order = eShop.Ordering.API.Application.Queries.Order;
+ 
+ public static class OrdersApi
+diff --git a/src/Ordering.API/Application/Queries/IOrderQueries.cs b/src/Ordering.API/Application/Queries/IOrderQueries.cs
+index 3dc0fcc..c266e78 100644
+--- a/src/Ordering.API/Application/Queries/IOrderQueries.cs
++++ b/src/Ordering.API/Application/Queries/IOrderQueries.cs
+@@ -1,4 +1,5 @@
+-﻿namespace eShop.Ordering.API.Application.Queries;
++﻿
++namespace eShop.Ordering.API.Application.Queries;
+ 
+ public interface IOrderQueries
+ {
+@@ -6,5 +7,5 @@ public interface IOrderQueries
+ 
+     Task<IEnumerable<OrderSummary>> GetOrdersFromUserAsync(string userId);
+ 
+-    Task<IEnumerable<CardType>> GetCardTypesAsync();
++    Task<IEnumerable<Lookups.CardType>> GetCardTypesAsync();
+ }
+diff --git a/src/Ordering.API/Application/Queries/Lookups/CardType.cs b/src/Ordering.API/Application/Queries/Lookups/CardType.cs
+new file mode 100644
+index 0000000..2d69ad6
+--- /dev/null
++++ b/src/Ordering.API/Application/Queries/Lookups/CardType.cs
+@@ -0,0 +1,7 @@
++﻿namespace eShop.Ordering.API.Application.Queries.Lookups;
++
++public record CardType
++{
++    public int Id { get; init; }
++    public string Name { get; init; }
++}
+diff --git a/src/Ordering.API/Application/Queries/OrderQueries.cs b/src/Ordering.API/Application/Queries/OrderQueries.cs
+index 93891d1..21d0354 100644
+--- a/src/Ordering.API/Application/Queries/OrderQueries.cs
++++ b/src/Ordering.API/Application/Queries/OrderQueries.cs
+@@ -1,4 +1,5 @@
+-﻿namespace eShop.Ordering.API.Application.Queries;
++﻿
++namespace eShop.Ordering.API.Application.Queries;
+ 
+ public class OrderQueries(OrderingContext context)
+     : IOrderQueries
+@@ -48,6 +49,6 @@ public class OrderQueries(OrderingContext context)
+             .ToListAsync();
+     } 
+     
+-    public async Task<IEnumerable<CardType>> GetCardTypesAsync() => 
+-        await context.CardTypes.Select(c=> new CardType { Id = c.Id, Name = c.Name }).ToListAsync();
++    public async Task<IEnumerable<Lookups.CardType>> GetCardTypesAsync() => 
++        await context.CardTypes.Select(c=> new Lookups.CardType { Id = c.Id, Name = c.Name }).ToListAsync();
+ }
+diff --git a/src/Ordering.API/Application/Queries/OrderViewModel.cs b/src/Ordering.API/Application/Queries/OrderViewModel.cs
+index 084c281..68756d0 100644
+--- a/src/Ordering.API/Application/Queries/OrderViewModel.cs
++++ b/src/Ordering.API/Application/Queries/OrderViewModel.cs
+@@ -30,9 +30,3 @@ public record OrderSummary
+     public string Status { get; init; }
+     public double Total { get; init; }
+ }
+-
+-public record CardType
+-{
+-    public int Id { get; init; }
+-    public string Name { get; init; }
+-}
+diff --git a/tests/Ordering.UnitTests/Application/OrdersWebApiTest.cs b/tests/Ordering.UnitTests/Application/OrdersWebApiTest.cs
+index 3d66afb..e4b35d4 100644
+--- a/tests/Ordering.UnitTests/Application/OrdersWebApiTest.cs
++++ b/tests/Ordering.UnitTests/Application/OrdersWebApiTest.cs
+@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
+ using eShop.Ordering.API.Application.Queries;
+ using Order = eShop.Ordering.API.Application.Queries.Order;
+ using NSubstitute.ExceptionExtensions;
++using eShop.Ordering.API.Application.Queries.Lookups;
+ 
+ [TestClass]
+ public class OrdersWebApiTest

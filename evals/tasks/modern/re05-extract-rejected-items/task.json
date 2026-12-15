@@ -1,0 +1,13 @@
+{
+  "job": "modern",
+  "repo": "eshop",
+  "tool": "dotnet_extract_method",
+  "maxTurns": 50,
+  "timeoutMinutes": 25,
+  "checks": [
+    {"type": "file", "name": "the new method", "path": "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs", "patterns": ["private\\s+string\\s+DescribeRejectedItems\\s*\\(\\s*IEnumerable<int>\\s+\\w+\\s*\\)", "string\\.Join\\(\", \""]},
+    {"type": "file", "name": "the status method calls it", "path": "src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs", "patterns": ["DescribeRejectedItems\\s*\\(\\s*orderStockRejectedItems\\s*\\)", "Description\\s*=\\s*\\$\"The product items don't have stock: \\("]},
+    {"type": "command", "name": "Ordering.API builds", "run": "dotnet build src/Ordering.API/Ordering.API.csproj -v:q -nologo", "timeoutMinutes": 10},
+    {"type": "command", "name": "the ordering unit tests pass", "run": "dotnet test --project tests/Ordering.UnitTests/Ordering.UnitTests.csproj", "timeoutMinutes": 10}
+  ]
+}

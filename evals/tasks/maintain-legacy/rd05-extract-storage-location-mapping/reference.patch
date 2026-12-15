@@ -1,0 +1,52 @@
+diff --git a/DNN Platform/Library/Services/FileSystem/FileInfo.cs b/DNN Platform/Library/Services/FileSystem/FileInfo.cs
+index 7011581..4cac693 100644
+--- a/DNN Platform/Library/Services/FileSystem/FileInfo.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FileInfo.cs	
+@@ -388,21 +388,7 @@ public int FolderMappingID
+                         }
+                     }
+ 
+-                    switch (this.StorageLocation)
+-                    {
+-                        case (int)FolderController.StorageLocationTypes.InsecureFileSystem:
+-                            this.folderMappingID = FolderMappingController.Instance.GetFolderMapping(this.PortalId, "Standard").FolderMappingID;
+-                            break;
+-                        case (int)FolderController.StorageLocationTypes.SecureFileSystem:
+-                            this.folderMappingID = FolderMappingController.Instance.GetFolderMapping(this.PortalId, "Secure").FolderMappingID;
+-                            break;
+-                        case (int)FolderController.StorageLocationTypes.DatabaseSecure:
+-                            this.folderMappingID = FolderMappingController.Instance.GetFolderMapping(this.PortalId, "Database").FolderMappingID;
+-                            break;
+-                        default:
+-                            this.folderMappingID = FolderMappingController.Instance.GetDefaultFolderMapping(this.PortalId).FolderMappingID;
+-                            break;
+-                    }
++                    this.SetFolderMappingIdFromStorageLocation();
+                 }
+ 
+                 return this.folderMappingID;
+@@ -548,5 +534,24 @@ private void LoadHashProperty()
+                 fileManager.UpdateFile(this);
+             }
+         }
++
++        private void SetFolderMappingIdFromStorageLocation()
++        {
++            switch (this.StorageLocation)
++            {
++                case (int)FolderController.StorageLocationTypes.InsecureFileSystem:
++                    this.folderMappingID = FolderMappingController.Instance.GetFolderMapping(this.PortalId, "Standard").FolderMappingID;
++                    break;
++                case (int)FolderController.StorageLocationTypes.SecureFileSystem:
++                    this.folderMappingID = FolderMappingController.Instance.GetFolderMapping(this.PortalId, "Secure").FolderMappingID;
++                    break;
++                case (int)FolderController.StorageLocationTypes.DatabaseSecure:
++                    this.folderMappingID = FolderMappingController.Instance.GetFolderMapping(this.PortalId, "Database").FolderMappingID;
++                    break;
++                default:
++                    this.folderMappingID = FolderMappingController.Instance.GetDefaultFolderMapping(this.PortalId).FolderMappingID;
++                    break;
++            }
++        }
+     }
+ }

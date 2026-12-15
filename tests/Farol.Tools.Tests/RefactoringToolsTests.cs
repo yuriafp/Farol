@@ -302,6 +302,35 @@ public sealed class RefactoringToolsTests
     }
 
     [Fact]
+    public async Task AC63_move_type_keeps_the_usings_a_file_writes_inside_its_namespace_block()
+    {
+        // DNN's style: the usings sit inside the namespace block. Changing the namespace in place must not copy them above
+        // the file's header, and a using of the new namespace itself goes away.
+        await using var server = await LegacyServer.StartAsync(prepare: copy =>
+        {
+            var path = copy.PathOf("Legacy.Core", "Serialization", "LegacySerializer.cs");
+            var text = File.ReadAllText(path);
+            text = text.Replace("using System.IO;\r\nusing System.Runtime.Serialization;\r\nusing System.Runtime.Serialization.Formatters.Binary;\r\n\r\nnamespace Legacy.Core.Serialization\r\n{\r\n", "namespace Legacy.Core.Serialization\r\n{\r\n    using System.IO;\r\n    using System.Runtime.Serialization;\r\n    using System.Runtime.Serialization.Formatters.Binary;\r\n    using Legacy.Core.Orders;\r\n\r\n", StringComparison.Ordinal)
+                .Replace("using System.IO;\nusing System.Runtime.Serialization;\nusing System.Runtime.Serialization.Formatters.Binary;\n\nnamespace Legacy.Core.Serialization\n{\n", "namespace Legacy.Core.Serialization\n{\n    using System.IO;\n    using System.Runtime.Serialization;\n    using System.Runtime.Serialization.Formatters.Binary;\n    using Legacy.Core.Orders;\n\n", StringComparison.Ordinal);
+            Assert.Contains("    using Legacy.Core.Orders;", text, StringComparison.Ordinal);
+            File.WriteAllText(path, text);
+        });
+        Assert.SkipUnless(server.Available, "Needs Windows with Visual Studio Build Tools to load the legacy fixture.");
+
+        var text = await server.CallAsync("dotnet_move_type", new() { ["symbol"] = "LegacySerializer", ["toNamespace"] = "Legacy.Core.Orders", ["apply"] = true });
+
+        Has(text, "+namespace Legacy.Core.Orders");
+        Has(text, "-    using Legacy.Core.Orders;");
+        Assert.DoesNotContain("+using System.IO;", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("+using Legacy.Core.Orders;", text, StringComparison.Ordinal);
+        var file = await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Serialization", "LegacySerializer.cs"), Ct);
+        Assert.StartsWith("namespace Legacy.Core.Orders", file.TrimStart('\uFEFF'), StringComparison.Ordinal);
+        Assert.Contains("    using System.IO;", file, StringComparison.Ordinal);
+        // The file was edited just before the load, so its old CS0168 warning counts as new; no error may appear.
+        Assert.DoesNotContain("· error", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AC63_move_type_to_another_namespace_within_its_file_gives_it_its_own_block()
     {
         await using var server = await LegacyServer.StartAsync();

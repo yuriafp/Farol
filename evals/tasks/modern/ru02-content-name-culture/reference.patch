@@ -1,0 +1,96 @@
+diff --git a/src/Umbraco.Core/DeliveryApi/ApiContentBuilderBase.cs b/src/Umbraco.Core/DeliveryApi/ApiContentBuilderBase.cs
+index 0051d0ac5..d5123ce05 100644
+--- a/src/Umbraco.Core/DeliveryApi/ApiContentBuilderBase.cs
++++ b/src/Umbraco.Core/DeliveryApi/ApiContentBuilderBase.cs
+@@ -73,7 +73,7 @@ protected ApiContentBuilderBase(
+ 
+         return Create(
+             content,
+-            _apiContentNameProvider.GetName(content),
++            _apiContentNameProvider.GetName(content, null),
+             route,
+             properties);
+     }
+diff --git a/src/Umbraco.Core/DeliveryApi/ApiContentNameProvider.cs b/src/Umbraco.Core/DeliveryApi/ApiContentNameProvider.cs
+index 1404f4a4f..81b4ddbb7 100644
+--- a/src/Umbraco.Core/DeliveryApi/ApiContentNameProvider.cs
++++ b/src/Umbraco.Core/DeliveryApi/ApiContentNameProvider.cs
+@@ -8,5 +8,5 @@ namespace Umbraco.Cms.Core.DeliveryApi;
+ public sealed class ApiContentNameProvider : IApiContentNameProvider
+ {
+     /// <inheritdoc />
+-    public string GetName(IPublishedContent content) => content.Name;
++    public string GetName(IPublishedContent content, string? culture) => content.Name;
+ }
+diff --git a/src/Umbraco.Core/DeliveryApi/ApiMediaBuilder.cs b/src/Umbraco.Core/DeliveryApi/ApiMediaBuilder.cs
+index 6e47d1eb3..aa979697c 100644
+--- a/src/Umbraco.Core/DeliveryApi/ApiMediaBuilder.cs
++++ b/src/Umbraco.Core/DeliveryApi/ApiMediaBuilder.cs
+@@ -37,7 +37,7 @@ public ApiMediaBuilder(
+     public IApiMedia Build(IPublishedContent media) =>
+         new ApiMedia(
+             media.Key,
+-            _apiContentNameProvider.GetName(media),
++            _apiContentNameProvider.GetName(media, null),
+             media.ContentType.Alias,
+             _apiMediaUrlProvider.GetUrl(media),
+             Extension(media),
+diff --git a/src/Umbraco.Core/DeliveryApi/IApiContentNameProvider.cs b/src/Umbraco.Core/DeliveryApi/IApiContentNameProvider.cs
+index abe40cd2a..b0cd546cc 100644
+--- a/src/Umbraco.Core/DeliveryApi/IApiContentNameProvider.cs
++++ b/src/Umbraco.Core/DeliveryApi/IApiContentNameProvider.cs
+@@ -12,5 +12,5 @@ public interface IApiContentNameProvider
+     /// </summary>
+     /// <param name="content">The published content to get the name for.</param>
+     /// <returns>The name of the content.</returns>
+-    string GetName(IPublishedContent content);
++    string GetName(IPublishedContent content, string? culture);
+ }
+diff --git a/src/Umbraco.Infrastructure/PropertyEditors/ValueConverters/MultiUrlPickerValueConverter.cs b/src/Umbraco.Infrastructure/PropertyEditors/ValueConverters/MultiUrlPickerValueConverter.cs
+index 206b2e31e..5590a4288 100644
+--- a/src/Umbraco.Infrastructure/PropertyEditors/ValueConverters/MultiUrlPickerValueConverter.cs
++++ b/src/Umbraco.Infrastructure/PropertyEditors/ValueConverters/MultiUrlPickerValueConverter.cs
+@@ -249,7 +249,7 @@ public override PropertyCacheLevel GetPropertyCacheLevel(IPublishedPropertyType
+                     return content == null || route == null
+                         ? null
+                         : ApiLink.Content(
+-                            item.Name.IfNullOrWhiteSpace(_apiContentNameProvider.GetName(content)),
++                            item.Name.IfNullOrWhiteSpace(_apiContentNameProvider.GetName(content, null)),
+                             item.QueryString,
+                             item.Target,
+                             content.Key,
+@@ -261,7 +261,7 @@ public override PropertyCacheLevel GetPropertyCacheLevel(IPublishedPropertyType
+                     return media == null
+                         ? null
+                         : ApiLink.Media(
+-                            item.Name.IfNullOrWhiteSpace(_apiContentNameProvider.GetName(media)),
++                            item.Name.IfNullOrWhiteSpace(_apiContentNameProvider.GetName(media, null)),
+                             $"{_apiMediaUrlProvider.GetUrl(media)}{item.QueryString}",
+                             item.QueryString,
+                             item.Target,
+diff --git a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ContentBuilderTests.cs b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ContentBuilderTests.cs
+index c46f70dda..ad9c7eb56 100644
+--- a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ContentBuilderTests.cs
++++ b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ContentBuilderTests.cs
+@@ -112,7 +112,7 @@ public void ContentBuilder_CanCustomizeContentNameInDeliveryApiOutput()
+         ConfigurePublishedContentMock(content, Guid.NewGuid(), "The page", contentType.Object, Array.Empty<PublishedPropertyBase>());
+ 
+         var customNameProvider = new Mock<IApiContentNameProvider>();
+-        customNameProvider.Setup(n => n.GetName(content.Object)).Returns($"Custom name for: {content.Object.Name}");
++        customNameProvider.Setup(n => n.GetName(content.Object, null)).Returns($"Custom name for: {content.Object.Name}");
+ 
+         var routeBuilder = new Mock<IApiContentRouteBuilder>();
+         routeBuilder
+diff --git a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ContentPickerValueConverterTests.cs b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ContentPickerValueConverterTests.cs
+index c0e743ce3..f97a06405 100644
+--- a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ContentPickerValueConverterTests.cs
++++ b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ContentPickerValueConverterTests.cs
+@@ -53,7 +53,7 @@ public void ContentPickerValueConverter_CanCustomizeContentNameInDeliveryApiOutp
+         publishedPropertyType.SetupGet(p => p.Alias).Returns("test");
+ 
+         var customNameProvider = new Mock<IApiContentNameProvider>();
+-        customNameProvider.Setup(n => n.GetName(PublishedContent)).Returns($"Custom name for: {PublishedContent.Name}");
++        customNameProvider.Setup(n => n.GetName(PublishedContent, null)).Returns($"Custom name for: {PublishedContent.Name}");
+ 
+         var valueConverter = CreateValueConverter(customNameProvider.Object);
+         var result = valueConverter.ConvertIntermediateToDeliveryApiObject(

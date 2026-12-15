@@ -1,0 +1,16 @@
+{
+  "job": "modern",
+  "repo": "umbraco",
+  "tool": "dotnet_change_signature",
+  "maxTurns": 60,
+  "timeoutMinutes": 35,
+  "checks": [
+    {"type": "file", "name": "the interface takes the culture", "path": "src/Umbraco.Core/DeliveryApi/IApiContentNameProvider.cs", "patterns": ["string\\s+GetName\\s*\\(\\s*IPublishedContent\\s+content\\s*,\\s*string\\?\\s+culture\\s*\\)"]},
+    {"type": "file", "name": "the implementation takes the culture", "path": "src/Umbraco.Core/DeliveryApi/ApiContentNameProvider.cs", "patterns": ["public\\s+string\\s+GetName\\s*\\(\\s*IPublishedContent\\s+content\\s*,\\s*string\\?\\s+culture\\s*\\)"]},
+    {"type": "file", "name": "the content builder passes null", "path": "src/Umbraco.Core/DeliveryApi/ApiContentBuilderBase.cs", "patterns": ["_apiContentNameProvider\\.GetName\\(\\s*content\\s*,\\s*null\\s*\\)"]},
+    {"type": "file", "name": "the media builder passes null", "path": "src/Umbraco.Core/DeliveryApi/ApiMediaBuilder.cs", "patterns": ["_apiContentNameProvider\\.GetName\\(\\s*media\\s*,\\s*null\\s*\\)"]},
+    {"type": "file", "name": "the URL picker passes null", "path": "src/Umbraco.Infrastructure/PropertyEditors/ValueConverters/MultiUrlPickerValueConverter.cs", "patterns": ["_apiContentNameProvider\\.GetName\\(\\s*content\\s*,\\s*null\\s*\\)", "_apiContentNameProvider\\.GetName\\(\\s*media\\s*,\\s*null\\s*\\)"]},
+    {"type": "command", "name": "Umbraco.Cms.Api.Delivery builds", "run": "dotnet build src/Umbraco.Cms.Api.Delivery/Umbraco.Cms.Api.Delivery.csproj -p:NuGetAudit=false -v:q -nologo", "timeoutMinutes": 15},
+    {"type": "command", "name": "the Delivery API unit tests pass", "run": "dotnet test tests/Umbraco.Tests.UnitTests/Umbraco.Tests.UnitTests.csproj -p:NuGetAudit=false -p:UmbracoBuild=Eval --filter FullyQualifiedName~Delivery", "timeoutMinutes": 25}
+  ]
+}

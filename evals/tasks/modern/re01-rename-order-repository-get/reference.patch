@@ -1,0 +1,193 @@
+diff --git a/src/Ordering.API/Application/Commands/CancelOrderCommandHandler.cs b/src/Ordering.API/Application/Commands/CancelOrderCommandHandler.cs
+index ac0b076..f955b03 100644
+--- a/src/Ordering.API/Application/Commands/CancelOrderCommandHandler.cs
++++ b/src/Ordering.API/Application/Commands/CancelOrderCommandHandler.cs
+@@ -18,7 +18,7 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, boo
+     /// <returns></returns>
+     public async Task<bool> Handle(CancelOrderCommand command, CancellationToken cancellationToken)
+     {
+-        var orderToUpdate = await _orderRepository.GetAsync(command.OrderNumber);
++        var orderToUpdate = await _orderRepository.GetByIdAsync(command.OrderNumber);
+         if (orderToUpdate == null)
+         {
+             return false;
+diff --git a/src/Ordering.API/Application/Commands/SetAwaitingValidationOrderStatusCommandHandler.cs b/src/Ordering.API/Application/Commands/SetAwaitingValidationOrderStatusCommandHandler.cs
+index d4dd209..54b14bf 100644
+--- a/src/Ordering.API/Application/Commands/SetAwaitingValidationOrderStatusCommandHandler.cs
++++ b/src/Ordering.API/Application/Commands/SetAwaitingValidationOrderStatusCommandHandler.cs
+@@ -18,7 +18,7 @@ public class SetAwaitingValidationOrderStatusCommandHandler : IRequestHandler<Se
+     /// <returns></returns>
+     public async Task<bool> Handle(SetAwaitingValidationOrderStatusCommand command, CancellationToken cancellationToken)
+     {
+-        var orderToUpdate = await _orderRepository.GetAsync(command.OrderNumber);
++        var orderToUpdate = await _orderRepository.GetByIdAsync(command.OrderNumber);
+         if (orderToUpdate == null)
+         {
+             return false;
+diff --git a/src/Ordering.API/Application/Commands/SetPaidOrderStatusCommandHandler.cs b/src/Ordering.API/Application/Commands/SetPaidOrderStatusCommandHandler.cs
+index 6fcbf34..92215f9 100644
+--- a/src/Ordering.API/Application/Commands/SetPaidOrderStatusCommandHandler.cs
++++ b/src/Ordering.API/Application/Commands/SetPaidOrderStatusCommandHandler.cs
+@@ -21,7 +21,7 @@ public class SetPaidOrderStatusCommandHandler : IRequestHandler<SetPaidOrderStat
+         // Simulate a work time for validating the payment
+         await Task.Delay(10000, cancellationToken);
+ 
+-        var orderToUpdate = await _orderRepository.GetAsync(command.OrderNumber);
++        var orderToUpdate = await _orderRepository.GetByIdAsync(command.OrderNumber);
+         if (orderToUpdate == null)
+         {
+             return false;
+diff --git a/src/Ordering.API/Application/Commands/SetStockConfirmedOrderStatusCommandHandler.cs b/src/Ordering.API/Application/Commands/SetStockConfirmedOrderStatusCommandHandler.cs
+index 9e9399d..6bc5f2b 100644
+--- a/src/Ordering.API/Application/Commands/SetStockConfirmedOrderStatusCommandHandler.cs
++++ b/src/Ordering.API/Application/Commands/SetStockConfirmedOrderStatusCommandHandler.cs
+@@ -21,7 +21,7 @@ public class SetStockConfirmedOrderStatusCommandHandler : IRequestHandler<SetSto
+         // Simulate a work time for confirming the stock
+         await Task.Delay(10000, cancellationToken);
+ 
+-        var orderToUpdate = await _orderRepository.GetAsync(command.OrderNumber);
++        var orderToUpdate = await _orderRepository.GetByIdAsync(command.OrderNumber);
+         if (orderToUpdate == null)
+         {
+             return false;
+diff --git a/src/Ordering.API/Application/Commands/SetStockRejectedOrderStatusCommandHandler.cs b/src/Ordering.API/Application/Commands/SetStockRejectedOrderStatusCommandHandler.cs
+index cabefa0..42d76d8 100644
+--- a/src/Ordering.API/Application/Commands/SetStockRejectedOrderStatusCommandHandler.cs
++++ b/src/Ordering.API/Application/Commands/SetStockRejectedOrderStatusCommandHandler.cs
+@@ -21,7 +21,7 @@ public class SetStockRejectedOrderStatusCommandHandler : IRequestHandler<SetStoc
+         // Simulate a work time for rejecting the stock
+         await Task.Delay(10000, cancellationToken);
+ 
+-        var orderToUpdate = await _orderRepository.GetAsync(command.OrderNumber);
++        var orderToUpdate = await _orderRepository.GetByIdAsync(command.OrderNumber);
+         if (orderToUpdate == null)
+         {
+             return false;
+diff --git a/src/Ordering.API/Application/Commands/ShipOrderCommandHandler.cs b/src/Ordering.API/Application/Commands/ShipOrderCommandHandler.cs
+index 9e8af54..18378ca 100644
+--- a/src/Ordering.API/Application/Commands/ShipOrderCommandHandler.cs
++++ b/src/Ordering.API/Application/Commands/ShipOrderCommandHandler.cs
+@@ -18,7 +18,7 @@ public class ShipOrderCommandHandler : IRequestHandler<ShipOrderCommand, bool>
+     /// <returns></returns>
+     public async Task<bool> Handle(ShipOrderCommand command, CancellationToken cancellationToken)
+     {
+-        var orderToUpdate = await _orderRepository.GetAsync(command.OrderNumber);
++        var orderToUpdate = await _orderRepository.GetByIdAsync(command.OrderNumber);
+         if (orderToUpdate == null)
+         {
+             return false;
+diff --git a/src/Ordering.API/Application/DomainEventHandlers/OrderCancelledDomainEventHandler.cs b/src/Ordering.API/Application/DomainEventHandlers/OrderCancelledDomainEventHandler.cs
+index d66748f..5d58b06 100644
+--- a/src/Ordering.API/Application/DomainEventHandlers/OrderCancelledDomainEventHandler.cs
++++ b/src/Ordering.API/Application/DomainEventHandlers/OrderCancelledDomainEventHandler.cs
+@@ -24,7 +24,7 @@ public partial class OrderCancelledDomainEventHandler
+     {
+         OrderingApiTrace.LogOrderStatusUpdated(_logger, domainEvent.Order.Id, OrderStatus.Cancelled);
+ 
+-        var order = await _orderRepository.GetAsync(domainEvent.Order.Id);
++        var order = await _orderRepository.GetByIdAsync(domainEvent.Order.Id);
+         var buyer = await _buyerRepository.FindByIdAsync(order.BuyerId.Value);
+ 
+         var integrationEvent = new OrderStatusChangedToCancelledIntegrationEvent(order.Id, order.OrderStatus, buyer.Name, buyer.IdentityGuid);
+diff --git a/src/Ordering.API/Application/DomainEventHandlers/OrderShippedDomainEventHandler.cs b/src/Ordering.API/Application/DomainEventHandlers/OrderShippedDomainEventHandler.cs
+index 52a22f3..69922e4 100644
+--- a/src/Ordering.API/Application/DomainEventHandlers/OrderShippedDomainEventHandler.cs
++++ b/src/Ordering.API/Application/DomainEventHandlers/OrderShippedDomainEventHandler.cs
+@@ -24,7 +24,7 @@ public class OrderShippedDomainEventHandler
+     {
+         OrderingApiTrace.LogOrderStatusUpdated(_logger, domainEvent.Order.Id, OrderStatus.Shipped);
+ 
+-        var order = await _orderRepository.GetAsync(domainEvent.Order.Id);
++        var order = await _orderRepository.GetByIdAsync(domainEvent.Order.Id);
+         var buyer = await _buyerRepository.FindByIdAsync(order.BuyerId.Value);
+ 
+         var integrationEvent = new OrderStatusChangedToShippedIntegrationEvent(order.Id, order.OrderStatus, buyer.Name, buyer.IdentityGuid);
+diff --git a/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToAwaitingValidationDomainEventHandler.cs b/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToAwaitingValidationDomainEventHandler.cs
+index 2fa272f..67b7932 100644
+--- a/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToAwaitingValidationDomainEventHandler.cs
++++ b/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToAwaitingValidationDomainEventHandler.cs
+@@ -24,7 +24,7 @@ public class OrderStatusChangedToAwaitingValidationDomainEventHandler
+     {
+         OrderingApiTrace.LogOrderStatusUpdated(_logger, domainEvent.OrderId, OrderStatus.AwaitingValidation);
+ 
+-        var order = await _orderRepository.GetAsync(domainEvent.OrderId);
++        var order = await _orderRepository.GetByIdAsync(domainEvent.OrderId);
+         var buyer = await _buyerRepository.FindByIdAsync(order.BuyerId.Value);
+ 
+         var orderStockList = domainEvent.OrderItems
+diff --git a/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToPaidDomainEventHandler.cs b/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToPaidDomainEventHandler.cs
+index 6e1c899..34aab4d 100644
+--- a/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToPaidDomainEventHandler.cs
++++ b/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToPaidDomainEventHandler.cs
+@@ -23,7 +23,7 @@ public class OrderStatusChangedToPaidDomainEventHandler : INotificationHandler<O
+     {
+         OrderingApiTrace.LogOrderStatusUpdated(_logger, domainEvent.OrderId, OrderStatus.Paid);
+ 
+-        var order = await _orderRepository.GetAsync(domainEvent.OrderId);
++        var order = await _orderRepository.GetByIdAsync(domainEvent.OrderId);
+         var buyer = await _buyerRepository.FindByIdAsync(order.BuyerId.Value);
+ 
+         var orderStockList = domainEvent.OrderItems
+diff --git a/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToStockConfirmedDomainEventHandler.cs b/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToStockConfirmedDomainEventHandler.cs
+index 7ecf3f6..67cf420 100644
+--- a/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToStockConfirmedDomainEventHandler.cs
++++ b/src/Ordering.API/Application/DomainEventHandlers/OrderStatusChangedToStockConfirmedDomainEventHandler.cs
+@@ -24,7 +24,7 @@ public class OrderStatusChangedToStockConfirmedDomainEventHandler
+     {
+         OrderingApiTrace.LogOrderStatusUpdated(_logger, domainEvent.OrderId, OrderStatus.StockConfirmed);
+ 
+-        var order = await _orderRepository.GetAsync(domainEvent.OrderId);
++        var order = await _orderRepository.GetByIdAsync(domainEvent.OrderId);
+         var buyer = await _buyerRepository.FindByIdAsync(order.BuyerId.Value);
+ 
+         var integrationEvent = new OrderStatusChangedToStockConfirmedIntegrationEvent(order.Id, order.OrderStatus, buyer.Name, buyer.IdentityGuid);
+diff --git a/src/Ordering.API/Application/DomainEventHandlers/UpdateOrderWhenBuyerAndPaymentMethodVerifiedDomainEventHandler.cs b/src/Ordering.API/Application/DomainEventHandlers/UpdateOrderWhenBuyerAndPaymentMethodVerifiedDomainEventHandler.cs
+index 62fb791..ece824a 100644
+--- a/src/Ordering.API/Application/DomainEventHandlers/UpdateOrderWhenBuyerAndPaymentMethodVerifiedDomainEventHandler.cs
++++ b/src/Ordering.API/Application/DomainEventHandlers/UpdateOrderWhenBuyerAndPaymentMethodVerifiedDomainEventHandler.cs
+@@ -18,7 +18,7 @@ public class UpdateOrderWhenBuyerAndPaymentMethodVerifiedDomainEventHandler : IN
+     // then we can update the original Order with the BuyerId and PaymentId (foreign keys)
+     public async Task Handle(BuyerAndPaymentMethodVerifiedDomainEvent domainEvent, CancellationToken cancellationToken)
+     {
+-        var orderToUpdate = await _orderRepository.GetAsync(domainEvent.OrderId);
++        var orderToUpdate = await _orderRepository.GetByIdAsync(domainEvent.OrderId);
+         orderToUpdate.SetPaymentMethodVerified(domainEvent.Buyer.Id, domainEvent.Payment.Id); 
+         OrderingApiTrace.LogOrderPaymentMethodUpdated(_logger, domainEvent.OrderId, nameof(domainEvent.Payment), domainEvent.Payment.Id);
+     }
+diff --git a/src/Ordering.Domain/AggregatesModel/OrderAggregate/IOrderRepository.cs b/src/Ordering.Domain/AggregatesModel/OrderAggregate/IOrderRepository.cs
+index c509c87..53fc836 100644
+--- a/src/Ordering.Domain/AggregatesModel/OrderAggregate/IOrderRepository.cs
++++ b/src/Ordering.Domain/AggregatesModel/OrderAggregate/IOrderRepository.cs
+@@ -9,5 +9,5 @@ public interface IOrderRepository : IRepository<Order>
+ 
+     void Update(Order order);
+ 
+-    Task<Order> GetAsync(int orderId);
++    Task<Order> GetByIdAsync(int orderId);
+ }
+diff --git a/src/Ordering.Infrastructure/Repositories/OrderRepository.cs b/src/Ordering.Infrastructure/Repositories/OrderRepository.cs
+index 480ad0f..29b50ba 100644
+--- a/src/Ordering.Infrastructure/Repositories/OrderRepository.cs
++++ b/src/Ordering.Infrastructure/Repositories/OrderRepository.cs
+@@ -18,7 +18,7 @@ public class OrderRepository
+ 
+     }
+ 
+-    public async Task<Order> GetAsync(int orderId)
++    public async Task<Order> GetByIdAsync(int orderId)
+     {
+         var order = await _context.Orders.FindAsync(orderId);
+ 
+diff --git a/tests/Ordering.UnitTests/Application/NewOrderCommandHandlerTest.cs b/tests/Ordering.UnitTests/Application/NewOrderCommandHandlerTest.cs
+index 8a66f4c..5744a70 100644
+--- a/tests/Ordering.UnitTests/Application/NewOrderCommandHandlerTest.cs
++++ b/tests/Ordering.UnitTests/Application/NewOrderCommandHandlerTest.cs
+@@ -28,7 +28,7 @@ public class NewOrderRequestHandlerTest
+         var fakeOrderCmd = FakeOrderRequestWithBuyer(new Dictionary<string, object>
+         { ["cardExpiration"] = DateTime.UtcNow.AddYears(1) });
+ 
+-        _orderRepositoryMock.GetAsync(Arg.Any<int>())
++        _orderRepositoryMock.GetByIdAsync(Arg.Any<int>())
+             .Returns(Task.FromResult(FakeOrder()));
+ 
+         _orderRepositoryMock.UnitOfWork.SaveChangesAsync(default)

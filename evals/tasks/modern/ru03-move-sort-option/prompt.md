@@ -1,0 +1,1 @@
+In Umbraco, move `SortOption` (src/Umbraco.Core/DeliveryApi/SortOption.cs) into the namespace `Umbraco.Cms.Core.DeliveryApi.Querying`, in the file `src/Umbraco.Core/DeliveryApi/Querying/SortOption.cs`, and make everything that uses it compile. `FilterOption` and `SelectorOption` stay where they are. Umbraco.Cms.Api.Delivery must build and the Delivery API unit tests must pass.

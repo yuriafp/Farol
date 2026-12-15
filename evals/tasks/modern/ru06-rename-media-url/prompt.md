@@ -1,0 +1,1 @@
+In Umbraco, rename `IApiMediaUrlProvider.GetUrl` (the Delivery API's media URL provider), with its implementation in `ApiMediaUrlProvider`, to `GetMediaUrl`, and update every caller, the unit tests' mocks included. No other `GetUrl` changes. Umbraco.Cms.Api.Delivery must build and the Delivery API unit tests must pass.

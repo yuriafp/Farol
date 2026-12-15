@@ -1,0 +1,1 @@
+In DNN Platform, rename the membership provider's `GetUserByVanityUrl` (the virtual method on `MembershipProvider` and its override in `AspNetMembershipProvider`) to `FindUserByVanityUrl`, and update its callers. `UserController.GetUserByVanityUrl` and `DataProvider.GetUserByVanityUrl` keep their names. DotNetNuke.Library must build.

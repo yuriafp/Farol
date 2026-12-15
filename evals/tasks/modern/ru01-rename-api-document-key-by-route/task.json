@@ -1,0 +1,17 @@
+{
+  "job": "modern",
+  "repo": "umbraco",
+  "tool": "dotnet_rename",
+  "maxTurns": 60,
+  "timeoutMinutes": 35,
+  "checks": [
+    {"type": "file", "name": "renamed on the interface", "path": "src/Umbraco.Core/DeliveryApi/IApiDocumentUrlService.cs", "patterns": ["Guid\\?\\s+GetDocumentKeyByApiRoute\\s*\\(\\s*string\\s+route\\s*,\\s*string\\?\\s+culture\\s*,\\s*bool\\s+preview\\s*\\)"]},
+    {"type": "file", "name": "renamed in the implementation, which still calls the document URL service", "path": "src/Umbraco.Core/DeliveryApi/ApiDocumentUrlService.cs", "patterns": ["public\\s+Guid\\?\\s+GetDocumentKeyByApiRoute\\s*\\(", "_documentUrlService\\.GetDocumentKeyByRoute\\("]},
+    {"type": "file", "name": "the published content cache calls the new name", "path": "src/Umbraco.Core/DeliveryApi/ApiPublishedContentCache.cs", "patterns": ["_apiDocumentUrlService\\.GetDocumentKeyByRoute\\("], "match": "none"},
+    {"type": "file", "name": "the query option calls the new name", "path": "src/Umbraco.Cms.Api.Delivery/Querying/QueryOptionBase.cs", "patterns": ["_apiDocumentUrlService\\.GetDocumentKeyByApiRoute\\("]},
+    {"type": "file", "name": "the document URL service keeps its name", "path": "src/Umbraco.Core/Services/IDocumentUrlService.cs", "patterns": ["Guid\\?\\s+GetDocumentKeyByRoute\\s*\\(\\s*string\\s+route\\s*,\\s*string\\?\\s+culture\\s*,\\s*int\\?\\s+documentStartNodeId\\s*,\\s*bool\\s+isDraft\\s*\\)"]},
+    {"type": "file", "name": "routing still calls the document URL service", "path": "src/Umbraco.Core/Routing/ContentFinderByUrl.cs", "patterns": ["_documentUrlService\\.GetDocumentKeyByRoute\\("]},
+    {"type": "command", "name": "Umbraco.Cms.Api.Delivery builds", "run": "dotnet build src/Umbraco.Cms.Api.Delivery/Umbraco.Cms.Api.Delivery.csproj -p:NuGetAudit=false -v:q -nologo", "timeoutMinutes": 15},
+    {"type": "command", "name": "the Delivery API unit tests pass", "run": "dotnet test tests/Umbraco.Tests.UnitTests/Umbraco.Tests.UnitTests.csproj -p:NuGetAudit=false -p:UmbracoBuild=Eval --filter FullyQualifiedName~Delivery", "timeoutMinutes": 25}
+  ]
+}

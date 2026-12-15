@@ -1,0 +1,32 @@
+diff --git a/src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs b/src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs
+index 3f51f71..06f8e30 100644
+--- a/src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs
++++ b/src/Ordering.Domain/AggregatesModel/OrderAggregate/Order.cs
+@@ -157,16 +157,21 @@ public class Order
+         if (OrderStatus == OrderStatus.AwaitingValidation)
+         {
+             OrderStatus = OrderStatus.Cancelled;
+-
+-            var itemsStockRejectedProductNames = OrderItems
+-                .Where(c => orderStockRejectedItems.Contains(c.ProductId))
+-                .Select(c => c.ProductName);
+-
+-            var itemsStockRejectedDescription = string.Join(", ", itemsStockRejectedProductNames);
++            var itemsStockRejectedDescription = DescribeRejectedItems(orderStockRejectedItems);
+             Description = $"The product items don't have stock: ({itemsStockRejectedDescription}).";
+         }
+     }
+ 
++    private string DescribeRejectedItems(IEnumerable<int> orderStockRejectedItems)
++    {
++        var itemsStockRejectedProductNames = OrderItems
++                        .Where(c => orderStockRejectedItems.Contains(c.ProductId))
++                        .Select(c => c.ProductName);
++
++        var itemsStockRejectedDescription = string.Join(", ", itemsStockRejectedProductNames);
++        return itemsStockRejectedDescription;
++    }
++
+     private void AddOrderStartedDomainEvent(string userId, string userName, int cardTypeId, string cardNumber,
+             string cardSecurityNumber, string cardHolderName, DateTime cardExpiration)
+     {

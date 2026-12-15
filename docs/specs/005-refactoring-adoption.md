@@ -96,6 +96,30 @@
      These pass without a note: `true` and `false`, numbers without a suffix, strings without escapes, and dotted
      names that are not keywords (Visual Basic takes keywords as names after a dot). `lm03`'s `true` no longer gets a
      note, and `0m` still does.
+- 2026-12-15 — **Slice 3, the candidates.** I wrote 17, made by applying each tool in a scratch checkout of the
+  corpus and keeping its diff as the reference:
+  - six on DNN Platform (`rd01`–`rd06`);
+  - six on Umbraco (`ru01`–`ru06`);
+  - five on eShop (`re01`–`re05`).
+
+  By tool, that is five renames, four signature changes, four type moves and four extractions. `validate` proves all
+  17. Writing them turned up three defects of Farol, which I fixed with a test each, because an agent using the tool
+  would hit them, and two problems of the eval setup:
+  1. `dotnet_move_type`, when it changed the namespace of a file that writes its usings inside the namespace block
+     (DNN's style), copied them all above the file's header, the new namespace's own using included.
+  2. `dotnet_extract_method`, on code from a property followed by more properties, left the new method among them,
+     where Roslyn puts it. StyleCop's SA1201 forbids that, and DNN builds its warnings as errors. In C#, the method now
+     goes after the type's last method.
+  3. `dotnet_change_signature` wrote a new parameter of type `string?` as `string`, so every call passing `null`
+     warned.
+  4. eShop's restore failed: SDK 10.0.401 finds no MAUI workloads of its band. The eval runs now remove the two MAUI
+     apps and their test project from the solution before restoring, in both arms.
+  5. Umbraco's unit tests did not build: two of its projects run npm, which the eval machine lacks. The runs now set
+     `UmbracoBuild` for the test command and write the package schema that npm would generate, a git-ignored file.
+
+  Two smaller ones stay as they are, since they neither break a build nor read wrong:
+  - a type moved to a new file keeps every using of its old file;
+  - a file whose using of the moved type turns into a qualified name gets a blank line after its byte order mark.
 
 ## Problem
 

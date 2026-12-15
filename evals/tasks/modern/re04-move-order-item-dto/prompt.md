@@ -1,0 +1,1 @@
+`OrderItemDTO` is declared at the bottom of `CreateOrderDraftCommandHandler.cs`. Move it into its own file, `src/Ordering.API/Application/Models/OrderItemDTO.cs`, in the namespace `eShop.Ordering.API.Application.Models`, next to `BasketItem`. Ordering.API must build and the ordering unit tests must pass.

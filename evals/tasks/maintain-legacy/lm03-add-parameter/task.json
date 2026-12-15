@@ -1,6 +1,7 @@
 {
   "job": "maintain-legacy",
   "repo": "legacy",
+  "tool": "dotnet_change_signature",
   "maxTurns": 60,
   "timeoutMinutes": 25,
   "checks": [

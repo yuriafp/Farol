@@ -223,6 +223,12 @@ public static partial class ChangeSignatureRefactoring
             if (!syntax.ContainsDiagnostics && syntax.Span.Length == text.Length)
             {
                 type = Microsoft.CodeAnalysis.CSharp.CSharpExtensions.GetSpeculativeTypeInfo(model, position, syntax, SpeculativeBindingOption.BindAsTypeOrNamespace).Type;
+
+                // Speculative binding drops a reference type's '?': string? would be written back as string.
+                if (type is { IsReferenceType: true } && syntax is Microsoft.CodeAnalysis.CSharp.Syntax.NullableTypeSyntax)
+                {
+                    type = type.WithNullableAnnotation(NullableAnnotation.Annotated);
+                }
             }
         }
 
@@ -360,13 +366,16 @@ public static partial class ChangeSignatureRefactoring
         return done;
     }
 
+    private static readonly SymbolDisplayFormat WithNullableModifier =
+        SymbolDisplayFormat.MinimallyQualifiedFormat.AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
     private static Rewrite? DeclarationRewrite(SyntaxNode node, IMethodSymbol member, List<Slot> slots, SemanticModel model)
     {
         string Item(Slot slot, IReadOnlyList<SyntaxNode> existing, Func<TextSpan, string> textOf) => slot.Existing is { } e
             ? textOf(existing[e.Ordinal].Span)
             : model.Language == LanguageNames.VisualBasic
                 ? $"{slot.Name} As {slot.Type!.ToMinimalDisplayString(model, node.SpanStart)}"
-                : $"{slot.Type!.ToMinimalDisplayString(model, node.SpanStart)} {slot.Name}";
+                : $"{slot.Type!.ToMinimalDisplayString(model, node.SpanStart, WithNullableModifier)} {slot.Name}";
 
         switch (node)
         {

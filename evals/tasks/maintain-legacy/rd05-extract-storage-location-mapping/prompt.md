@@ -1,0 +1,1 @@
+In the `FolderMappingID` property of `FileInfo` (DNN Platform/Library/Services/FileSystem/FileInfo.cs), move the switch that picks the folder mapping from `StorageLocation` into a private method `SetFolderMappingIdFromStorageLocation()`, and call it where the switch was. `FolderInfo` has a similar switch: leave it as it is. DotNetNuke.Library must build.

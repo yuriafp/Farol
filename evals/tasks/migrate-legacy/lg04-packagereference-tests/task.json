@@ -1,6 +1,7 @@
 {
   "job": "migrate-legacy",
   "repo": "legacy",
+  "tool": "dotnet_convert_project",
   "maxTurns": 50,
   "timeoutMinutes": 20,
   "checks": [

@@ -1,0 +1,1 @@
+In `ClientAPI.BrowserSupportsFunctionality` (DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb), move the loop that adds up the bit value of the functionalities the user agent supports into a `Private Shared Function FunctionalityBits` that returns that value as an `Integer`, and use it there. DotNetNuke.WebUtility must build.

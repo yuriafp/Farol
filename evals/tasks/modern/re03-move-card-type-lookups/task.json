@@ -1,0 +1,15 @@
+{
+  "job": "modern",
+  "repo": "eshop",
+  "tool": "dotnet_move_type",
+  "maxTurns": 50,
+  "timeoutMinutes": 25,
+  "checks": [
+    {"type": "file", "name": "the record in its own file and namespace", "path": "src/Ordering.API/Application/Queries/Lookups/CardType.cs", "patterns": ["namespace\\s+eShop\\.Ordering\\.API\\.Application\\.Queries\\.Lookups", "record\\s+CardType\\b"]},
+    {"type": "file", "name": "no longer in OrderViewModel.cs", "path": "src/Ordering.API/Application/Queries/OrderViewModel.cs", "patterns": ["record\\s+CardType\\b"], "match": "none"},
+    {"type": "file", "name": "the other query records stay", "path": "src/Ordering.API/Application/Queries/OrderViewModel.cs", "patterns": ["record\\s+OrderSummary\\b", "record\\s+Orderitem\\b"]},
+    {"type": "file", "name": "the domain's CardType stays", "path": "src/Ordering.Domain/AggregatesModel/BuyerAggregate/CardType.cs", "patterns": ["namespace\\s+eShop\\.Ordering\\.Domain\\.AggregatesModel\\.BuyerAggregate", "class\\s+CardType\\b"]},
+    {"type": "command", "name": "Ordering.API builds", "run": "dotnet build src/Ordering.API/Ordering.API.csproj -v:q -nologo", "timeoutMinutes": 10},
+    {"type": "command", "name": "the ordering unit tests pass", "run": "dotnet test --project tests/Ordering.UnitTests/Ordering.UnitTests.csproj", "timeoutMinutes": 10}
+  ]
+}

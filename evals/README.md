@@ -76,10 +76,30 @@ obsolete, so callers in deprecated classes are missing from its answers and can 
 Umbraco's repository declares its own MCP servers in `.mcp.json`. They are disabled in both arms through
 `.claude/settings.local.json`, which is kept out of git.
 
+## The refactoring set
+
+[Spec 005](../docs/specs/005-refactoring-adoption.md) asks whether the agent chooses Farol's refactoring tools when a
+change is big enough to need them. Its set follows the harder set's rules, adapted to changes:
+
+- **Candidates:** 17 refactorings, each made for one tool, which its `task.json` names in `tool`. `rd01`–`rd06` run on
+  DNN Platform, `ru01`–`ru06` on Umbraco CMS 18.2.0, `re01`–`re05` on eShop. Each has a trap that text search misses:
+  same-named members of other types or overloads, arguments of the same type whose order the compiler cannot check,
+  callers in Visual Basic, a type with the same name in another namespace.
+- **Answers:** each `reference.patch` is the change the tool made, applied in a scratch checkout. I wrote it by
+  hand where the task asks for more than the tool does (`ru05` passes the new parameter on). The checks test the
+  declarations, the call sites that the trap concerns, the members that must keep their names, the build and, on
+  Umbraco and eShop, the unit tests.
+- **Calibration:** two grep + build runs per candidate on Haiku 5.5, not counted.
+- **Selection:** [`select-refactoring.ps1`](select-refactoring.ps1) takes every candidate grep + build failed at least
+  once, in task-id order, up to 10, with at least two per tool. If failures alone cannot fill the set, the candidates
+  whose calibration runs cost the most tokens fill it, and the output says which ones.
+- **Measurement:** 3 fresh runs per arm on Haiku 5.5. The summary also says, per task, in how many Farol runs the
+  agent chose the task's tool.
+
 ## Running
 
 Windows with the .NET 10 SDK, Visual Studio 2026 (DNN and the legacy fixture build with its MSBuild; the eShop
-solution includes MAUI projects, so restoring it needs the MAUI workloads), git, and Claude Code signed in. Every run
+runs drop its MAUI projects from the solution before restoring, since they need workloads that track the SDK), git, and Claude Code signed in. Every run
 is a real Claude Code session on that account: it counts against the plan's usage or the API bill.
 
 ```powershell
@@ -90,6 +110,12 @@ dotnet $evals validate                                   # prove the checks (no 
 dotnet $evals run --tasks lm01,md01 --runs 1             # a cheap smoke run
 dotnet $evals run --out artifacts/evals/suite            # the suite: 30 tasks x 2 arms x 3 runs
 dotnet $evals report --out artifacts/evals/suite         # rewrite summary.md
+
+# spec 005's refactoring set: calibrate, select, measure
+$haiku5 = "claude-haiku-5-5"
+dotnet $evals run --tasks rd,ru,re --arms baseline --runs 2 --model $haiku5 --out artifacts/evals/p5-calibration-haiku
+./evals/select-refactoring.ps1 -Calibration artifacts/evals/p5-calibration-haiku   # ends with "selected: <ids>"
+dotnet $evals run --tasks <ids> --model $haiku5 --concurrency 2 --out artifacts/evals/p5-refactoring-haiku
 
 # the harder set: calibrate, select, measure
 $haiku = "claude-haiku-4-5-20251001"

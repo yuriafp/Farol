@@ -702,11 +702,27 @@ public static class MoveTypeRefactoring
         }
         else
         {
+            // The file's usings stay where they are, inside the namespace block when the file writes them there; only the
+            // ones it lacks are added, and a using of the new namespace itself is dropped.
             var ns = (CS.BaseNamespaceDeclarationSyntax)container;
-            renamed = root.ReplaceNode(ns.Name, CSharpSyntaxFactory.ParseName(newNamespace).WithTriviaFrom(ns.Name));
+            var own = $"using {newNamespace};";
+            var unit = (CS.CompilationUnitSyntax)root;
+            var present = unit.Usings.Concat(ns.Usings).Select(u => u.ToString().Trim()).ToHashSet(StringComparer.Ordinal);
+            var add = usings.Where(u => u != own && !present.Contains(u)).Select(u => CSharpSyntaxFactory.ParseCompilationUnit(u + "\r\n").Usings[0]).ToArray();
+            var kept = ns.Usings.Where(u => u.ToString().Trim() != own).ToList();
+            var withUsings = ns.WithUsings(CSharpSyntaxFactory.List(kept));
+            if (ns.Usings.Count > 0 && add.Length > 0)
+            {
+                withUsings = withUsings.AddUsings(add);
+                add = [];
+            }
+
+            renamed = root.ReplaceNode(ns, withUsings.WithName(CSharpSyntaxFactory.ParseName(newNamespace).WithTriviaFrom(ns.Name)));
+            var renamedUnit = (CS.CompilationUnitSyntax)renamed;
+            return add.Length == 0 ? renamedUnit : renamedUnit.AddUsings(add);
         }
 
-        return WithImports(renamed, usings, visualBasic);
+        return WithImports(renamed, usings.Where(u => !string.Equals(u, $"Imports {newNamespace}", StringComparison.OrdinalIgnoreCase)), visualBasic);
     }
 
     private static SyntaxNode WithImports(SyntaxNode root, IEnumerable<string> imports, bool visualBasic)

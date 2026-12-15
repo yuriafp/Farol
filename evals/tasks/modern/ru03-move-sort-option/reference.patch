@@ -1,0 +1,128 @@
+diff --git a/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/CreateDateSort.cs b/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/CreateDateSort.cs
+index 1f25918ae..c4919354a 100644
+--- a/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/CreateDateSort.cs
++++ b/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/CreateDateSort.cs
+@@ -1,6 +1,7 @@
+ ﻿using Umbraco.Cms.Api.Delivery.Indexing.Sorts;
+ using Umbraco.Cms.Core;
+ using Umbraco.Cms.Core.DeliveryApi;
++using Umbraco.Cms.Core.DeliveryApi.Querying;
+ 
+ namespace Umbraco.Cms.Api.Delivery.Querying.Sorts;
+ 
+diff --git a/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/LevelSort.cs b/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/LevelSort.cs
+index d510c7564..d209044f3 100644
+--- a/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/LevelSort.cs
++++ b/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/LevelSort.cs
+@@ -1,6 +1,7 @@
+ using Umbraco.Cms.Api.Delivery.Indexing.Sorts;
+ using Umbraco.Cms.Core;
+ using Umbraco.Cms.Core.DeliveryApi;
++using Umbraco.Cms.Core.DeliveryApi.Querying;
+ 
+ namespace Umbraco.Cms.Api.Delivery.Querying.Sorts;
+ 
+diff --git a/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/NameSort.cs b/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/NameSort.cs
+index 2ec4ab3ef..50b3cfff0 100644
+--- a/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/NameSort.cs
++++ b/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/NameSort.cs
+@@ -1,6 +1,7 @@
+ using Umbraco.Cms.Api.Delivery.Indexing.Sorts;
+ using Umbraco.Cms.Core;
+ using Umbraco.Cms.Core.DeliveryApi;
++using Umbraco.Cms.Core.DeliveryApi.Querying;
+ 
+ namespace Umbraco.Cms.Api.Delivery.Querying.Sorts;
+ 
+diff --git a/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/SortOrderSort.cs b/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/SortOrderSort.cs
+index 5dbf9257f..dfad1f289 100644
+--- a/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/SortOrderSort.cs
++++ b/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/SortOrderSort.cs
+@@ -1,6 +1,7 @@
+ using Umbraco.Cms.Api.Delivery.Indexing.Sorts;
+ using Umbraco.Cms.Core;
+ using Umbraco.Cms.Core.DeliveryApi;
++using Umbraco.Cms.Core.DeliveryApi.Querying;
+ 
+ namespace Umbraco.Cms.Api.Delivery.Querying.Sorts;
+ 
+diff --git a/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/UpdateDateSort.cs b/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/UpdateDateSort.cs
+index 06beb1e6c..afecb406b 100644
+--- a/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/UpdateDateSort.cs
++++ b/src/Umbraco.Cms.Api.Delivery/Querying/Sorts/UpdateDateSort.cs
+@@ -1,6 +1,7 @@
+ ﻿using Umbraco.Cms.Api.Delivery.Indexing.Sorts;
+ using Umbraco.Cms.Core;
+ using Umbraco.Cms.Core.DeliveryApi;
++using Umbraco.Cms.Core.DeliveryApi.Querying;
+ 
+ namespace Umbraco.Cms.Api.Delivery.Querying.Sorts;
+ 
+diff --git a/src/Umbraco.Cms.Api.Delivery/Services/ApiContentQueryProvider.cs b/src/Umbraco.Cms.Api.Delivery/Services/ApiContentQueryProvider.cs
+index b1253a424..5fda2b5f6 100644
+--- a/src/Umbraco.Cms.Api.Delivery/Services/ApiContentQueryProvider.cs
++++ b/src/Umbraco.Cms.Api.Delivery/Services/ApiContentQueryProvider.cs
+@@ -6,6 +6,7 @@
+ using Umbraco.Cms.Core;
+ using Umbraco.Cms.Core.Configuration.Models;
+ using Umbraco.Cms.Core.DeliveryApi;
++using Umbraco.Cms.Core.DeliveryApi.Querying;
+ using Umbraco.Cms.Core.Models;
+ using Umbraco.Cms.Core.Models.DeliveryApi;
+ using Umbraco.Cms.Infrastructure.Examine;
+diff --git a/src/Umbraco.Cms.Api.Delivery/Services/ApiContentQueryService.cs b/src/Umbraco.Cms.Api.Delivery/Services/ApiContentQueryService.cs
+index 988e81922..430c53b89 100644
+--- a/src/Umbraco.Cms.Api.Delivery/Services/ApiContentQueryService.cs
++++ b/src/Umbraco.Cms.Api.Delivery/Services/ApiContentQueryService.cs
+@@ -1,6 +1,7 @@
+ using Umbraco.Cms.Api.Delivery.Indexing.Selectors;
+ using Umbraco.Cms.Core;
+ using Umbraco.Cms.Core.DeliveryApi;
++using Umbraco.Cms.Core.DeliveryApi.Querying;
+ using Umbraco.Cms.Core.Models;
+ using Umbraco.Cms.Core.Models.DeliveryApi;
+ using Umbraco.Cms.Core.Models.PublishedContent;
+diff --git a/src/Umbraco.Cms.Api.Delivery/Services/QueryBuilders/ApiContentQuerySortBuilder.cs b/src/Umbraco.Cms.Api.Delivery/Services/QueryBuilders/ApiContentQuerySortBuilder.cs
+index 92ed50159..35242435b 100644
+--- a/src/Umbraco.Cms.Api.Delivery/Services/QueryBuilders/ApiContentQuerySortBuilder.cs
++++ b/src/Umbraco.Cms.Api.Delivery/Services/QueryBuilders/ApiContentQuerySortBuilder.cs
+@@ -2,6 +2,7 @@
+ using Microsoft.Extensions.Logging;
+ using Umbraco.Cms.Core;
+ using Umbraco.Cms.Core.DeliveryApi;
++using Umbraco.Cms.Core.DeliveryApi.Querying;
+ 
+ namespace Umbraco.Cms.Api.Delivery.Services.QueryBuilders;
+ 
+diff --git a/src/Umbraco.Core/DeliveryApi/IApiContentQueryProvider.cs b/src/Umbraco.Core/DeliveryApi/IApiContentQueryProvider.cs
+index 748b031a1..63f2ee448 100644
+--- a/src/Umbraco.Core/DeliveryApi/IApiContentQueryProvider.cs
++++ b/src/Umbraco.Core/DeliveryApi/IApiContentQueryProvider.cs
+@@ -1,3 +1,4 @@
++using Umbraco.Cms.Core.DeliveryApi.Querying;
+ using Umbraco.Cms.Core.Models;
+ using Umbraco.Cms.Core.Models.DeliveryApi;
+ 
+diff --git a/src/Umbraco.Core/DeliveryApi/ISortHandler.cs b/src/Umbraco.Core/DeliveryApi/ISortHandler.cs
+index d2d59bcd5..c0d76206a 100644
+--- a/src/Umbraco.Core/DeliveryApi/ISortHandler.cs
++++ b/src/Umbraco.Core/DeliveryApi/ISortHandler.cs
+@@ -1,3 +1,5 @@
++using Umbraco.Cms.Core.DeliveryApi.Querying;
++
+ namespace Umbraco.Cms.Core.DeliveryApi;
+ 
+ /// <summary>
+diff --git a/src/Umbraco.Core/DeliveryApi/SortOption.cs b/src/Umbraco.Core/DeliveryApi/Querying/SortOption.cs
+similarity index 89%
+rename from src/Umbraco.Core/DeliveryApi/SortOption.cs
+rename to src/Umbraco.Core/DeliveryApi/Querying/SortOption.cs
+index b3e14702d..1a693ab25 100644
+--- a/src/Umbraco.Core/DeliveryApi/SortOption.cs
++++ b/src/Umbraco.Core/DeliveryApi/Querying/SortOption.cs
+@@ -1,4 +1,4 @@
+-namespace Umbraco.Cms.Core.DeliveryApi;
++namespace Umbraco.Cms.Core.DeliveryApi.Querying;
+ 
+ /// <summary>
+ ///     Represents a sort option used for ordering query results in the Delivery API.

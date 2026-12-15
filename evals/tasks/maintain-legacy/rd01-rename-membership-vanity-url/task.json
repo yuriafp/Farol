@@ -1,0 +1,15 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_rename",
+  "maxTurns": 60,
+  "timeoutMinutes": 30,
+  "checks": [
+    {"type": "file", "name": "renamed on MembershipProvider", "path": "DNN Platform/Library/Security/Membership/MembershipProvider.cs", "patterns": ["public\\s+virtual\\s+UserInfo\\s+FindUserByVanityUrl\\s*\\(\\s*int\\s+portalId\\s*,\\s*string\\s+vanityUrl\\s*\\)"]},
+    {"type": "file", "name": "no GetUserByVanityUrl left on MembershipProvider", "path": "DNN Platform/Library/Security/Membership/MembershipProvider.cs", "patterns": ["UserInfo\\s+GetUserByVanityUrl\\s*\\("], "match": "none"},
+    {"type": "file", "name": "the override renamed, the data provider call kept", "path": "DNN Platform/Library/Security/Membership/AspNetMembershipProvider.cs", "patterns": ["public\\s+override\\s+UserInfo\\s+FindUserByVanityUrl\\s*\\(", "dataProvider\\.GetUserByVanityUrl\\(\\s*portalId\\s*,\\s*vanityUrl\\s*\\)"]},
+    {"type": "file", "name": "UserController keeps its name and calls the provider's new one", "path": "DNN Platform/Library/Entities/Users/UserController.cs", "patterns": ["public\\s+static\\s+UserInfo\\s+GetUserByVanityUrl\\s*\\(\\s*int\\s+portalId\\s*,\\s*string\\s+vanityUrl\\s*\\)", "\\.FindUserByVanityUrl\\(\\s*portalId\\s*,\\s*vanityUrl\\s*\\)"]},
+    {"type": "file", "name": "DataProvider keeps its name", "path": "DNN Platform/Library/Data/DataProvider.cs", "patterns": ["IDataReader\\s+GetUserByVanityUrl\\s*\\(\\s*int\\s+portalId\\s*,\\s*string\\s+vanityUrl\\s*\\)"]},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

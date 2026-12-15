@@ -81,9 +81,10 @@ public sealed class LegacyServer : IAsyncDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static async Task<LegacyServer> StartAsync(Action<FarolEngineOptions>? configure = null)
+    public static async Task<LegacyServer> StartAsync(Action<FarolEngineOptions>? configure = null, Action<FixtureCopy>? prepare = null)
     {
         var copy = FixtureCopy.Create(TestPaths.LegacyDirectory);
+        prepare?.Invoke(copy);
         if (!OperatingSystem.IsWindows() || (await new ToolchainProbe(new LocalProcessRunner()).ProbeAsync(copy.Root, Ct)).PreferredVisualStudio is null)
         {
             return new LegacyServer(copy, null);

@@ -1,0 +1,39 @@
+diff --git a/DNN Platform/Library/Entities/Users/UserController.cs b/DNN Platform/Library/Entities/Users/UserController.cs
+index 75ab9ef..b0f12c3 100644
+--- a/DNN Platform/Library/Entities/Users/UserController.cs	
++++ b/DNN Platform/Library/Entities/Users/UserController.cs	
+@@ -779,7 +779,7 @@ public static UserInfo GetUserByName(int portalId, string username)
+         public static UserInfo GetUserByVanityUrl(int portalId, string vanityUrl)
+         {
+             portalId = GetEffectivePortalId(portalId);
+-            return MembershipProvider.Instance().GetUserByVanityUrl(portalId, vanityUrl);
++            return MembershipProvider.Instance().FindUserByVanityUrl(portalId, vanityUrl);
+         }
+ 
+         /// <summary>Gets a single user by its password reset token.</summary>
+diff --git a/DNN Platform/Library/Security/Membership/AspNetMembershipProvider.cs b/DNN Platform/Library/Security/Membership/AspNetMembershipProvider.cs
+index 35c6fa4..ec07691 100644
+--- a/DNN Platform/Library/Security/Membership/AspNetMembershipProvider.cs	
++++ b/DNN Platform/Library/Security/Membership/AspNetMembershipProvider.cs	
+@@ -504,7 +504,7 @@ public override UserInfo GetUserByUserName(int portalId, string username)
+         }
+ 
+         /// <inheritdoc />
+-        public override UserInfo GetUserByVanityUrl(int portalId, string vanityUrl)
++        public override UserInfo FindUserByVanityUrl(int portalId, string vanityUrl)
+         {
+             UserInfo user = null;
+             if (!string.IsNullOrEmpty(vanityUrl))
+diff --git a/DNN Platform/Library/Security/Membership/MembershipProvider.cs b/DNN Platform/Library/Security/Membership/MembershipProvider.cs
+index 79543b2..e0e5e73 100644
+--- a/DNN Platform/Library/Security/Membership/MembershipProvider.cs	
++++ b/DNN Platform/Library/Security/Membership/MembershipProvider.cs	
+@@ -238,7 +238,7 @@ public virtual UserInfo GetUserByDisplayName(int portalId, string displayName)
+         /// <param name="portalId">The ID of the Portal.</param>
+         /// <param name="vanityUrl">The vanity URL of the user being retrieved from the Data Store.</param>
+         /// <returns>The User as a UserInfo object or <see langword="null"/>.</returns>
+-        public virtual UserInfo GetUserByVanityUrl(int portalId, string vanityUrl)
++        public virtual UserInfo FindUserByVanityUrl(int portalId, string vanityUrl)
+         {
+             return null;
+         }

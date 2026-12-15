@@ -1,0 +1,1 @@
+`ClientAPI.IsClientScriptBlockRegistered` (DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb) takes the page first and then the key. Make it take the key first, `(key, objPage)`, and update every caller, in VB and in C#. DotNetNuke.WebUtility, DotNetNuke.WebControls and DotNetNuke.Library must build.

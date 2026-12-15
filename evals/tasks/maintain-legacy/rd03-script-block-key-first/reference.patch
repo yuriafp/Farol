@@ -1,0 +1,48 @@
+diff --git a/DNN Platform/Controls/DotNetNuke.WebControls/DotNetNuke/UI/WebControls/DNNToolBar.vb b/DNN Platform/Controls/DotNetNuke.WebControls/DotNetNuke/UI/WebControls/DNNToolBar.vb
+index 4afa667..7b0e1dd 100644
+--- a/DNN Platform/Controls/DotNetNuke.WebControls/DotNetNuke/UI/WebControls/DNNToolBar.vb	
++++ b/DNN Platform/Controls/DotNetNuke.WebControls/DotNetNuke/UI/WebControls/DNNToolBar.vb	
+@@ -139,7 +139,7 @@ Namespace DotNetNuke.UI.WebControls
+             If Me.ReuseToolBar Then
+                 uniqueID = If(Not String.IsNullOrEmpty(Me.BehaviorID), Me.BehaviorID, Me.ID)
+             End If
+-            If (Not ClientAPI.IsClientScriptBlockRegistered(Me.Page, (uniqueID & "_toolbar")) AndAlso ClientAPI.BrowserSupportsFunctionality(ClientAPI.ClientFunctionality.DHTML)) Then
++            If (Not ClientAPI.IsClientScriptBlockRegistered((uniqueID & "_toolbar"), Me.Page) AndAlso ClientAPI.BrowserSupportsFunctionality(ClientAPI.ClientFunctionality.DHTML)) Then
+                 ClientAPI.RegisterClientReference(Me.Page, ClientAPI.ClientNamespaceReferences.dnn)
+                 ClientAPI.RegisterStartUpScript(Me.Page, (uniqueID & "_toolbar"), $"<script type=""text/javascript"">dnn.controls.toolbars['{uniqueID}']={Me.ToJSON};</script>")
+             End If
+diff --git a/DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb b/DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb
+index b96abe8..7e10b58 100644
+--- a/DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb	
++++ b/DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb	
+@@ -680,7 +680,7 @@ Namespace DotNetNuke.UI.Utilities
+             Dim controller As IClientResourceController = GetClientResourcesController(objPage)
+             Select Case eRef
+                 Case ClientNamespaceReferences.dnn
+-                    If Not IsClientScriptBlockRegistered(objPage, "dnn.js") Then
++                    If Not IsClientScriptBlockRegistered("dnn.js", objPage) Then
+                         RegisterClientScriptBlock(objPage, "dnn.js", "<script src=""" & ClientAPI.ScriptPath & "dnn.js""></script>")
+                         If BrowserSupportsFunctionality(ClientFunctionality.SingleCharDelimiters) = False Then
+                             RegisterClientVariable(objPage, "__scdoff", "1", True)                           'SingleCharDelimiters Off!!!
+@@ -936,7 +936,7 @@ Namespace DotNetNuke.UI.Utilities
+         Public Shared Function GetPostBackEventReference(ByVal objControl As Control, ByVal strArgument As String) As String
+             Return objControl.Page.ClientScript.GetPostBackEventReference(objControl, strArgument)
+         End Function
+-        Public Shared Function IsClientScriptBlockRegistered(ByVal objPage As Page, ByVal key As String) As Boolean
++        Public Shared Function IsClientScriptBlockRegistered(ByVal key As String, ByVal objPage As Page) As Boolean
+             Return objPage.ClientScript.IsClientScriptBlockRegistered(objPage.GetType(), key)
+         End Function
+         Public Shared Sub RegisterClientScriptBlock(ByVal objPage As Page, ByVal key As String, ByVal strScript As String)
+diff --git a/DNN Platform/Library/UI/WebControls/DataGrids/PermissionTriState.cs b/DNN Platform/Library/UI/WebControls/DataGrids/PermissionTriState.cs
+index feb2ae3..b7e9abc 100644
+--- a/DNN Platform/Library/UI/WebControls/DataGrids/PermissionTriState.cs	
++++ b/DNN Platform/Library/UI/WebControls/DataGrids/PermissionTriState.cs	
+@@ -54,7 +54,7 @@ public PermissionTriState()
+         public static void RegisterScripts(Page page, Control ctl)
+         {
+             const string scriptKey = "initTriState";
+-            if (!ClientAPI.IsClientScriptBlockRegistered(page, scriptKey))
++            if (!ClientAPI.IsClientScriptBlockRegistered(scriptKey, page))
+             {
+                 AJAX.RegisterScriptManager();
+                 JavaScript.RequestRegistration(CommonJs.jQuery);

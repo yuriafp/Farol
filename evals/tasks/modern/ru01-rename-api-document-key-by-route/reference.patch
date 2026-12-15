@@ -1,0 +1,90 @@
+diff --git a/src/Umbraco.Cms.Api.Delivery/Querying/QueryOptionBase.cs b/src/Umbraco.Cms.Api.Delivery/Querying/QueryOptionBase.cs
+index 8af09fce6..61b2d4ee9 100644
+--- a/src/Umbraco.Cms.Api.Delivery/Querying/QueryOptionBase.cs
++++ b/src/Umbraco.Cms.Api.Delivery/Querying/QueryOptionBase.cs
+@@ -37,7 +37,7 @@ public QueryOptionBase(
+ 
+         // Check if the passed value is a path of a content item
+         var contentRoute = _requestRoutingService.GetContentRoute(queryStringValue);
+-        return _apiDocumentUrlService.GetDocumentKeyByRoute(
++        return _apiDocumentUrlService.GetDocumentKeyByApiRoute(
+             contentRoute,
+             _variationContextAccessor.VariationContext?.Culture,
+             _requestPreviewService.IsPreview());
+diff --git a/src/Umbraco.Core/DeliveryApi/ApiDocumentUrlService.cs b/src/Umbraco.Core/DeliveryApi/ApiDocumentUrlService.cs
+index c7c4400c3..07eaa34f3 100644
+--- a/src/Umbraco.Core/DeliveryApi/ApiDocumentUrlService.cs
++++ b/src/Umbraco.Core/DeliveryApi/ApiDocumentUrlService.cs
+@@ -18,7 +18,7 @@ public ApiDocumentUrlService(IDocumentUrlService documentUrlService)
+         => _documentUrlService = documentUrlService;
+ 
+     /// <inheritdoc />
+-    public Guid? GetDocumentKeyByRoute(string route, string? culture, bool preview)
++    public Guid? GetDocumentKeyByApiRoute(string route, string? culture, bool preview)
+     {
+         // Handle the nasty logic with domain document ids in front of paths.
+         int? documentStartNodeId = null;
+diff --git a/src/Umbraco.Core/DeliveryApi/ApiPublishedContentCache.cs b/src/Umbraco.Core/DeliveryApi/ApiPublishedContentCache.cs
+index 28bc00d12..f1b613ace 100644
+--- a/src/Umbraco.Core/DeliveryApi/ApiPublishedContentCache.cs
++++ b/src/Umbraco.Core/DeliveryApi/ApiPublishedContentCache.cs
+@@ -45,7 +45,7 @@ public ApiPublishedContentCache(
+     {
+         var isPreviewMode = _requestPreviewService.IsPreview();
+ 
+-        Guid? documentKey = _apiDocumentUrlService.GetDocumentKeyByRoute(
++        Guid? documentKey = _apiDocumentUrlService.GetDocumentKeyByApiRoute(
+             route,
+             _variationContextAccessor.VariationContext?.Culture,
+             _requestPreviewService.IsPreview());
+@@ -62,7 +62,7 @@ public ApiPublishedContentCache(
+     {
+         var isPreviewMode = _requestPreviewService.IsPreview();
+ 
+-        Guid? documentKey = _apiDocumentUrlService.GetDocumentKeyByRoute(
++        Guid? documentKey = _apiDocumentUrlService.GetDocumentKeyByApiRoute(
+             route,
+             _variationContextAccessor.VariationContext?.Culture,
+             _requestPreviewService.IsPreview());
+@@ -73,7 +73,7 @@ public ApiPublishedContentCache(
+         var verifyUrlSegment = false;
+         if (documentKey is null && route.AsSpan().TrimEnd('/').Count('/') is 1)
+         {
+-            documentKey = _apiDocumentUrlService.GetDocumentKeyByRoute(
++            documentKey = _apiDocumentUrlService.GetDocumentKeyByApiRoute(
+                 route[..(route.IndexOf('/') + 1)],
+                 _variationContextAccessor.VariationContext?.Culture,
+                 _requestPreviewService.IsPreview());
+diff --git a/src/Umbraco.Core/DeliveryApi/IApiDocumentUrlService.cs b/src/Umbraco.Core/DeliveryApi/IApiDocumentUrlService.cs
+index 64d2f76d2..2a26f2aba 100644
+--- a/src/Umbraco.Core/DeliveryApi/IApiDocumentUrlService.cs
++++ b/src/Umbraco.Core/DeliveryApi/IApiDocumentUrlService.cs
+@@ -12,5 +12,5 @@ public interface IApiDocumentUrlService
+     /// <param name="culture">The culture to use for the lookup, or <c>null</c> for the default culture.</param>
+     /// <param name="preview">Whether to include unpublished preview content in the lookup.</param>
+     /// <returns>The document key if found, or <c>null</c> if no document exists at the specified route.</returns>
+-    Guid? GetDocumentKeyByRoute(string route, string? culture, bool preview);
++    Guid? GetDocumentKeyByApiRoute(string route, string? culture, bool preview);
+ }
+diff --git a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ApiDocumentUrlServiceTests.cs b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ApiDocumentUrlServiceTests.cs
+index a79bf5994..10282084a 100644
+--- a/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ApiDocumentUrlServiceTests.cs
++++ b/tests/Umbraco.Tests.UnitTests/Umbraco.Core/DeliveryApi/ApiDocumentUrlServiceTests.cs
+@@ -22,7 +22,7 @@ public void Can_Resolve_Document_Key_With_Start_Node()
+             .Returns(documentKey);
+ 
+         var apiDocumentUrlService = new ApiDocumentUrlService(documentUrlServiceMock.Object);
+-        var result = apiDocumentUrlService.GetDocumentKeyByRoute("1234/some/where", null, false);
++        var result = apiDocumentUrlService.GetDocumentKeyByApiRoute("1234/some/where", null, false);
+         Assert.AreEqual(documentKey, result);
+     }
+ 
+@@ -40,7 +40,7 @@ public void Can_Resolve_Document_Key_Without_Start_Node()
+             .Returns(documentKey);
+ 
+         var apiDocumentUrlService = new ApiDocumentUrlService(documentUrlServiceMock.Object);
+-        var result = apiDocumentUrlService.GetDocumentKeyByRoute("/some/where", null, false);
++        var result = apiDocumentUrlService.GetDocumentKeyByApiRoute("/some/where", null, false);
+         Assert.AreEqual(documentKey, result);
+     }
+ }

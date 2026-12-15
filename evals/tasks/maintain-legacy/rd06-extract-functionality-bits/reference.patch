@@ -1,0 +1,42 @@
+diff --git a/DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb b/DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb
+index b96abe8..2bd8a87 100644
+--- a/DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb	
++++ b/DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb	
+@@ -405,15 +405,7 @@ Namespace DotNetNuke.UI.Utilities
+                                 Dim strBrowser As String = objRequest.Browser.Browser
+                                 'if no version present, Framework dies, hence need for try 
+                                 Dim dblVersion As Double = CDbl(objRequest.Browser.MajorVersion + objRequest.Browser.MinorVersion)
+-                                Dim iBitValue As Integer = 0
+-                                Dim objFuncInfo As FunctionalityInfo = Nothing
+-                                'loop through all functionalities for this UserAgent and determine the bitvalue 
+-                                For Each eFunc As ClientFunctionality In System.Enum.GetValues(GetType(ClientFunctionality))
+-                                    objFuncInfo = objCaps.Functionality(eFunc)
+-                                    If Not objFuncInfo Is Nothing AndAlso objFuncInfo.HasMatch(strUserAgent, strBrowser, dblVersion) Then
+-                                        iBitValue += eFunc
+-                                    End If
+-                                Next
++                                Dim iBitValue As Integer = FunctionalityBits(objCaps, strUserAgent, strBrowser, dblVersion)
+                                 objCaps.FunctionalityDictionary(strUserAgent) = iBitValue
+                             End If
+                             blnSupports = (DirectCast(objCaps.FunctionalityDictionary(strUserAgent), Integer) And eFunctionality) <> 0
+@@ -429,6 +421,20 @@ Namespace DotNetNuke.UI.Utilities
+ 
+         End Function
+ 
++        Private Shared Function FunctionalityBits(objCaps As BrowserCaps, strUserAgent As String, strBrowser As String, dblVersion As Double) As Integer
++            Dim iBitValue As Integer = 0
++            Dim objFuncInfo As FunctionalityInfo = Nothing
++            'loop through all functionalities for this UserAgent and determine the bitvalue 
++            For Each eFunc As ClientFunctionality In System.Enum.GetValues(GetType(ClientFunctionality))
++                objFuncInfo = objCaps.Functionality(eFunc)
++                If Not objFuncInfo Is Nothing AndAlso objFuncInfo.HasMatch(strUserAgent, strBrowser, dblVersion) Then
++                    iBitValue += eFunc
++                End If
++            Next
++
++            Return iBitValue
++        End Function
++
+         Public Shared Function GetCallbackEventReference(ByVal objControl As Control, ByVal strArgument As String, ByVal strClientCallBack As String, ByVal strContext As String, ByVal srtClientErrorCallBack As String) As String
+             Return GetCallbackEventReference(objControl, strArgument, strClientCallBack, strContext, srtClientErrorCallBack, Nothing, "")
+         End Function
