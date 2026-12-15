@@ -6,7 +6,7 @@
   "timeoutMinutes": 35,
   "checks": [
     {"type": "file", "name": "the new method", "path": "src/Umbraco.Core/DeliveryApi/ApiContentRouteBuilder.cs", "patterns": ["private\\s+string\\s+ResolveCulture\\s*\\(\\s*string\\?\\s+\\w+\\s*\\)", "_variationContextAccessor\\.VariationContext\\?\\.Culture\\s*\\?\\?\\s*string\\.Empty"]},
-    {"type": "file", "name": "Build calls it", "path": "src/Umbraco.Core/DeliveryApi/ApiContentRouteBuilder.cs", "patterns": ["var\\s+resolvedCulture\\s*=\\s*ResolveCulture\\(\\s*culture\\s*\\)"]},
+    {"type": "file", "name": "Build calls it", "path": "src/Umbraco.Core/DeliveryApi/ApiContentRouteBuilder.cs", "patterns": ["ResolveCulture\\(\\s*culture\\s*\\)"]},
     {"type": "command", "name": "Umbraco.Cms.Api.Delivery builds", "run": "dotnet build src/Umbraco.Cms.Api.Delivery/Umbraco.Cms.Api.Delivery.csproj -p:NuGetAudit=false -v:q -nologo", "timeoutMinutes": 15},
     {"type": "command", "name": "the Delivery API unit tests pass", "run": "dotnet test tests/Umbraco.Tests.UnitTests/Umbraco.Tests.UnitTests.csproj -p:NuGetAudit=false -p:UmbracoBuild=Eval --filter FullyQualifiedName~Delivery", "timeoutMinutes": 25}
   ]

@@ -121,6 +121,19 @@
   - a type moved to a new file keeps every using of its old file;
   - a file whose using of the moved type turns into a qualified name gets a blank line after its byte order mark.
 
+- **2026-12-15, slice 3: calibration and selection.** I ran the 17 candidates twice each in the grep + build arm on
+  Haiku 5.5 (Claude Code 2.1.336, 34 runs, about $0.5 at list price). Two tasks first failed on a check of mine, not
+  on the agent: `rd06` and `ru04` asked for the extracted call in one exact form, and the agent wrote it in another
+  that builds and passes the tests. I widened both checks to any call of the new method, validated them again, kept
+  the four wrongly graded runs aside and ran the two tasks again. After that, the arm failed one run of 34: `rd04`,
+  where the agent restored the website project with `dotnet restore` and Visual Studio's MSBuild then refused it.
+
+  `evals/select-refactoring.ps1` chose, by its rule (two per tool, failures first, then the costliest):
+  `rd02`, `rd03`, `rd04`, `rd05`, `ru01`, `ru02`, `ru03`, `ru04`, `ru05`, `ru06`. That is three renames, three
+  signature changes, two type moves and two extractions; no eShop task, since all five are the cheapest. With one
+  failure in 20 runs, the baseline leaves little room for the success clause of the exit bar, so the round will
+  most likely be decided by tokens.
+
 ## Problem
 
 Farol has had compiler-backed refactorings since 0.2.0: rename, change signature, move type, extract method and project

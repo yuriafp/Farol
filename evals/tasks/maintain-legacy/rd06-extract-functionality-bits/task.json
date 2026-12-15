@@ -6,7 +6,7 @@
   "timeoutMinutes": 30,
   "checks": [
     {"type": "file", "name": "the new function", "path": "DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb", "patterns": ["Private\\s+Shared\\s+Function\\s+FunctionalityBits\\s*\\([^)]*\\)\\s+As\\s+Integer", "For\\s+Each\\s+eFunc\\s+As\\s+ClientFunctionality"]},
-    {"type": "file", "name": "BrowserSupportsFunctionality calls it", "path": "DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb", "patterns": ["=\\s*FunctionalityBits\\(", "objCaps\\.FunctionalityDictionary\\(strUserAgent\\)\\s*=\\s*iBitValue"]},
+    {"type": "file", "name": "BrowserSupportsFunctionality calls it", "path": "DNN Platform/DotNetNuke.WebUtility/ClientAPI.vb", "patterns": ["=\\s*FunctionalityBits\\(", "objCaps\\.FunctionalityDictionary\\(strUserAgent\\)\\s*="]},
     {"type": "command", "name": "DotNetNuke.WebUtility builds", "run": "{msbuild} \"DNN Platform/DotNetNuke.WebUtility/DotNetNuke.WebUtility.vbproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
   ]
 }
