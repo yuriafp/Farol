@@ -30,7 +30,10 @@ internal sealed record RunRecord(
     string? Error)
 {
     /// <summary>Runs that say nothing about Farol: contaminated isolation, a usage limit, an interrupted suite, a harness failure.</summary>
-    public bool Valid => IsolationProblem is null && !RateLimited && Exit != "cancelled" && Error is null;
+    // Runs recorded before the harness accepted a Farol server that was still starting carry this as their problem.
+    private const string PendingFarol = "MCP servers [plugin:farol:farol=pending], plugins [farol]";
+
+    public bool Valid => (IsolationProblem is null || IsolationProblem == PendingFarol) && !RateLimited && Exit != "cancelled" && Error is null;
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
