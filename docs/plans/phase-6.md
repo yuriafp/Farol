@@ -6,10 +6,10 @@ logged in the spec. The phase ships in three releases, one per group, each after
 
 | # | Slice | Acceptance criteria | Release | Status |
 |---|---|---|---|---|
-| 0 | Spikes, logged in the spec (list below), with the cached load's go/no-go gate and 0.5.0's measures on both corpora | — | — | not started |
+| 0 | Spikes, logged in the spec (list below), with the cached load's go/no-go gate and 0.5.0's measures on both corpora | — | — | in progress: options services, the SDK over HTTP, candidate A on the fixtures and VS Code done; the corpora wait for a quiet machine |
 | 1 | Leaner answers: grouped load issues and `offset` in `dotnet_workspace`; counts first in `dotnet_check` and `dotnet_find_references`; summary-first previews with `offset` for the tools that share `ChangeResponse`; the structured output to match | AC-115 – AC-119 | 0.6.0 | not started |
 | 2 | Text selection: `text` in `dotnet_code_actions`; `path:text` in the symbol arguments | AC-120 – AC-122 | 0.6.0 | not started |
-| 3 | Cached load, if the gate said go: the mechanism slice 0 chose, the solution built on unchanged stamps with live analyzers and generators, the verification load in the background, unverified answers, `apply` refused until verified, the `dotnet_check` baseline across a replacement. Either way, the refactorings' first-call cost that slice 0 found is cut | AC-123 – AC-127 | 0.6.0 | not started |
+| 3 | **Blocked until slice 0's corpus half has run.** Cached load, if the gate said go: the mechanism slice 0 chose, the solution built on unchanged stamps with live analyzers and generators, the verification load in the background, unverified answers, `apply` refused until verified, the `dotnet_check` baseline across a replacement. Either way, the refactorings' first-call cost that slice 0 found is cut | AC-123 – AC-127 | 0.6.0 | not started |
 | 4 | Exit and release 0.6.0: benchmarks with the cached load and the rename preview; VS Code smoke tests; version, CHANGELOG, READMEs, wiki, `server.json`, surface snapshot | AC-128 – AC-130 | 0.6.0 | not started |
 | 5 | `dotnet_inline_method` and `dotnet_introduce` (variable, parameter), C# and VB | AC-131, AC-132, AC-134, AC-136 | 0.7.0 | not started |
 | 6 | `dotnet_extract_interface` (C# and VB) and `dotnet_pull_members_up` (C#), new files in classic projects | AC-133, AC-135, AC-136 | 0.7.0 | not started |
@@ -32,9 +32,9 @@ The eval round of slice 9, publishing each release and pushing the branch wait f
   The relative targets count from these.
 - **Cached load, mechanism and gate.**
   - **Candidate A.** A binary log of the load's own design-time builds, from an MSBuild `BinaryLogger` passed to
-    `OpenSolutionAsync`, read as `BinlogWorkspaceLoader` reads a log, with analyzers and generators kept live. To
-    confirm first: that the logger reaches the out-of-process BuildHost, and that the log keeps the compiler's command
-    lines.
+    `OpenSolutionAsync`, with analyzers and generators kept live. *Done on the fixtures (2026-12-18):* the BuildHost
+    writes the log, and a solution built from its compiler calls by Roslyn's command-line parsers matches the
+    MSBuild one on all three fixtures, in a tenth of the time. The corpora are still to run.
   - **Candidate B.** A serializer of Farol's own over each project's options, documents and references.
   - **Go** when one of them rebuilds the MSBuild solution on both fixtures and both corpora (the same projects,
     documents, references, options and analyzers, and no difference in a full compile's diagnostics), and a

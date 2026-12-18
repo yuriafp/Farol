@@ -221,6 +221,103 @@
     - the verification states `agreed`, `differed` and `failed` in the ACs.
   - It found the contested points soundly argued.
 - 2026-12-18 — **Approved** under the delegation, after review 3's fixes. Slice 0 starts.
+- 2026-12-18 — **Slice 0: Roslyn's options services can be supplied.** A spike against Roslyn 5.12 on
+  `tests/fixtures/modern/Modern.slnx`, loaded by `MSBuildWorkspace`:
+  - **How.** A MEF container from `MSBuildMefHostServices.DefaultAssemblies` (read by reflection, as the type is
+    internal) plus Farol's own parts. A `ConventionBuilder` exports a factory per service as an
+    `IWorkspaceServiceFactory` whose `ServiceType` is the internal interface. Each factory returns a `DispatchProxy`
+    of that interface, and the proxy builds the options by reflection. `MSBuildWorkspace.Create` takes the host
+    services. `dotnet_extract_interface` and `dotnet_pull_members_up` are built this way, not on `SyntaxGenerator`.
+  - **What ran.**
+    - Extract interface wrote the interface to a new file, and the type implements it.
+    - Pull-up's two direct actions need no options: to an interface (the declaration only), and to a base class (the
+      member moves).
+    - Its dialog action, with options of Farol's, pulled two members at once, one of them as abstract, with an
+      `override` left in the type.
+    - Extract class wrote a new abstract base in a new file, with one member abstract.
+  - **The brittleness:** three internal interfaces and five internal constructors, read by reflection. Edge Cases says
+    what a Roslyn upgrade that breaks them does.
+  - **Action titles.** The spike's came out in pt-BR, as its build kept Roslyn's satellite assemblies, and the
+    equivalence keys are the same text or empty. Farol builds with `SatelliteResourceLanguages=en`, so its titles are
+    Roslyn's English ones. It picks an action by provider and English title, as `dotnet_extract_method` does, and
+    tests fail when a Roslyn upgrade renames one.
+  - **What the spike turned up** is in Edge Cases, marked *Slice 0*: inline method throws on an `#if` body;
+    introduce parameter's direct form breaks callers; introduce variable names the local `d`; extract class refuses a
+    type with a base class; new files are block-scoped.
+- 2026-12-18 — **Slice 0: the SDK over HTTP.** A spike served Farol's tools from `ModelContextProtocol.AspNetCore`
+  (`WithHttpTransport`, `MapMcp`) on a copy of the modern fixture, and drove it with raw JSON-RPC over HTTP, on
+  2.4.0 and 2.5.0.
+  - **Protocol 2025-11-25** works as it is. `initialize` returns a session id, 22 characters of base64url. A
+    `dotnet_build` task is created, followed by `tasks/get` and read by `tasks/result`.
+    `notifications/tasks/status` arrive on the `GET` stream. A second session's `tasks/get` of the first session's task
+    gets "Unknown task".
+  - **Protocol 2026-07-28** has no session over Streamable HTTP. A server that keeps sessions refuses it with
+    `-32022`, and `StatefulForInitializeClients` serves it statelessly. Then:
+    - every Farol task failed with "An error occurred.". Its call ran to the end, but the outgoing filter read the
+      registry from the request's services, which the SDK had disposed;
+    - with the registry from the root services, the build task completed;
+    - `notifications/tasks` still never came. They were sent through the `tools/call`'s request, long closed, and
+      both SDK versions answer `subscriptions/listen` at once, which unsubscribed it;
+    - with the listen held open in Farol's filter and the notifications sent through it, the listen stream carried
+      the acknowledgement, two progress updates and `completed`. The client's cancel ended it.
+
+    These are the three changes "Sessions and tasks" now lists. The patches were the spike's only and are reverted.
+  - **2.5.0 behaves as 2.4.0** in all of this, and ships no task types. Farol stays on 2.4.0, whose
+    `ModelContextProtocol.AspNetCore` exists.
+  - **Neither validates `Host` or `Origin`**, as noted before; Farol does (AC-144).
+  - **A side note.** A host started by `dotnet run` passes its MSBuild environment to the builds it starts, and the
+    spike's `dotnet build` then failed with `MSB4216` against the SDK 11 targets. Started as `dotnet <dll>`, as clients
+    start Farol, the same build succeeded.
+- 2026-12-18 — **Slice 0: the cached load's mechanism, candidate A, on the fixtures.** A spike loaded each fixture
+  with `MSBuildWorkspace` and a binary logger, rebuilt the solution from the log, and compared the two, project by
+  project. It compared documents, additional files, analyzer configs, references (project references included),
+  analyzers, preprocessor symbols, language version, documentation mode, compilation options, and a full compile's
+  warnings, errors and generated trees.
+
+  | Fixture | Projects | MSBuild load | From the log | Differences |
+  |---|---|---|---|---|
+  | modern (SDK-style, `net10.0` and `net48`) | 4 | 3.1 s | 0.18 s | 0 |
+  | legacy (classic, VB, WebForms, WPF) | 6 | 4.9 s | 0.13 s | 0 |
+  | generators (a generator built in the solution) | 3 | 3.6 s | 0.20 s | 0 |
+
+  Getting to zero took four fixes, now in the Domain Model:
+  - Basic.CompilerLog's `SolutionReader` threw on the unbuilt legacy fixture, as a classic project's references name
+    files under `bin` that do not exist yet. Roslyn's command-line parsers replace it.
+  - A classic project's output is matched to its referrers' `bin` path by file name.
+  - VB's implicit `mscorlib` comes from `/sdkpath`.
+  - The paths are normalized, and the documentation mode set to `Parse`.
+
+  Only a type named `Microsoft.Build.Logging.BinaryLogger` made the BuildHost write a log. Another type with the same
+  `Parameters` wrote none, and `MSBuild.StructuredLogger`'s type is in another namespace.
+
+  **The corpus half of the gate is not run yet.** The machine was busy with another session's eval round on Umbraco:
+  a Farol host at 3 GB and about 15 MSBuild nodes. Timing then would be skewed, and a load could disturb that round.
+  The corpora, the first two cached-load targets, memory, 0.5.0's measures and the refactoring profile wait for a
+  quiet machine. Slices 1 and 2 do not depend on them and go first, as the plan's order allows.
+- 2026-12-18 — **Slice 0: VS Code.** Version 1.148.0 is installed, with no extension.
+  - Its command line has `--add-mcp <json>`, which writes to the user's profile, and `code chat <prompt>`, which runs a
+    prompt in a chat session on the signed-in user's Copilot account.
+  - The smoke test therefore registers Farol in the fixture copy's `.vscode/mcp.json`, never in the user's profile.
+    AC-129's four checks are run by the maintainer in slice 4, as V1–V6 are: an agent's run on someone's account is
+    theirs to start.
+  - Whether VS Code declares the tasks extension on `tools/call` is read from Farol's usage log of that run
+    (`clientInfo` and the call's capabilities).
+- 2026-12-18 — **Review 4 (Claude Sonnet 5.5, read-only) of slice 0's entries: "approve after fixes".** I applied:
+  1. Candidate A is chosen on the fixtures only. The corpus half confirms or reverts it, candidate B is the fallback,
+     slice 3 waits for it, and "a quiet machine" is defined in Integrations.
+  2. A reference that matches more than one project, or a missing file that matches none, leaves a load uncached
+     (AC-127). The gate counts them, and compares analyzer diagnostics too.
+  3. The logger type: a test fails when a Roslyn upgrade stops writing the log, and a log cut short is not cached.
+  4. A held listen ends when its tasks are notified, when its request is aborted, or after the task retention, and 16
+     at most are open (AC-148).
+  5. The shared namespace of 2026-07-28 clients is a decision, and AC-148 tests it.
+  6. AC-133, AC-134 and AC-135 cover the namespace style, the local's name and the base-class refusal, with their
+     error codes. The introduce-parameter check reads the changed documents only.
+  7. What a Roslyn upgrade that breaks the options services does (Edge Cases).
+  8. Shorter log entries, and the maintainer named for AC-129.
+
+  Not applied: a test of the SDK's listen behavior of its own. AC-148 runs the held listen end to end, and Farol's
+  filter answers the listen itself, whatever the SDK does.
 
 ## Problem
 
@@ -294,14 +391,31 @@ solutions and the open items of the last phases show four limits.
   MSBuild files imported from elsewhere are not stamped. The verification load catches a change in them.
 - **Cached load.** A solution built from the compiler inputs that the last MSBuild load of the workspace recorded in
   its index. It is used when every input stamp is unchanged.
-  - **How the inputs are recorded.** `MSBuildWorkspace` returns a `Solution`, not the compiler's command lines, so
-    slice 0 chooses the mechanism. The two candidates:
-    - a binary log of the load's own design-time builds, read as `BinlogWorkspaceLoader` reads a log. `OpenSolutionAsync`
-      takes an MSBuild logger. Slice 0 confirms two things: that a `BinaryLogger` reaches the out-of-process BuildHost,
-      and that its log keeps the compiler's command lines;
-    - a serializer of Farol's own over each project's options, documents and references.
+  - **How the inputs are recorded.** `MSBuildWorkspace` returns a `Solution`, not the compiler's command lines. The
+    mechanism is a binary log of the load's own design-time builds (candidate A), chosen on the fixtures. The corpus
+    half of the gate confirms it or reverts it; a serializer of Farol's own (candidate B) is the fallback.
+    - **The log.** `OpenSolutionAsync` takes an MSBuild logger. The workspace recognizes a binary logger by its type's
+      full name, `Microsoft.Build.Logging.BinaryLogger`, and passes only its path to the out-of-process BuildHost, which
+      writes the log. Farol passes a logger type of its own with that name, as it loads no MSBuild in its process; a
+      type's identity includes its assembly, so it clashes with nothing if MSBuild is ever loaded. A Roslyn release
+      that stops recognizing it writes no log, and a log cut short cannot be read. Either way the load is not cached,
+      and Farol's log says why. A test fails when a Roslyn upgrade stops writing the log.
+    - **The solution.** Each compiler call of the log is parsed by Roslyn's own `CSharpCommandLineParser` or
+      `VisualBasicCommandLineParser`, not by Basic.CompilerLog's `SolutionReader`, which needs every referenced file
+      on disk. A reference to another call's output becomes a project reference:
+      - by its path;
+      - for a classic project, which compiles to `obj` and whose referrers name its copy in `bin`, by its file name
+        under that project's folder.
 
-    The spike has a go/no-go gate (Integrations).
+      A reference keeps its aliases and `EmbedInteropTypes`. A reference that matches more than one project, or a
+      missing file that matches none, leaves the load uncached, and Farol's log names it.
+
+      A Visual Basic call gains `mscorlib` and `Microsoft.VisualBasic` from its `/sdkpath`, as `BinlogWorkspaceLoader`
+      adds them. The documentation mode is `Parse`, as `MSBuildWorkspace` sets it. Paths are normalized: the log keeps
+      `targets/../` segments.
+
+    The fixture half of the go/no-go gate (Integrations) passed. The corpus half is still open, and slice 3 waits for
+    it.
   - **Analyzers and generators** are live, loaded from their recorded paths as `MSBuildWorkspaceLoader.PrepareAsync`
     loads them. A generator runs on every edit, as after an MSBuild load. `BinlogWorkspaceLoader` instead runs
     generators once and keeps their output as fixed documents; the cache must not.
@@ -420,9 +534,21 @@ Errors use the existing codes.
     removed; elsewhere, mode 0600.
   - The token is accepted only in the `Authorization: Bearer` header, never in the URL, and compared in constant
     time.
-- **Sessions and tasks.** Requests are MCP Streamable HTTP. Sessions use `Mcp-Session-Id`, which must be
-  unguessable; slice 0 checks how the SDK makes it. Both tasks forms work per session, and `notifications/tasks` go
-  out on the `subscriptions/listen` stream.
+- **Sessions and tasks.** Requests are MCP Streamable HTTP, served in the SDK's `StatefulForInitializeClients` mode.
+  - **A client of 2025-11-25 or earlier** opens a session with `initialize`. Farol makes each `Mcp-Session-Id` itself:
+    128 bits from `RandomNumberGenerator`. Its tasks (the classic form) belong to the session, and
+    `notifications/tasks/status` goes out on the session's `GET` stream.
+  - **A client of 2026-07-28** has no session: that revision has none over Streamable HTTP. Its tasks (the extension
+    form) share one namespace by design, since one user holds the token: any such client may get, list and cancel
+    them.
+  - **What Farol does for it** (slice 0 found the SDK alone fails each):
+    1. The task filters take the task registry from the root services, not the request's.
+    2. `notifications/tasks` go out through the `subscriptions/listen` request, not the `tools/call` that started the
+       task.
+    3. Farol's filter holds a listen open itself, as the SDK answers it at once. A listen ends when every task it
+       follows has ended and been notified, when the client cancels it or its request is aborted, or after
+       `Farol:TaskRetentionMinutes` with nothing to follow. At most 16 listens are open at once; the oldest ends when
+       a 17th opens.
 - **Root and trust.** As over stdio: the root is `--root` or the directory Farol starts in, plus
   `Farol:TrustedPaths`, and a call names its workspace as it does today.
 - **The workspace header.** Unchanged: the tools declare `Mcp-Param-Workspace` so a future gateway can route on it.
@@ -480,16 +606,35 @@ Errors use the existing codes.
   - inside a comment or a string;
   - when no identifier starts the match;
   - in a markup file, with the path:line form to use instead.
-- **Inline method.** These are refused, with the reason:
+- **Inline method.** These are refused with `invalid_argument` and the reason:
   - virtual, abstract, override, interface-implementing and extern methods;
   - recursive methods;
   - a method used as a method group or delegate, or named in markup;
   - a call site in the other language;
-  - a call site where Roslyn offers no inline action, named by its file and line.
+  - a method whose body holds a conditional directive (`#if`): an inlined body keeps only the branch active in one
+    target framework, and Roslyn 5.12 throws on such a body. *Slice 0*
+  - a call site where Roslyn offers no inline action, or where its action throws, named by its file and line with
+    Roslyn's message.
 - **Extract interface and pull up.** A name that clashes with a type in the target namespace is refused with
   `conflict`. A member pulled into an interface puts its declaration there and keeps its body in the type, as
   Roslyn's pull-up does. A default interface member is never written, since old target frameworks cannot run one.
   *filled*
+- **A new base class.** `newBaseClass` on a type whose base is a class other than `object` is refused with
+  `invalid_argument`, naming the base and suggesting `to` with it: Roslyn's extract class puts no type between a type
+  and its base. *Slice 0*
+- **New files** (an interface, a base class) take the namespace style of the type's own file, file-scoped or
+  block-scoped. Roslyn writes a block-scoped namespace unless `.editorconfig` asks otherwise. *Slice 0*
+- **Introduce parameter.** Roslyn's "update call sites directly" pastes the expression as written at every call site,
+  so an expression that names the callee's own members or locals breaks the callers (`clock.UtcNow` from a primary
+  constructor, pasted into a test). The preview reads the compiler diagnostics of the changed documents in memory: a
+  caller's file is one of them, its dependents are not. When the change adds an error there, the call is refused with
+  `invalid_argument`, the first errors and a suggestion of `overload=true`. *Slice 0*
+- **Introduce variable.** Roslyn names the local after the expression's type (`d` for a `decimal`); Farol renames it
+  to `name`, as `dotnet_extract_method` renames its method. *Slice 0*
+- **Roslyn's internal options services.** A Roslyn upgrade that removes or changes one of them makes
+  `dotnet_extract_interface` or `dotnet_pull_members_up` answer `unexpected`, naming the missing type; the other tools
+  are unaffected. Tests named after it fail first, before a release. Action titles are English in the published tool
+  too, as `SatelliteResourceLanguages=en` is set in `Directory.Build.props`. *Review 4*
 - **Retarget.**
   - A target the SDK in use cannot build (for example `net11.0` on SDK 10) is refused, naming the SDK.
   - Package conflicts after the restore are reported, not fixed.
@@ -540,9 +685,15 @@ Errors use the existing codes.
 ## Integrations
 
 - **The cached load's gate.** Slice 0 says go when two things hold:
-  - one of the two mechanisms rebuilds the MSBuild solution on both fixtures and both corpora (the same projects,
-    documents, references, options and analyzers, and no difference in a full compile's diagnostics);
+  - one of the two mechanisms rebuilds the MSBuild solution on both fixtures and both corpora:
+    - the same projects, documents, references, options and analyzers;
+    - no reference that matches more than one project or none;
+    - no difference in a full compile's diagnostics;
+    - no difference in the analyzer diagnostics of the corpus's `dotnet_check analyzers=true` edits;
   - a prototype meets the first two NFR targets and the memory one on one corpus.
+
+  The corpora are timed on a quiet machine: no other session's eval round, build or test run, checked before each run
+  by the processes running. *Slice 0*
 
   Otherwise it says no-go. The cached load then moves to Deferred Decisions with the spike's numbers, AC-123 – AC-127
   and the cache's part of AC-128 leave 0.6.0, and the rest of 0.6.0 ships. The spike stops at whichever comes first:
@@ -642,7 +793,9 @@ Errors use the existing codes.
   - a cache that cannot be read: it is deleted;
   - a cache that names a file outside the trust as it is now;
   - `Farol:CachedLoad=false`;
-  - a heuristic load or a binary-log load: no cache is read or written either.
+  - a heuristic load or a binary-log load: no cache is read or written either;
+  - a load whose BuildHost wrote no log, or a log with a reference that matches more than one project or none: no
+    cache is written, and Farol's log says why.
 
   Given a verification load that fails, then the cached solution stays, the state is `failed`, and `dotnet_workspace`
   reports the failure.
@@ -681,15 +834,19 @@ Errors use the existing codes.
 - **AC-132** — Given each case the Edge Cases list for inline method, then the call is refused with its reason, and
   no file changes.
 - **AC-133** — Given a C# or VB type, then `dotnet_extract_interface` writes the interface with the chosen members in
-  a new file, which a classic project lists, and the type implements it. A name that clashes is refused with
-  `conflict`.
+  a new file, which a classic project lists, and the type implements it. The new file's namespace is file-scoped when
+  the type's file is, and block-scoped otherwise. A name that clashes is refused with `conflict`.
 - **AC-134** — Given an expression by `text`, then:
-  - `dotnet_introduce kind=variable` puts it in a local, every occurrence of it with `allOccurrences=true`;
+  - `dotnet_introduce kind=variable` puts it in a local named `name`, every occurrence of it with
+    `allOccurrences=true`;
   - `kind=parameter` adds the parameter and passes the expression at every call site in both languages;
-  - with `overload=true`, the old signature stays as an overload.
+  - with `overload=true`, the old signature stays as an overload;
+  - an expression the call sites cannot compile is refused with `invalid_argument`, the errors and a suggestion of
+    `overload=true`, and no file changes.
 - **AC-135** — Given C# members, then `dotnet_pull_members_up` moves them to the named base or interface, or to a new
   base class with `newBaseClass`, abstract where asked. A member pulled into an interface leaves its declaration there
-  and its body in the type. Given VB, it is refused, naming the limit.
+  and its body in the type. Given `newBaseClass` on a type that has a base class, it is refused with
+  `invalid_argument`, naming the base. Given VB, it is refused, naming the limit.
 - **AC-136** — Given any new refactoring tool, then:
   - the preview writes nothing;
   - `apply=true` writes atomically and returns a fresh check;
@@ -772,9 +929,15 @@ Errors use the existing codes.
 - **AC-147** — Given `--http-port 0`, then Farol serves on a free loopback port, writes its URL and process id to
   `Farol/http/<port>.url`, and removes the file when it stops. Given a file left by a process that no longer runs,
   then the next start removes it.
-- **AC-148** — Given the HTTP transport, then build and test run as tasks in both forms, and `notifications/tasks`
-  arrive on the listen stream. This is tested end to end on the legacy fixture (Windows) and the modern one (Linux)
-  in CI.
+- **AC-148** — Given the HTTP transport, then build and test run as tasks in both forms:
+  - a 2025-11-25 session's tasks are its own, and another session's `tasks/get` of one is refused;
+  - a 2026-07-28 client's task runs to its end after its request has closed, and its `notifications/tasks` arrive on
+    its listen stream;
+  - the listen ends when its tasks have ended and been notified, and when its request is aborted; a 17th listen ends
+    the oldest;
+  - a second 2026-07-28 client gets and cancels the first one's task, as both are the token holder's.
+
+  This is tested end to end on the legacy fixture (Windows) and the modern one (Linux) in CI.
 - **AC-149** — Given 0.8.0, then these say 0.8.0: the version, CHANGELOG, READMEs, wiki and `server.json`. The
   benchmarks meet the HTTP NFR and every earlier target, and the smoke tests include a client over HTTP.
 
