@@ -4,7 +4,7 @@
 
 Farol is an open-source [Model Context Protocol](https://modelcontextprotocol.io) server that gives AI coding agents (Claude Code, GitHub Copilot, Cursor, Codex) compiler-accurate understanding of C# and VB.NET solutions, including legacy .NET Framework ones: classic `.csproj`/`.vbproj`, `packages.config`, WebForms, WCF, ASMX, WinForms and WPF.
 
-**Status:** 0.4.0 runs build, test, workspace load and project conversion as MCP tasks in both forms: the tasks extension of MCP 2026-07-28, where a call that outlasts `Farol:TaskAfterSeconds` becomes a task, and the tasks of specification 2025-11-25 for clients that ask. Phase 3 serves the playbook as three skills (`modernize`, `maintain-legacy`, `refactor`) through resources and prompts. Phase 2 added refactorings, project conversion, analyzers in `dotnet_check`, loads without Visual Studio and a persistent index.
+**Status:** 0.5.0 lets `dotnet_extract_method` take the code as text, an expression or whole statements, and fixes three refactorings. It runs build, test, workspace load and project conversion as MCP tasks in both forms: the tasks extension of MCP 2026-07-28, where a call that outlasts `Farol:TaskAfterSeconds` becomes a task, and the tasks of specification 2025-11-25 for clients that ask. Phase 3 serves the playbook as three skills (`modernize`, `maintain-legacy`, `refactor`) through resources and prompts. Phase 2 added refactorings, project conversion, analyzers in `dotnet_check`, loads without Visual Studio and a persistent index.
 
 ## Run it
 
@@ -16,7 +16,7 @@ With the .NET 10 SDK installed, any MCP client can start Farol from NuGet with `
     "farol": {
       "type": "stdio",
       "command": "dotnet",
-      "args": ["dnx", "Farol.Mcp@0.4.0", "--yes"]
+      "args": ["dnx", "Farol.Mcp@0.5.0", "--yes"]
     }
   }
 }

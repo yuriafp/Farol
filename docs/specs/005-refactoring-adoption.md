@@ -134,6 +134,26 @@
   failure in 20 runs, the baseline leaves little room for the success clause of the exit bar, so the round will
   most likely be decided by tokens.
 
+- **2026-12-18, slice 4: the rounds.** The results are in `evals/results/2026-12-18-refactoring-set-haiku.md`.
+  - AC-111 passes. On the new set, the Farol arm passed 30 runs of 30 and the baseline 28 of 30. That is +7 points,
+    not enough on success alone, but the Farol arm spent 40% fewer tokens per task.
+  - AC-112 fails on four tasks of ten:
+    - `dotnet_extract_method` is chosen in no run of `rd05` or `ru04`;
+    - `dotnet_change_signature` is chosen in no run of `ru02` or `ru05`.
+
+    Rename, move, and the signature change of `rd03` are chosen in every run.
+  - AC-113 fails on `md07`: extract is chosen in no run, and one run lost the call to the new method. The other five
+    tasks reach 2 of 3 or more. `lg03` went from 1 of 3 to 2 of 3, and `lm03` from 1 of 3 to 3 of 3.
+
+  The misses have one cause. When a change stays in one file, or its callers fit in one grep, the agent reads,
+  edits and builds, and never opens the tool's description, although the instructions name the tool. On the
+  rounds' account usage: the limit stopped them three times. The harness redid those runs, and it now counts a Farol
+  server that is still starting when the session begins.
+
+  I decided to release 0.5.0 with AC-112 and AC-113 recorded as not met, rather than try a stronger nudge first.
+  The release still carries extract by text, the three refactoring fixes and the new eval set. The tokens gain holds.
+  Adoption on small edits becomes a candidate for a later spec.
+
 ## Problem
 
 Farol has had compiler-backed refactorings since 0.2.0: rename, change signature, move type, extract method and project
@@ -285,6 +305,7 @@ root and the trusted paths.
 | Choosing the extracted method's parameters | Roslyn decides | A task or a user needs a value kept out of the parameters |
 | Text selection for the other tools that take lines | Only `dotnet_extract_method` | Front 2 or a later round shows agents miss them for the same reason |
 | Sonnet rounds | Haiku 5.5 only | Haiku's adoption differs from what users report |
+| Adoption of extract and change signature on small edits (AC-112, AC-113 not met) | Released as measured in 0.5.0 | A later spec takes it up, for example with a hook that suggests the tool when the agent edits a signature or extracts code by hand |
 
 ## Open Questions
 
