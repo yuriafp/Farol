@@ -393,6 +393,47 @@ public sealed class RefactoringToolsTests
         Assert.StartsWith("Imports System.Text\n\nPublic Class Label\n", file, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AC63_a_file_of_a_multi_target_project_gets_only_the_usings_the_moved_type_uses(bool existing)
+    {
+        var (copy, harness) = await ExtractByTextTests.ModernAsync(c =>
+        {
+            File.WriteAllText(c.PathOf("src", "Modern.Core", "Pricing", "Labels.cs"), "using System.Globalization;\nusing System.Text;\nusing Map = System.Collections.Generic.Dictionary<string,\n    System.Collections.Generic.List<int>>;\n\nnamespace Modern.Core.Pricing;\n\npublic class Label\n{\n    public StringBuilder Text { get; } = new();\n}\n\npublic class Other\n{\n    public Map Items { get; } = new();\n}\n");
+            if (existing)
+            {
+                File.WriteAllText(c.PathOf("src", "Modern.Core", "Pricing", "Label.cs"), "using System.Net;\n\nnamespace Modern.Core.Pricing;\n\npublic class First\n{\n}\n");
+            }
+        });
+        await using (harness)
+        using (copy)
+        {
+            var (error, text) = await harness.CallAsync("dotnet_move_type", new() { ["symbol"] = "Label", ["toFile"] = "src/Modern.Core/Pricing/Label.cs", ["apply"] = true }, Ct);
+
+            Assert.False(error, text);
+            var file = (await File.ReadAllTextAsync(copy.PathOf("src", "Modern.Core", "Pricing", "Label.cs"), Ct)).TrimStart('\uFEFF').ReplaceLineEndings("\n");
+            Assert.StartsWith((existing ? "using System.Net;\n" : string.Empty) + "using System.Text;\n\nnamespace Modern.Core.Pricing;\n", file, StringComparison.Ordinal);
+            Assert.DoesNotContain("· error", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task AC63_of_two_usings_on_one_line_the_new_file_gets_the_used_one()
+    {
+        await using var server = await LegacyServer.StartAsync(prepare: copy =>
+        {
+            var path = copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs");
+            File.WriteAllText(path, "using System.IO; using System.Text;\r\nusing System.Net;\r\n" + File.ReadAllText(path).TrimStart('\uFEFF').TrimEnd().TrimEnd('}') + "    public class PlainName { public StringBuilder Text; }\r\n}\r\n");
+        });
+        Assert.SkipUnless(server.Available, "Needs Windows with Visual Studio Build Tools to load the legacy fixture.");
+
+        await server.CallAsync("dotnet_move_type", new() { ["symbol"] = "PlainName", ["toFile"] = "Legacy.Core/Orders/PlainName.cs", ["apply"] = true });
+
+        var file = await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Orders", "PlainName.cs"), Ct);
+        Assert.StartsWith("using System.Text;\n\nnamespace Legacy.Core.Orders\n", file.TrimStart('\uFEFF').ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AC63_a_new_file_keeps_its_usings_when_the_type_has_code_no_framework_compiles()
     {

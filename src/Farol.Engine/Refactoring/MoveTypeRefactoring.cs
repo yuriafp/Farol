@@ -207,7 +207,7 @@ public static class MoveTypeRefactoring
         // 5. A new place gets only the imports the type uses there.
         if (fileChanges && moves.Count == 0)
         {
-            changed = await WithoutUnusedImportsAsync(changed, target, targetPath, cancellationToken);
+            changed = await WithoutUnusedImportsAsync(changed, source.Id, target, targetPath, cancellationToken);
         }
 
         var encoding = (await source.GetTextAsync(cancellationToken)).Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
@@ -271,15 +271,30 @@ public static class MoveTypeRefactoring
     /// project and target framework that compiles the file. All of them stay when the file has errors or code no
     /// target framework compiles, since what they need is then unknown. The target file's own imports are not touched.
     /// </summary>
-    private static async Task<Solution> WithoutUnusedImportsAsync(Solution changed, Document? target, string targetPath, CancellationToken cancellationToken)
+    private static async Task<Solution> WithoutUnusedImportsAsync(Solution changed, DocumentId source, Document? target, string targetPath, CancellationToken cancellationToken)
     {
         var own = target is null ? [] : TopImports((await target.GetSyntaxRootAsync(cancellationToken))!).Select(i => i.ToString().Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var ids = changed.GetDocumentIdsWithFilePath(targetPath);
+
+        // The move edits one copy of a file that several target frameworks compile; the compiler has to see it in all of them.
+        var linked = changed;
+        foreach (var edited in new[] { source, target?.Id }.OfType<DocumentId>())
+        {
+            if (changed.GetDocument(edited) is { FilePath: { } path } document)
+            {
+                var text = await document.GetTextAsync(cancellationToken);
+                foreach (var id in changed.GetDocumentIdsWithFilePath(path).Where(id => id != edited))
+                {
+                    linked = linked.WithDocumentText(id, text);
+                }
+            }
+        }
+
         HashSet<Microsoft.CodeAnalysis.Text.TextSpan>? unused = null;
         HashSet<Microsoft.CodeAnalysis.Text.TextSpan>? inactive = null;
         foreach (var id in ids)
         {
-            var document = changed.GetDocument(id)!;
+            var document = linked.GetDocument(id)!;
             var tree = (await document.GetSyntaxTreeAsync(cancellationToken))!;
             if (await document.Project.GetCompilationAsync(cancellationToken) is not { } compilation)
             {
@@ -311,10 +326,17 @@ public static class MoveTypeRefactoring
             return changed;
         }
 
-        foreach (var id in ids)
+        foreach (var id in target is null ? ids : [target.Id])
         {
             var text = await changed.GetDocument(id)!.GetTextAsync(cancellationToken);
-            var pruned = text.WithChanges(unused.OrderBy(s => s.Start).Select(s => new Microsoft.CodeAnalysis.Text.TextChange(text.Lines.GetLineFromPosition(s.Start).SpanIncludingLineBreak, string.Empty)));
+
+            // An import goes with every line it spans, unless it shares one with another import.
+            var imports = TopImports((await changed.GetDocument(id)!.GetSyntaxRootAsync(cancellationToken))!)
+                .Select(i => (i.Span, Lines: Microsoft.CodeAnalysis.Text.TextSpan.FromBounds(text.Lines.GetLineFromPosition(i.SpanStart).Start, text.Lines.GetLineFromPosition(i.Span.End).EndIncludingLineBreak)))
+                .ToList();
+            var pruned = text.WithChanges(imports
+                .Where(i => unused.Contains(i.Span) && imports.Count(o => o.Lines.OverlapsWith(i.Lines)) == 1)
+                .Select(i => new Microsoft.CodeAnalysis.Text.TextChange(i.Lines, string.Empty)));
             var blank = target is null ? BlankStart(pruned.ToString()) : 0;
             changed = changed.WithDocumentText(id, blank == 0 ? pruned : pruned.Replace(0, blank, string.Empty));
         }
