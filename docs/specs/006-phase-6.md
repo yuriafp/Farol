@@ -335,6 +335,20 @@
     changed recorded the new content, and `apply=true` then wrote a change its first page never showed. A later page is
     now refused with `conflict` when a file changed since the first. I left one nit: whether issues fit depends on the
     status lines before them, so near the limit one call can list what the next one groups.
+- 2026-12-21 — **Slice 2: text selection.** What the contract left open, as built:
+  - **One target framework is enough.** A text position is read in each target framework of its file, and the first
+    where an identifier starts the match answers. Code that `#if` leaves out of one is so found in another.
+  - **`dotnet_test affectedBy` and `dotnet_outline`** resolve symbols the same way, so they take `path:text` too.
+  - **While the workspace loads**, a text position waits for the load: the index holds no syntax.
+  - **Markup:** `Default.aspx:text` is refused with the code-behind position to use instead. `Default.aspx:12` still
+    fails as a name nothing matches, as in 0.5.0.
+  - **In `dotnet_code_actions`** the match gives a line and column, so the answer is that position's and not the
+    selection's. `text` with `line` or `column`, and `startLine` without `text`, are refused.
+  - **Review 6 (Claude Sonnet 5.5, read-only): "not ready to commit".** Its must-fix held: `path:GetTotal` in a file
+    that has only `GetTotalAsync` named that method, and a rename would have written it. A text that ends inside the
+    identifier it starts on is now refused. Also fixed: `var` names no variable and is refused, where the contract's
+    letter gave the inferred type; a framework where the identifier binds to nothing no longer stops the search; the
+    reason given is the text's own rather than the `#if` one; `@value` and `[Class]` may be given without the escape.
 
 ## Problem
 
@@ -451,6 +465,8 @@ solutions and the open items of the last phases show four limits.
   It names the symbol of the identifier the match starts on, as `path:line:column` at that identifier would:
   - the declared symbol, when the identifier is a declaration's own name;
   - otherwise the symbol the identifier binds to.
+
+  A match that ends inside that identifier is refused, and so is one that starts with C#'s `var`. *Review 6*
 
   So `Rename(x)` names `Rename`, `order.Rename(x)` names `order`, and `Base` in `class Order : Base` names `Base`.
   *filled*

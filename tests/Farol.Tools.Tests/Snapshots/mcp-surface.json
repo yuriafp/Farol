@@ -241,8 +241,10 @@
       "openWorld": false,
       "parameters": [
         "path: string",
-        "line: integer",
+        "line?: integer|null",
         "column?: integer|null",
+        "text?: string|null",
+        "startLine?: integer|null",
         "diagnosticId?: string|null",
         "action?: string|null",
         "apply?: boolean",

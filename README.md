@@ -34,7 +34,7 @@ Farol is an open-source [Model Context Protocol](https://modelcontextprotocol.io
 | `dotnet_config_inspect` | A web.config or app.config with secrets masked — app settings, connection strings, WCF services, system.web, binding redirects — and its appsettings.json mapping. |
 | `dotnet_migration_plan` | An ordered plan, bottom-up by project dependency: one step per project with its approach (multi-target, retarget to `-windows`, or rebuild on ASP.NET Core), a size and tasks citing file:line. `write=true` saves `assessment.md`, `plan.md` and `tasks.md` to `docs/modernization/`; it never writes code. |
 
-Symbols can be passed as names, dotted names, documentation comment IDs from earlier results, or `path:line`.
+Symbols can be passed as names, dotted names, documentation comment IDs from earlier results, `path:line`, or `path:code` with code that starts with the name and occurs once in the file.
 
 ## Requirements
 

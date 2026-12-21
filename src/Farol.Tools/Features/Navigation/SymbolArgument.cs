@@ -11,7 +11,7 @@ internal static class SymbolArgument
 {
     public const string Description =
         "The symbol: a name (OrderCalculator), a dotted name (OrderCalculator.GetTotal), a documentation comment ID from a previous result " +
-        "(M:Ns.Type.Method(System.Int32)), or a source position (path/File.cs:42 or path/File.cs:42:17, relative to the root as responses write paths).";
+        "(M:Ns.Type.Method(System.Int32)), or a source position (path/File.cs:42, path/File.cs:42:17, or path/File.cs:code, where the code occurs once in the file and starts with the symbol's name).";
 
     /// <summary>
     /// Resolves the argument. An ambiguous name is an answer, not an error: the returned text lists the
@@ -22,7 +22,7 @@ internal static class SymbolArgument
     {
         if (string.IsNullOrWhiteSpace(symbol))
         {
-            throw new FarolException(ErrorCodes.InvalidArgument, "'symbol' is empty.", "Pass a name, a dotted name, a documentation comment ID or a path:line position.");
+            throw new FarolException(ErrorCodes.InvalidArgument, "'symbol' is empty.", "Pass a name, a dotted name, a documentation comment ID, or a path:line or path:code position.");
         }
 
         // A source position is a path argument like any other: it must stay inside the trusted directories.
@@ -37,7 +37,7 @@ internal static class SymbolArgument
             throw new FarolException(
                 ErrorCodes.SymbolNotFound,
                 $"No symbol matches '{symbol}'.",
-                "Search with dotnet_find_symbols, or pass a documentation comment ID or a path:line position.");
+                "Search with dotnet_find_symbols, or pass a documentation comment ID, or a path:line or path:code position.");
         }
 
         var text = new ResponseBuilder(TokenBudget.DefaultTokens);

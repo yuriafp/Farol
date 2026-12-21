@@ -130,7 +130,12 @@ internal sealed class IndexedAnswers
         ArgumentNullException.ThrowIfNull(paths);
         if (string.IsNullOrWhiteSpace(symbol))
         {
-            throw new FarolException(ErrorCodes.InvalidArgument, "'symbol' is empty.", "Pass a name, a dotted name, a documentation comment ID or a path:line position.");
+            throw new FarolException(ErrorCodes.InvalidArgument, "'symbol' is empty.", "Pass a name, a dotted name, a documentation comment ID, or a path:line or path:code position.");
+        }
+
+        if (SymbolLocator.IsTextPosition(symbol))
+        {
+            return null;
         }
 
         // A position in a file changed since the index points at what is there now, which the index does not know.
