@@ -31,18 +31,22 @@ public sealed class ToolContractTests
         Assert.False(migrationPlan?.ReadOnlyHint);
         Assert.True(migrationPlan?.DestructiveHint);
         Assert.All(tools.Where(t => t.Name is "dotnet_legacy_inventory" or "dotnet_config_inspect" or "dotnet_portability"), t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
-        Assert.All(tools.Where(t => t.Name is "dotnet_rename" or "dotnet_change_signature" or "dotnet_move_type" or "dotnet_extract_method"), t =>
+        Assert.All(tools.Where(t => t.Name is "dotnet_rename" or "dotnet_change_signature" or "dotnet_move_type" or "dotnet_extract_method" or "dotnet_inline_method" or "dotnet_introduce"), t =>
         {
             Assert.False(t.ProtocolTool.Annotations?.ReadOnlyHint);
             Assert.False(t.ProtocolTool.Annotations?.DestructiveHint);
             Assert.False(t.ProtocolTool.Annotations?.IdempotentHint);
         });
-        Assert.Equal(4, tools.Count(t => t.Name is "dotnet_rename" or "dotnet_change_signature" or "dotnet_move_type" or "dotnet_extract_method"));
+        Assert.Equal(6, tools.Count(t => t.Name is "dotnet_rename" or "dotnet_change_signature" or "dotnet_move_type" or "dotnet_extract_method" or "dotnet_inline_method" or "dotnet_introduce"));
         var convert = tools.Single(t => t.Name == "dotnet_convert_project").ProtocolTool.Annotations;
         Assert.False(convert?.ReadOnlyHint);
         Assert.True(convert?.DestructiveHint);
         Assert.True(convert?.OpenWorldHint);
-        Assert.Equal(23, tools.Count);
+        Assert.Equal(25, tools.Count);
+
+        // Spec 006, AC-136: a new refactoring tool's description is no longer than dotnet_rename's.
+        var rename = tools.Single(t => t.Name == "dotnet_rename").Description.Length;
+        Assert.All(tools.Where(t => t.Name is "dotnet_inline_method" or "dotnet_introduce"), t => Assert.True(t.Description.Length <= rename, $"{t.Name}: {t.Description.Length} > {rename}"));
         Assert.All(tools, tool =>
         {
             Assert.StartsWith("dotnet_", tool.Name, StringComparison.Ordinal);

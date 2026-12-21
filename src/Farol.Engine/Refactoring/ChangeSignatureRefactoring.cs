@@ -125,7 +125,7 @@ public static partial class ChangeSignatureRefactoring
         return method;
     }
 
-    private static IMethodSymbol? Implemented(IMethodSymbol method) =>
+    internal static IMethodSymbol? Implemented(IMethodSymbol method) =>
         method.ExplicitInterfaceImplementations.FirstOrDefault()
         ?? method.ContainingType.AllInterfaces
             .SelectMany(i => i.GetMembers().OfType<IMethodSymbol>())

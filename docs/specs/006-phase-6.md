@@ -349,6 +349,68 @@
     identifier it starts on is now refused. Also fixed: `var` names no variable and is refused, where the contract's
     letter gave the inferred type; a framework where the identifier binds to nothing no longer stops the search; the
     reason given is the text's own rather than the `#if` one; `@value` and `[Class]` may be given without the escape.
+- 2026-12-21 — **Slice 5: inline method and introduce.** Slice 0 ran each provider once; more probes on hard cases
+  changed the contract:
+  - **Roslyn's inline only takes private methods** with a body of one expression or statement, called within their own
+    type. Farol makes the method private in memory, so one of any accessibility works, but its calls must still be
+    within the type. A call from another type, or in the other language, is refused.
+  - **Roslyn moves code as it is written, and the result can compile and mean something else.** The probes gave:
+    `other.Total(7)` inlined on `this`; a caller's parameter `price` in place of the field `price`; `Half(5)`, 2.5 as
+    a `decimal`, inlined as `5 / 2`; `Name(object)` replaced by `Name(int)`; a nested type's `rate` in place of the
+    outer one. A clean check shows none of them. So Farol compares what the code names, and the types its operators
+    work on, before and after each call, and refuses a call that loses any of it.
+  - **Introduce parameter** gets the same comparison at every call. A call in the other language is refused with
+    `overload=true` suggested, where the draft said "in both languages": Roslyn leaves such calls untouched, and a C#
+    expression pasted into VB can mean something else (`/` on integers).
+  - **Introduce variable** is refused when something the expression reads is written before the value is used, a loop's
+    turns included: Roslyn moves `left > 0` out of `while (left > 0)`, which then never ends.
+  - **Multi-targeting.** Both providers follow a parameter into the same file of the project's other target frameworks,
+    where inline throws and introduce parameter writes it untranslated. They run without those projects, and the
+    compiler checks the result in every framework.
+  - **`allOccurrences`** works for a parameter too, as Roslyn offers it.
+  - **Notes, not refusals:** a call whose effect Farol does not know, between the point a value is computed and its use;
+    an expression a caller now evaluates before the call; a public signature that changes; and comments that are lost.
+  - **Review 7 (Claude Sonnet 5.5, read-only, by experiment): "not ready to commit".** Its 14 must-fix cases all held:
+    comparing what the code names does not say when it runs or what it writes. The checks on locals alone were replaced
+    by one analysis (`MovedCode`) of what an expression reads, what is written before it is used, and whether the use
+    is conditional, repeated or deferred. Refused since then:
+    - an argument that runs code and that the body uses never, only sometimes, many times or in another order;
+    - a body that writes its own parameter, a struct passed by value included, takes its `nameof`, or is told its
+      caller (`CallerMemberName`);
+    - a value kept across a write to a field, a property, an element or a collection it reads;
+    - an expression that can fail or runs code, taken out of the branch that guarded it (`s != null && s.Length > 6`,
+      which the first version allowed with a note);
+    - an expression of an interface's default method, or of a lambda's own parameter, made a parameter.
+
+    Its false refusals held too: `List<T>.Count` now counts as the `IReadOnlyCollection<T>.Count` it implements, and
+    several occurrences on one line no longer matter with `allOccurrences`. A `#pragma` next to a removed method stays,
+    and a method kept by `callSite` is not reformatted. A primary constructor's parameter counts as a member.
+  - **Review 8 (the same reviewer, on the fixes): still "not ready to commit".** The 14 cases held; new ones did not,
+    all confirmed by experiment. Most came from treating every call as unknown and from not looking at what runs
+    before the moved code. The analysis now reads the bodies of the methods it calls, four levels down, so it knows
+    what they write, and it refuses more for certain and notes less. Refused since then:
+    - an argument that runs code and is read more than once, passes a value read before it (`_count + x` with
+      `Next()`), or swaps places with another that runs code; an `in` parameter's argument that would not run;
+    - a value that differs at each run (`Guid.NewGuid()`, the time, a new object) used once for several;
+    - `items.Count()` kept across `items.Add`, and a variable a local function or a lambda writes;
+    - an expression whose own write would come before a read (`Show(n, ++n)`);
+    - a constructor that is told its caller.
+
+    False refusals fixed: a body in parentheses, with `!` or `checked`; a division by a constant other than zero;
+    `Math`; `ToString()` on a struct.
+  - **Review 9 (the same reviewer, on the second fixes): two blockers left**, one cause: the analysis followed what a
+    called method writes, but not what it reads, and did not open properties or constructors. It now traces both, in
+    methods, accessors and constructors, maps a parameter to the caller's argument, and leaves out the callee's own
+    locals, which had caused a false refusal.
+    - **Merging two `rng.Next(10)`.** I had kept it, with a note, as the caller asked for every occurrence. The
+      reviewer's point holds: `Guid.NewGuid()` was refused on the same request, and with `apply=true` nobody reads the
+      note before the write. Random numbers and timestamps are refused too.
+    - **Merging two copies** (`ToList()`, `Split(',')`) gets a note, not the refusal the reviewer asked for:
+      `s.Split(',')[0] + s.Split(',')[1]` is what the tool is for, and only code that changes the copy would notice.
+  - **The limits that stay:** aliases are not followed, so a write through another reference to the same object is not
+    seen; and a call into code outside the project's source gives a note, not a refusal.
+  - **Releases.** The branch now holds 0.7.0 tools before 0.6.0 is out, as slice 3 waits for a quiet machine. Slice 4
+    either cuts 0.6.0 without this commit or ships these tools in it, which is the maintainer's choice.
 
 ## Problem
 
@@ -522,9 +584,9 @@ surface snapshot shows each change:
 
 | Tool | Parameters | What it does |
 |---|---|---|
-| `dotnet_inline_method` | `symbol` (a method), `callSite?` (a `path:line` or `path:text` of one call), `apply`, `offset`, `workspace`, `maxTokens` | Without `callSite`, it inlines every call and removes the method. With `callSite`, it inlines that call and keeps the method. Works in C# and VB. |
+| `dotnet_inline_method` | `symbol` (a method), `callSite?` (a `path:line` or `path:text` of one call), `apply`, `offset`, `workspace`, `maxTokens` | Without `callSite`, it inlines every call and removes the method. With `callSite`, it inlines that call and keeps the method. The body is one expression or statement, and the calls are within the method's own type. Works in C# and VB. |
 | `dotnet_extract_interface` | `type`, `name`, `members?` (comma-separated, default every public instance member), `apply`, … | Writes the interface to a new file next to the type, makes the type implement it, and adds the file to a classic project. Works in C# and VB. |
-| `dotnet_introduce` | `kind` (`variable` or `parameter`), `path`, `text`, `startLine?`, `name`, `allOccurrences?` (variable), `overload?` (parameter), `apply`, … | `variable` puts the expression in a local. `parameter` makes it a parameter: call sites pass the expression, in both languages, and with `overload=true` the old signature stays as an overload that passes it. Works in C# and VB. |
+| `dotnet_introduce` | `kind` (`variable` or `parameter`), `path`, `text`, `startLine?`, `name`, `allOccurrences?`, `overload?` (parameter), `apply`, … | `variable` puts the expression in a local. `parameter` makes it a parameter: call sites in the method's language pass the expression, one in the other language is refused, and with `overload=true` the old signature stays as an overload that passes it. Works in C# and VB. |
 | `dotnet_pull_members_up` | `members` (of one type), `to?` (an existing base class or interface), `newBaseClass?`, `abstract?` (members pulled as abstract), `apply`, … | Moves the members to `to`, or to a new base class in a new file when `newBaseClass` is given. C# only; VB is refused, naming Roslyn's limit. |
 | `dotnet_convert_project` | New `kind=target`, with `targetFramework?` (default: the migration plan's target for the project) | Sets `TargetFramework(s)` of an SDK-style project. On apply it restores, reloads, compares, and lists the new errors by target framework. A classic project is refused, naming `kind=sdk_style` as the step before. |
 | `dotnet_appsettings` | `config` (a `web.config` or `app.config`), `project` (where the file goes, default the config's own project), `apply`, … | Writes `appsettings.json` into `project`. From transforms, it also writes `appsettings.<Name>.json`: `Web.Staging.config` gives `appsettings.Staging.json`. The usual target is the new ASP.NET Core or console project of a migration. Rules: |
@@ -640,10 +702,22 @@ Errors use the existing codes.
   - when no identifier starts the match;
   - in a markup file, with the path:line form to use instead.
 - **Inline method.** These are refused with `invalid_argument` and the reason:
-  - virtual, abstract, override, interface-implementing and extern methods;
+  - virtual, abstract, override, interface-implementing, partial and extern methods, one with `Handles`, and a
+    `[Conditional]` one;
   - recursive methods;
-  - a method used as a method group or delegate, or named in markup;
-  - a call site in the other language;
+  - a body of more than one statement; *Slice 5*
+  - a method used as a method group or delegate, or named in markup, unless `callSite` keeps it;
+  - a call site in the other language or in another type; *Slice 5*
+  - a call on another object, and one whose inlined body would name other members or apply its operators to other
+    types; *Slice 5*
+  - an async method called without a direct `await`; *Slice 5*
+  - a body that writes one of its parameters, takes the `nameof` of one, or is told its caller (`CallerMemberName` and
+    the like); *Slice 5*
+  - an argument that runs code, unless the body reads it exactly once, always, and in its place; one that gives another
+    value at each run and is read several times; one the body changes before it reads it; one converted from `char` or
+    `float`, or by a user's operator, on its way in; *Slice 5*
+  - an argument Roslyn would compute before the statement, when the call runs only sometimes in it or the statement
+    changes what the argument reads; *Slice 5*
   - a method whose body holds a conditional directive (`#if`): an inlined body keeps only the branch active in one
     target framework, and Roslyn 5.12 throws on such a body. *Slice 0*
   - a call site where Roslyn offers no inline action, or where its action throws, named by its file and line with
@@ -661,9 +735,21 @@ Errors use the existing codes.
   so an expression that names the callee's own members or locals breaks the callers (`clock.UtcNow` from a primary
   constructor, pasted into a test). The preview reads the compiler diagnostics of the changed documents in memory: a
   caller's file is one of them, its dependents are not. When the change adds an error there, the call is refused with
-  `invalid_argument`, the first errors and a suggestion of `overload=true`. *Slice 0*
+  `invalid_argument`, the first errors and a suggestion of `overload=true`. *Slice 0* The same goes for a call in the
+  other language, one where the expression would compile and mean something else, a method that overrides, implements
+  or is overridden, and one named in markup. So is an
+  interface's member, an expression that uses a local or a lambda's parameter, and a call whose argument the expression
+  would run a second time. *Slice 5*
 - **Introduce variable.** Roslyn names the local after the expression's type (`d` for a `decimal`); Farol renames it
-  to `name`, as `dotnet_extract_method` renames its method. *Slice 0*
+  to `name`, as `dotnet_extract_method` renames its method. *Slice 0* A name the member already uses is refused with
+  `conflict`. *Slice 5*
+- **Both kinds of introduce** are refused with `invalid_argument` when, computed earlier, the expression would: *Slice 5*
+  - keep a value that something changes before it is used, a loop's turns included;
+  - change something the code reads before it;
+  - run once where it ran several times, when each run changes something or gives another value;
+  - run where a branch, `&&`, `?:` or an early return kept it from running, when it can fail or runs code.
+
+  When code Farol cannot see might do one of the first two, the answer has a note.
 - **Roslyn's internal options services.** A Roslyn upgrade that removes or changes one of them makes
   `dotnet_extract_interface` or `dotnet_pull_members_up` answer `unexpected`, naming the missing type; the other tools
   are unaffected. Tests named after it fail first, before a release. Action titles are English in the published tool
@@ -862,7 +948,7 @@ Errors use the existing codes.
 
 ### Refactorings (0.7.0)
 
-- **AC-131** — Given a C# or VB method, then `dotnet_inline_method` without `callSite` inlines every call and removes
+- **AC-131** — Given a C# or VB method that Edge Cases does not refuse, then `dotnet_inline_method` without `callSite` inlines every call and removes
   the method, and with `callSite` inlines that call only. With `apply=true` the check is clean.
 - **AC-132** — Given each case the Edge Cases list for inline method, then the call is refused with its reason, and
   no file changes.
@@ -872,7 +958,8 @@ Errors use the existing codes.
 - **AC-134** — Given an expression by `text`, then:
   - `dotnet_introduce kind=variable` puts it in a local named `name`, every occurrence of it with
     `allOccurrences=true`;
-  - `kind=parameter` adds the parameter and passes the expression at every call site in both languages;
+  - `kind=parameter`, in C# and in VB, adds the parameter and passes the expression at every call site; a call site in
+    the other language is refused, suggesting `overload=true`;
   - with `overload=true`, the old signature stays as an overload;
   - an expression the call sites cannot compile is refused with `invalid_argument`, the errors and a suggestion of
     `overload=true`, and no file changes.
@@ -980,6 +1067,7 @@ Errors use the existing codes.
 |---|---|---|
 | The multi-user gateway (OAuth, several users, routing) | Local HTTP for one user | A team asks to share one server |
 | Replacing a type's uses with an extracted interface | The interface only | A task or a user needs it |
+| Inline a method called from other types | Refused, naming the call | A task or a user needs it |
 | Pull members up in Visual Basic | Refused | Roslyn ships a VB provider |
 | Caching heuristic and binary-log loads | Only MSBuild loads | A heuristic load on a large solution is measured over 10 s |
 | ASP.NET Core application rewrite, and the MVC to ASP.NET Core map | Obsoletions with a same-meaning replacement only | A project already rebuilt on ASP.NET Core is in an eval task |

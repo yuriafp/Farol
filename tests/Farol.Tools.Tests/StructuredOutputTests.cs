@@ -100,6 +100,7 @@ public sealed class StructuredOutputTests
         { "dotnet_move_type", """{"symbol":"OrderLine","toFile":"Legacy.Core/Orders/OrderLine.cs"}""" },
         { "dotnet_convert_project", """{"project":"Legacy.Core","kind":"sdk_style"}""" },
         { "dotnet_extract_method", """{"path":"Legacy.Core/Orders/OrderCalculator.cs","startLine":17,"endLine":21,"name":"LoadOrder"}""" },
+        { "dotnet_introduce", """{"kind":"variable","path":"Legacy.Core/Orders/OrderCalculator.cs","text":"1 + TaxRate()","name":"factor"}""" },
     };
 }
 

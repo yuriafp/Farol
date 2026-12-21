@@ -11,7 +11,7 @@ logged in the spec. The phase ships in three releases, one per group, each after
 | 2 | Text selection: `text` in `dotnet_code_actions`; `path:text` in the symbol arguments | AC-120 – AC-122 | 0.6.0 | done (2026-12-21), local commit; CI not run yet |
 | 3 | **Blocked until slice 0's corpus half has run.** Cached load, if the gate said go: the mechanism slice 0 chose, the solution built on unchanged stamps with live analyzers and generators, the verification load in the background, unverified answers, `apply` refused until verified, the `dotnet_check` baseline across a replacement. Either way, the refactorings' first-call cost that slice 0 found is cut | AC-123 – AC-127 | 0.6.0 | not started |
 | 4 | Exit and release 0.6.0: benchmarks with the cached load and the rename preview; VS Code smoke tests; version, CHANGELOG, READMEs, wiki, `server.json`, surface snapshot | AC-128 – AC-130 | 0.6.0 | not started |
-| 5 | `dotnet_inline_method` and `dotnet_introduce` (variable, parameter), C# and VB | AC-131, AC-132, AC-134, AC-136 | 0.7.0 | not started |
+| 5 | `dotnet_inline_method` and `dotnet_introduce` (variable, parameter), C# and VB | AC-131, AC-132, AC-134, AC-136 | 0.7.0 | done (2026-12-21), local commit; CI not run yet |
 | 6 | `dotnet_extract_interface` (C# and VB) and `dotnet_pull_members_up` (C#), new files in classic projects | AC-133, AC-135, AC-136 | 0.7.0 | not started |
 | 7 | Retarget (`dotnet_convert_project kind=target`) and `dotnet_appsettings` | AC-137, AC-138 | 0.7.0 | not started |
 | 8 | `dotnet_upgrade_package`, and `dotnet_replace_api` with its first catalog (obsoletions confirmed against `net462`, `net48` and `net10.0`); the skills, server instructions and `upgrade_package` prompt follow | AC-139, AC-140 | 0.7.0 | not started |
