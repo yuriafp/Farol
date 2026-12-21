@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Basic.CompilerLog.Util;
 using Farol.Core.Paths;
+using Farol.Engine.CodeActions;
 using Farol.Engine.Workspaces;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -33,7 +34,7 @@ public sealed partial class BinlogWorkspaceLoader(PathSandbox paths, ILogger<Bin
                 $"{target.DisplayName} records no compiler call: build with -bl and a rebuild (an up-to-date build skips the compiler), then name the new log.");
         }
 
-        var workspace = new AdhocWorkspace();
+        var workspace = new AdhocWorkspace(RoslynHost.Services);
         try
         {
             // The log names the files Farol then shows: sources outside the root and trusted paths are left out.

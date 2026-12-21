@@ -216,6 +216,13 @@ public static partial class CodeActionEditor
             return oldText.WithChanges(changes).ToString();
         }
 
+        // A file with one kind of line break keeps it throughout. Changes are not converted one by one here, as one can
+        // hold half of a CR LF, which would become a break of its own.
+        if (LineBreak().Matches(oldText.ToString()).All(m => m.Value == lineBreak))
+        {
+            return LineBreak().Replace(oldText.WithChanges(changes).ToString(), lineBreak);
+        }
+
         return oldText.WithChanges(changes.Select(c => new TextChange(c.Span, LineBreak().Replace(c.NewText ?? string.Empty, lineBreak)))).ToString();
     }
 

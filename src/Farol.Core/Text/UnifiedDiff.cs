@@ -72,6 +72,73 @@ public static class UnifiedDiff
         return pairs;
     }
 
+    /// <summary>
+    /// The new text without the blank lines a change leaves behind: where a member was, two blank lines in a row or one
+    /// next to a brace; and with <paramref name="keepTrailing"/> false, those after what it adds. Lines the change does
+    /// not touch stay as they are.
+    /// </summary>
+    public static string WithoutExtraBlankLines(string oldText, string newText, bool keepTrailing)
+    {
+        ArgumentNullException.ThrowIfNull(newText);
+        var lines = new List<string>();
+        for (var start = 0; start < newText.Length;)
+        {
+            var end = newText.IndexOf('\n', start) + 1;
+            end = end == 0 ? newText.Length : end;
+            lines.Add(newText[start..end]);
+            start = end;
+        }
+
+        var edits = Edits(TextLines.From(oldText).Keys, TextLines.From(newText).Keys);
+        var kept = new List<string>(lines.Count);
+        for (var i = 0; i < edits.Count;)
+        {
+            if (edits[i].Kind == ' ')
+            {
+                Keep(edits[i++].NewIndex);
+                continue;
+            }
+
+            var added = new List<int>();
+            for (; i < edits.Count && edits[i].Kind != ' '; i++)
+            {
+                if (edits[i].Kind == '+')
+                {
+                    added.Add(edits[i].NewIndex);
+                }
+            }
+
+            var next = i < edits.Count ? Line(edits[i].NewIndex) : string.Empty;
+            while (added.Count > 0 && Line(added[0]).Length == 0 && (kept.Count == 0 || Opens(kept[^1])))
+            {
+                added.RemoveAt(0);
+            }
+
+            while (added.Count > 0 && Line(added[^1]).Length == 0 && (!keepTrailing || next.Length == 0 || next.StartsWith('}') || added.TrueForAll(a => Line(a).Length == 0)))
+            {
+                added.RemoveAt(added.Count - 1);
+            }
+
+            added.ForEach(Keep);
+            while (i < edits.Count && edits[i].Kind == ' ' && Line(edits[i].NewIndex).Length == 0 && kept.Count > 0 && Opens(kept[^1]))
+            {
+                i++;
+            }
+        }
+
+        return string.Concat(kept);
+
+        string Line(int index) => index < lines.Count ? lines[index].Trim() : string.Empty;
+        static bool Opens(string line) => line.Trim() is "" or "{";
+        void Keep(int index)
+        {
+            if (index < lines.Count)
+            {
+                kept.Add(lines[index]);
+            }
+        }
+    }
+
     // The share of words (identifiers, keywords, numbers) two lines have in common.
     private static double Similarity(string a, string b)
     {

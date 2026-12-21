@@ -800,6 +800,23 @@ public static class MoveTypeRefactoring
         return cs.AddMembers([.. CSharpSyntaxFactory.ParseCompilationUnit(namespaceBlock).Members]);
     }
 
+    /// <summary>The text of a file Roslyn generated for a new type, written as the file of <paramref name="source"/> is: its kind of namespace and its line breaks.</summary>
+    internal static async Task<string> InStyleOfAsync(Document created, Document source, CancellationToken cancellationToken)
+    {
+        var root = (await created.GetSyntaxRootAsync(cancellationToken))!;
+        var sourceRoot = (await source.GetSyntaxRootAsync(cancellationToken))!;
+        var lineBreak = sourceRoot.ToFullString().Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var visualBasic = source.Project.Language == LanguageNames.VisualBasic;
+        var declaration = root.DescendantNodes().First(n => n is CS.TypeDeclarationSyntax or VB.TypeBlockSyntax);
+        var model = (await created.GetSemanticModelAsync(cancellationToken))!;
+        var ns = model.GetDeclaredSymbol(declaration, cancellationToken)!.ContainingNamespace;
+        var text = Reindented(declaration.ToFullString(), 0);
+        var usings = Imports(root, declaration, [], visualBasic);
+        return ns.IsGlobalNamespace
+            ? string.Concat(usings.Select(u => u + lineBreak)) + (usings.Count > 0 ? lineBreak : string.Empty) + Indented(text, 0, lineBreak)
+            : NewFile(text, ns.ToDisplayString(), source.Project, usings, lineBreak, visualBasic, FileScoped(sourceRoot));
+    }
+
     private static string NewFile(string declaration, string newNamespace, Project project, List<string> usings, string lineBreak, bool visualBasic, bool fileScoped)
     {
         var builder = new StringBuilder();
@@ -862,7 +879,7 @@ public static class MoveTypeRefactoring
         string.Join(lineBreak, declaration.Split('\n').Select(l => l.Length == 0 ? l : new string(' ', indent) + l)) + lineBreak;
 
     /// <summary>The edits with the moved file split into a deletion and a creation, and the project file edit, for classic projects.</summary>
-    private static List<FileEdit> Finish(IReadOnlyList<FileEdit> files, List<SourceMove> moves, ProjectEntry project, string? projectText, Encoding encoding)
+    internal static List<FileEdit> Finish(IReadOnlyList<FileEdit> files, List<SourceMove> moves, ProjectEntry project, string? projectText, Encoding encoding)
     {
         var edits = files.ToDictionary(f => f.FilePath, StringComparer.OrdinalIgnoreCase);
         var listed = projectText is not null;
@@ -896,7 +913,7 @@ public static class MoveTypeRefactoring
     }
 
     /// <summary>Project file items for the files a move creates, renames or deletes: classic projects list each one; SDK-style ones glob.</summary>
-    private static class ProjectItems
+    internal static class ProjectItems
     {
         public static string? Move(ProjectEntry project, string directory, string from, string to)
         {
@@ -926,6 +943,42 @@ public static class MoveTypeRefactoring
             var lineBreak = line.Value.EndsWith("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
             return text.Insert(line.Index + line.Length, added.TrimStart('\r', '\n') + lineBreak);
         }
+
+        /// <summary>
+        /// The text of a project file that must name a new file for it to compile, or null when the project's globs take
+        /// it. An SDK-style project can list its files too, or take one from outside its folder.
+        /// </summary>
+        public static string? AddBeside(ProjectEntry project, IEnumerable<ProjectEntry> compiling, string beside, string path)
+        {
+            foreach (var other in compiling.Append(project).DistinctBy(p => p.FilePath, StringComparer.OrdinalIgnoreCase).Where(p => !string.Equals(p.FilePath, project.FilePath, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (!TakesByGlob(other, beside))
+                {
+                    throw Unnamed(other, beside);
+                }
+            }
+
+            if (project.IsSdkStyle && TakesByGlob(project, beside))
+            {
+                return null;
+            }
+
+            var directory = Path.GetDirectoryName(project.FilePath)!;
+            return ItemLine(Path.GetRelativePath(directory, beside)).IsMatch(File.ReadAllText(project.FilePath)) ? Add(project, directory, beside, path) : throw Unnamed(project, beside);
+        }
+
+        private static bool TakesByGlob(ProjectEntry project, string path)
+        {
+            var text = File.ReadAllText(project.FilePath);
+            var relative = Path.GetRelativePath(Path.GetDirectoryName(project.FilePath)!, path);
+            var outside = relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative);
+            return project.IsSdkStyle && !ItemPath(relative).IsMatch(text) && (!outside || Regex.IsMatch(text, "<Compile\\s[^>]*Include\\s*=\\s*\"[^\"]*\\*", RegexOptions.CultureInvariant));
+        }
+
+        private static FarolException Unnamed(ProjectEntry project, string beside) => new(
+            ErrorCodes.InvalidArgument,
+            $"{project.Name} compiles {Path.GetFileName(beside)} through an item Farol cannot add a new file beside: it needs a one-line <Compile Include=\"...\" /> of its own, in one project. Nothing was written.",
+            "Make the change by hand, and list the new file in the project.");
 
         public static string? Remove(ProjectEntry project, string directory, string path, string? text = null)
         {

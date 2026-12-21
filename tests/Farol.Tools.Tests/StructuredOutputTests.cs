@@ -101,6 +101,8 @@ public sealed class StructuredOutputTests
         { "dotnet_convert_project", """{"project":"Legacy.Core","kind":"sdk_style"}""" },
         { "dotnet_extract_method", """{"path":"Legacy.Core/Orders/OrderCalculator.cs","startLine":17,"endLine":21,"name":"LoadOrder"}""" },
         { "dotnet_introduce", """{"kind":"variable","path":"Legacy.Core/Orders/OrderCalculator.cs","text":"1 + TaxRate()","name":"factor"}""" },
+        { "dotnet_extract_interface", """{"type":"ShippingCalculator","name":"IShipping"}""" },
+        { "dotnet_pull_members_up", """{"members":"InMemoryOrderRepository.Save,Find,_orders","newBaseClass":"RepositoryBase"}""" },
     };
 }
 

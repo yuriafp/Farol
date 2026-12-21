@@ -69,7 +69,7 @@ internal static class RefactoringGuards
     public static async Task<List<Diagnostic>> NewErrorsAsync(Solution before, Solution after, IEnumerable<DocumentId> others, CancellationToken cancellationToken)
     {
         var changed = after.GetChanges(before).GetProjectChanges().SelectMany(p => p.GetChangedDocuments()).ToList();
-        var documents = changed.Concat(others).ToHashSet();
+        var documents = changed.Concat(others).Concat(after.GetChanges(before).GetProjectChanges().SelectMany(p => p.GetAddedDocuments())).ToHashSet();
         foreach (var id in changed)
         {
             var text = await after.GetDocument(id)!.GetTextAsync(cancellationToken);
@@ -83,7 +83,7 @@ internal static class RefactoringGuards
         var errors = new List<Diagnostic>();
         foreach (var id in documents)
         {
-            var known = (await ErrorsAsync(before.GetDocument(id)!, cancellationToken)).GroupBy(Key).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+            var known = (before.GetDocument(id) is { } old ? await ErrorsAsync(old, cancellationToken) : []).GroupBy(Key).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
             foreach (var group in (await ErrorsAsync(after.GetDocument(id)!, cancellationToken)).GroupBy(Key))
             {
                 errors.AddRange(group.Skip(known.GetValueOrDefault(group.Key)));
@@ -106,14 +106,15 @@ internal static class RefactoringGuards
 
     /// <summary>
     /// What the code of a node means: how many times it names each member and type, and applies each operator on which
-    /// types. Locals, a method's parameters, type parameters and namespaces are left out, as moving code replaces them.
+    /// types. With <paramref name="exact"/>, a member counts as itself only, not as those it overrides or implements.
+    /// Locals, a method's parameters, type parameters and namespaces are left out, as moving code replaces them.
     /// </summary>
-    public static Dictionary<string, int> Meaning(SyntaxNode node, SemanticModel model, CancellationToken cancellationToken)
+    public static Dictionary<string, int> Meaning(SyntaxNode node, SemanticModel model, CancellationToken cancellationToken, bool exact = false)
     {
         var meaning = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var current in node.DescendantNodesAndSelf())
         {
-            foreach (var key in MeaningOf(current, model, cancellationToken))
+            foreach (var key in MeaningOf(current, model, exact, cancellationToken))
             {
                 meaning[key] = meaning.GetValueOrDefault(key) + 1;
             }
@@ -124,7 +125,7 @@ internal static class RefactoringGuards
 
     // A member also counts as the ones it overrides or implements: List<T>.Count where the code named
     // IReadOnlyCollection<T>.Count runs the same code.
-    private static IEnumerable<string> MeaningOf(SyntaxNode node, SemanticModel model, CancellationToken cancellationToken)
+    private static IEnumerable<string> MeaningOf(SyntaxNode node, SemanticModel model, bool exact, CancellationToken cancellationToken)
     {
         if (node is CS.BinaryExpressionSyntax or VB.BinaryExpressionSyntax)
         {
@@ -149,8 +150,22 @@ internal static class RefactoringGuards
             return [];
         }
 
-        return SameCode(symbol).Select(Key).Distinct(StringComparer.Ordinal);
+        // What a generic method was inferred for: Describe(this) is another call once "this" is the base type.
+        if (exact && symbol is IMethodSymbol { TypeArguments.Length: > 0 } generic && generic.TypeArguments.All(IsClosed))
+        {
+            return [Key(symbol), $"{Key(symbol)} of {string.Join(", ", generic.TypeArguments.Select(t => t.ToDisplayString()))}"];
+        }
+
+        return exact ? [Key(symbol)] : SameCode(symbol).Select(Key).Distinct(StringComparer.Ordinal);
     }
+
+    private static bool IsClosed(ITypeSymbol type) => type switch
+    {
+        ITypeParameterSymbol => false,
+        IArrayTypeSymbol array => IsClosed(array.ElementType),
+        INamedTypeSymbol named => named.TypeArguments.All(IsClosed),
+        _ => true,
+    };
 
     /// <summary>A primary constructor's parameter, which the type's members use as if it were a field.</summary>
     public static bool IsPrimary(ISymbol symbol) =>

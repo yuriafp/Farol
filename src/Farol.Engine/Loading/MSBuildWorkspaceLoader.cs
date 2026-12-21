@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Farol.Core.Paths;
+using Farol.Engine.CodeActions;
 using Farol.Engine.Packages;
 using Farol.Engine.Toolchain;
 using Farol.Engine.Workspaces;
@@ -84,7 +85,7 @@ public sealed partial class MSBuildWorkspaceLoader(ToolchainProbe toolchain, Pat
             global["VSToolsPath"] = vsTools;
         }
 
-        return MSBuildWorkspace.Create(global);
+        return MSBuildWorkspace.Create(global, RoslynHost.Services);
     }
 
     /// <summary>

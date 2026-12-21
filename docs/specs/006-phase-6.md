@@ -411,6 +411,42 @@
     seen; and a call into code outside the project's source gives a note, not a refusal.
   - **Releases.** The branch now holds 0.7.0 tools before 0.6.0 is out, as slice 3 waits for a quiet machine. Slice 4
     either cuts 0.6.0 without this commit or ships these tools in it, which is the maintainer's choice.
+- 2026-12-21 — **Slice 6: extract interface and pull members up.** What the contract left open, as built:
+  - **Farol's host serves every load.** The parts that answer Roslyn's dialogs are in the services all three loaders
+    create their workspace with. Outside the two tools, a dialog is answered as cancelled. If a Roslyn upgrade breaks
+    the reflection, the workspaces keep Roslyn's own services and only these two tools fail.
+  - **The lightbulb hides Roslyn's pull-up.** With the services supplied, `dotnet_code_actions` began to list
+    "pull member up", which has none of the checks below.
+  - **A pull that would compile and mean something else is refused.** Farol compares what the code names before and
+    after, in the changed files and in those that use the members. The probes gave: a `new` field that hides the
+    base's, `base.Name`, and a call left in the type that picks another overload.
+  - **A pull that would not compile is refused**, with the first errors: a private member left behind or still used by
+    the type, and a sibling that does not implement an abstract member. Farol does not change accessibility.
+  - **The default members of an interface** are the public instance ones the type itself declares. Roslyn also offers
+    static ones, as `static abstract`, which old frameworks cannot run, and the ones the compiler writes in a record.
+    A static member that is named is refused.
+  - **One overload** can be named with its parameters: `Save(int)`.
+  - **Layout.** Roslyn leaves blank lines where a member was, and mixes line breaks. Farol removes the blank lines the
+    change leaves, unless that changes a token, and a file with one kind of line break keeps it.
+- 2026-12-21 — **Review 10 (Claude Sonnet 5.5, adversarial, against the built server) of slice 6: "not ready to
+  commit".** It ran the results, and ten findings held up. As fixed:
+  1. The checks read only the files that name the member or the base, in one target framework. They now cover every
+     type below the destination and every file that writes a pulled member's name, in every target framework.
+  2. An override pulled to a base changed what `$"{this}"` prints in a type below it, with no code naming it. Farol
+     compares the member each type below runs for every virtual and interface member, and refuses a difference.
+  3. `Describe(this)` infers another `T` from the base. A generic call now counts with its inferred types.
+  4. An SDK-style project that lists its files, or links one from outside its folder, gets the new file listed. When
+     the item is not a plain one-line `Compile`, the change is refused.
+  5. A member inside an `#if` of its type is left out of an interface, with a note, and refused when it is named.
+  6. A pulled initializer runs after those left in the type. When it runs code or reads state, the answer has a note.
+  7. A generic type can get a new base class: the moved members' IDs are read from the new type.
+  8. `#nullable` in the type's file goes to the new one, when it differs from the project's setting.
+  9. A new type whose name other files take from an import (`IDisposable`) is refused with `conflict`.
+
+  Not changed, as nothing breaks: a comment after `a = 1, b = 2;` stays with both fields; a blank line can move past
+  an `#endif`; `Option Strict` is not copied to a VB interface, which has no code; an added line in a file that mixes
+  line breaks can take the other kind. One call failed without a message right after a `dotnet build`, and five more
+  runs did not repeat it: its cause is not known.
 
 ## Problem
 
@@ -725,7 +761,8 @@ Errors use the existing codes.
 - **Extract interface and pull up.** A name that clashes with a type in the target namespace is refused with
   `conflict`. A member pulled into an interface puts its declaration there and keeps its body in the type, as
   Roslyn's pull-up does. A default interface member is never written, since old target frameworks cannot run one.
-  *filled*
+  *filled* A static member, named, is refused with `invalid_argument`. So is a pull after which the code does not
+  compile, or uses other members than before. *Slice 6*
 - **A new base class.** `newBaseClass` on a type whose base is a class other than `object` is refused with
   `invalid_argument`, naming the base and suggesting `to` with it: Roslyn's extract class puts no type between a type
   and its base. *Slice 0*

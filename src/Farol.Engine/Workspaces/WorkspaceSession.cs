@@ -833,11 +833,12 @@ public sealed partial class WorkspaceSession : IAsyncDisposable
 
                 reverted |= loaded.GetDocument(ids[0]) is { } original && (await original.GetTextAsync(cancellationToken)).ContentEquals(text);
             }
-            else if (exists)
+            else if (exists && Path.GetExtension(path).ToUpperInvariant() is (".CS" or ".VB"))
             {
-                // New file: SDK-style projects include it by globbing; classic projects need a project-file change (which reloads).
+                // New file: SDK-style projects include it by globbing; one a refactoring listed in a project file (which
+                // reloads) goes to that project, whatever folder it is in. A project file it edited is no source.
                 var projects = current.Projects.SdkProjectsContaining(path);
-                if (projects.Count == 0 && _classicAdds.TryRemove(path, out var projectFile))
+                if (_classicAdds.TryRemove(path, out var projectFile))
                 {
                     projects = [.. solution.ProjectIds.Where(id => string.Equals(current.Projects.Get(id)?.FilePath, projectFile, StringComparison.OrdinalIgnoreCase))];
                 }
