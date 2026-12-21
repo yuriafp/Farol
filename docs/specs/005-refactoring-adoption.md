@@ -158,6 +158,11 @@
   they were. A file that receives the type keeps only the imports the compiler reports as used there, in every target
   framework, and a file left without imports starts as it did before.
 
+- **2026-12-21, why extract and change signature are not chosen.** The agent never loads the two tools in the missed
+  runs; it greps, reads and edits. Loading every tool upfront helped little (2 of 5 on `md07`, 1 of 6 on `ru02`).
+  Rewording the prompt fixed `md07` (5 of 5) but not Umbraco (2 of 9). Numbers and limits are in the follow-up of
+  `evals/results/2026-12-18-refactoring-set-haiku.md`. A hook at the moment of the edit is still untested.
+
 ## Problem
 
 Farol has had compiler-backed refactorings since 0.2.0: rename, change signature, move type, extract method and project

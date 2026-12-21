@@ -55,8 +55,34 @@ AC-113 fails on `md07`: the tool is never chosen, and one run left `Total` witho
 - Rename and move are chosen in every task made for them, and they carry the token gain: on the five renames and moves, the Farol arm spent 27% to 78% of the baseline's tokens, under half on four of them.
 - Change signature went from 1 of 3 to 3 of 3 on `lm03`, and it is chosen on `rd03`, a Visual Basic method called from C# and VB. On `ru02` and `ru05`, an Umbraco interface with a few callers that one grep finds, the agent edits by hand in every run.
 - `dotnet_extract_method` is never chosen, in 9 runs on three tasks, although it now takes the code by its text. In every one of these runs the agent reads the file, edits it and builds, four or five calls; it never opens the tool's description. On `rd05` that cost it up to three rebuilds for StyleCop's member order (SA1201), which the tool's placement avoids; on `md07` it once forgot the call.
-- The pattern is the same for the misses: a change confined to one file, or to callers one grep finds, looks cheap enough to edit by hand, and the agent does not weigh the tool. Wording has done what it can here: the instructions already name both tools and say when to use them.
+- The pattern is the same for the misses: a change confined to one file, or to callers one grep finds, looks cheap enough to edit by hand, and the agent does not weigh the tool. The instructions already name both tools and say when to use them. The follow-up below tests why that is not enough.
 - The success clause could not be shown: the baseline failed 2 runs of 30. The harder set is harder in tokens, not in outcome, for an agent that builds after editing.
 - Three runs per task give the direction, not a precise rate.
 
-Data: `artifacts/evals/p5-refactoring-haiku` and `artifacts/evals/p5-regression-haiku` (local).
+## Follow-up, 2026-12-21: why the two tools are not chosen
+
+I read the transcripts of the 48 Farol runs, then ran small variants of the missed tasks on the same model, Farol arm only.
+
+In the transcripts:
+
+- Claude Code defers MCP tools: the agent sees their names and the server's instructions, and loads a tool with `ToolSearch` before using it. Every run that loaded the task's tool used it. Every miss never loaded it. So the agent does not read the tool's description and turn it down; it starts editing before it gets there.
+- The rounds ran the right server and plugin, and the instructions were not cut (1,923 characters).
+
+The variants. A run counts when it chose the tool or edited by hand; three were cut before either and are left out.
+
+| Task | As in the set | Tools loaded upfront (`ENABLE_TOOL_SEARCH=false`) | Reworded |
+|---|---:|---:|---:|
+| `md07`, extract, small fixture | 0/3 | 2/5 | 5/5, "Extract a method from ..." |
+| `ru04`, extract, Umbraco | 0/3 | not run | 1/4, "Extract a method from ..." |
+| `ru02`, signature, Umbraco | 0/3 | 1/6 | 1/5, "Add a parameter ..." 0/2, "Change the signature of ..." 1/3 |
+| `lm03`, signature, small fixture | 3/3 | not run | 4/5, worded like `ru02` |
+
+- Deferral is not the main cause: with every description in context, most runs still edited by hand.
+- The prompt's wording matters on `md07`, but the gain did not carry over to Umbraco, and wording `lm03` like `ru02` did not take its choice away.
+- What the misses share is the order of the work: grep, read, edit. My reading is that once the code is on screen and the edit is small, the agent just makes it. No transcript states a reason, so this is an inference.
+- I do not know why `lm03` is chosen and `ru02` is not, with about as many places to edit. Repository size, load time and the Visual Basic callers all differ, and I did not separate them.
+- The samples are small. Only the `md07` rewording is a clear difference. Most Umbraco variants were stopped by a time limit after the choice, so they say nothing about success or tokens.
+
+A reminder at the moment of the edit, from a hook, is the option these numbers leave open. I have not tested it.
+
+Data: `artifacts/evals/p5-refactoring-haiku` and `artifacts/evals/p5-regression-haiku`; the follow-up in `artifacts/evals/p5-why-*`, its prompts in `p5-why-tasks` (local).
