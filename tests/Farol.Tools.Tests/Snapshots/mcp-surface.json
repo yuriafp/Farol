@@ -97,7 +97,8 @@
         "parameters: array",
         "apply?: boolean",
         "workspace?: string|null",
-        "maxTokens?: integer"
+        "maxTokens?: integer",
+        "offset?: integer"
       ],
       "output": [
         "change: string",
@@ -144,7 +145,30 @@
         "check.analyzers.files: integer",
         "check.analyzers.analyzers: integer",
         "check.analyzers.failures: array",
-        "check.analyzers.unfinished: array"
+        "check.analyzers.unfinished: array",
+        "check.newCounts: object|null",
+        "check.newCounts.byId: object",
+        "check.newCounts.byId.distinct: integer",
+        "check.newCounts.byId.top: array",
+        "check.newCounts.byId.top[].name: string",
+        "check.newCounts.byId.top[].count: integer",
+        "check.newCounts.byFile: object",
+        "check.newCounts.byFile.distinct: integer",
+        "check.newCounts.byFile.top: ref #/properties/check/properties/newCounts/properties/byId/properties/top",
+        "summary: object|null",
+        "summary.addedLines: integer",
+        "summary.removedLines: integer",
+        "summary.projects: integer",
+        "summary.byProject: array",
+        "summary.byProject[].project: string",
+        "summary.byProject[].files: integer",
+        "summary.byProject[].addedLines: integer",
+        "summary.byProject[].removedLines: integer",
+        "diffFiles: object|null",
+        "diffFiles.total: integer",
+        "diffFiles.offset: integer",
+        "diffFiles.nextOffset: integer|null",
+        "diffFiles.items: array"
       ]
     },
     {
@@ -197,7 +221,16 @@
         "analyzers.files: integer",
         "analyzers.analyzers: integer",
         "analyzers.failures: array",
-        "analyzers.unfinished: array"
+        "analyzers.unfinished: array",
+        "newCounts: object|null",
+        "newCounts.byId: object",
+        "newCounts.byId.distinct: integer",
+        "newCounts.byId.top: array",
+        "newCounts.byId.top[].name: string",
+        "newCounts.byId.top[].count: integer",
+        "newCounts.byFile: object",
+        "newCounts.byFile.distinct: integer",
+        "newCounts.byFile.top: ref #/properties/newCounts/properties/byId/properties/top"
       ]
     },
     {
@@ -274,7 +307,16 @@
         "check.analyzers.files: integer",
         "check.analyzers.analyzers: integer",
         "check.analyzers.failures: array",
-        "check.analyzers.unfinished: array"
+        "check.analyzers.unfinished: array",
+        "check.newCounts: object|null",
+        "check.newCounts.byId: object",
+        "check.newCounts.byId.distinct: integer",
+        "check.newCounts.byId.top: array",
+        "check.newCounts.byId.top[].name: string",
+        "check.newCounts.byId.top[].count: integer",
+        "check.newCounts.byFile: object",
+        "check.newCounts.byFile.distinct: integer",
+        "check.newCounts.byFile.top: ref #/properties/check/properties/newCounts/properties/byId/properties/top"
       ]
     },
     {
@@ -341,7 +383,8 @@
         "kind: string",
         "apply?: boolean",
         "workspace?: string|null",
-        "maxTokens?: integer"
+        "maxTokens?: integer",
+        "offset?: integer"
       ],
       "output": [
         "change: string",
@@ -361,7 +404,21 @@
         "reload.addedReferences: array",
         "reload.missingPackages: array",
         "reload.addedPackages: array",
-        "reload.newErrors: array"
+        "reload.newErrors: array",
+        "summary: object|null",
+        "summary.addedLines: integer",
+        "summary.removedLines: integer",
+        "summary.projects: integer",
+        "summary.byProject: array",
+        "summary.byProject[].project: string",
+        "summary.byProject[].files: integer",
+        "summary.byProject[].addedLines: integer",
+        "summary.byProject[].removedLines: integer",
+        "diffFiles: object|null",
+        "diffFiles.total: integer",
+        "diffFiles.offset: integer",
+        "diffFiles.nextOffset: integer|null",
+        "diffFiles.items: array"
       ]
     },
     {
@@ -378,7 +435,8 @@
         "endLine?: integer|null",
         "apply?: boolean",
         "workspace?: string|null",
-        "maxTokens?: integer"
+        "maxTokens?: integer",
+        "offset?: integer"
       ],
       "output": [
         "change: string",
@@ -425,7 +483,30 @@
         "check.analyzers.files: integer",
         "check.analyzers.analyzers: integer",
         "check.analyzers.failures: array",
-        "check.analyzers.unfinished: array"
+        "check.analyzers.unfinished: array",
+        "check.newCounts: object|null",
+        "check.newCounts.byId: object",
+        "check.newCounts.byId.distinct: integer",
+        "check.newCounts.byId.top: array",
+        "check.newCounts.byId.top[].name: string",
+        "check.newCounts.byId.top[].count: integer",
+        "check.newCounts.byFile: object",
+        "check.newCounts.byFile.distinct: integer",
+        "check.newCounts.byFile.top: ref #/properties/check/properties/newCounts/properties/byId/properties/top",
+        "summary: object|null",
+        "summary.addedLines: integer",
+        "summary.removedLines: integer",
+        "summary.projects: integer",
+        "summary.byProject: array",
+        "summary.byProject[].project: string",
+        "summary.byProject[].files: integer",
+        "summary.byProject[].addedLines: integer",
+        "summary.byProject[].removedLines: integer",
+        "diffFiles: object|null",
+        "diffFiles.total: integer",
+        "diffFiles.offset: integer",
+        "diffFiles.nextOffset: integer|null",
+        "diffFiles.items: array"
       ]
     },
     {
@@ -480,7 +561,16 @@
         "index: object|null",
         "index.writtenAt: string",
         "index.changedFiles: array",
-        "index.projectsMayHaveChanged: boolean"
+        "index.projectsMayHaveChanged: boolean",
+        "counts: object|null",
+        "counts.byProject: object",
+        "counts.byProject.distinct: integer",
+        "counts.byProject.top: array",
+        "counts.byProject.top[].name: string",
+        "counts.byProject.top[].count: integer",
+        "counts.byFile: object",
+        "counts.byFile.distinct: integer",
+        "counts.byFile.top: ref #/properties/counts/properties/byProject/properties/top"
       ]
     },
     {
@@ -647,7 +737,8 @@
         "toFile?: string|null",
         "apply?: boolean",
         "workspace?: string|null",
-        "maxTokens?: integer"
+        "maxTokens?: integer",
+        "offset?: integer"
       ],
       "output": [
         "change: string",
@@ -694,7 +785,30 @@
         "check.analyzers.files: integer",
         "check.analyzers.analyzers: integer",
         "check.analyzers.failures: array",
-        "check.analyzers.unfinished: array"
+        "check.analyzers.unfinished: array",
+        "check.newCounts: object|null",
+        "check.newCounts.byId: object",
+        "check.newCounts.byId.distinct: integer",
+        "check.newCounts.byId.top: array",
+        "check.newCounts.byId.top[].name: string",
+        "check.newCounts.byId.top[].count: integer",
+        "check.newCounts.byFile: object",
+        "check.newCounts.byFile.distinct: integer",
+        "check.newCounts.byFile.top: ref #/properties/check/properties/newCounts/properties/byId/properties/top",
+        "summary: object|null",
+        "summary.addedLines: integer",
+        "summary.removedLines: integer",
+        "summary.projects: integer",
+        "summary.byProject: array",
+        "summary.byProject[].project: string",
+        "summary.byProject[].files: integer",
+        "summary.byProject[].addedLines: integer",
+        "summary.byProject[].removedLines: integer",
+        "diffFiles: object|null",
+        "diffFiles.total: integer",
+        "diffFiles.offset: integer",
+        "diffFiles.nextOffset: integer|null",
+        "diffFiles.items: array"
       ]
     },
     {
@@ -930,7 +1044,8 @@
         "renameFile?: boolean",
         "apply?: boolean",
         "workspace?: string|null",
-        "maxTokens?: integer"
+        "maxTokens?: integer",
+        "offset?: integer"
       ],
       "output": [
         "change: string",
@@ -977,7 +1092,30 @@
         "check.analyzers.files: integer",
         "check.analyzers.analyzers: integer",
         "check.analyzers.failures: array",
-        "check.analyzers.unfinished: array"
+        "check.analyzers.unfinished: array",
+        "check.newCounts: object|null",
+        "check.newCounts.byId: object",
+        "check.newCounts.byId.distinct: integer",
+        "check.newCounts.byId.top: array",
+        "check.newCounts.byId.top[].name: string",
+        "check.newCounts.byId.top[].count: integer",
+        "check.newCounts.byFile: object",
+        "check.newCounts.byFile.distinct: integer",
+        "check.newCounts.byFile.top: ref #/properties/check/properties/newCounts/properties/byId/properties/top",
+        "summary: object|null",
+        "summary.addedLines: integer",
+        "summary.removedLines: integer",
+        "summary.projects: integer",
+        "summary.byProject: array",
+        "summary.byProject[].project: string",
+        "summary.byProject[].files: integer",
+        "summary.byProject[].addedLines: integer",
+        "summary.byProject[].removedLines: integer",
+        "diffFiles: object|null",
+        "diffFiles.total: integer",
+        "diffFiles.offset: integer",
+        "diffFiles.nextOffset: integer|null",
+        "diffFiles.items: array"
       ]
     },
     {
@@ -1096,7 +1234,8 @@
       "openWorld": false,
       "parameters": [
         "workspace?: string|null",
-        "action?: string"
+        "action?: string",
+        "offset?: integer"
       ],
       "output": [
         "workspace: string",
@@ -1122,7 +1261,17 @@
         "loadIssues.items: array",
         "loadIssues.items[].severity: string",
         "loadIssues.items[].message: string",
-        "indexWrittenAt: string|null"
+        "indexWrittenAt: string|null",
+        "loadIssueGroups: object|null",
+        "loadIssueGroups.total: integer",
+        "loadIssueGroups.offset: integer",
+        "loadIssueGroups.nextOffset: integer|null",
+        "loadIssueGroups.items: array",
+        "loadIssueGroups.items[].severity: string",
+        "loadIssueGroups.items[].message: string",
+        "loadIssueGroups.items[].count: integer",
+        "loadIssueGroups.items[].projects: array",
+        "loadIssueGroups.items[].projectCount: integer"
       ]
     }
   ],

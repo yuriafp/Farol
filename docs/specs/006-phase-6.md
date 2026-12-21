@@ -318,6 +318,23 @@
 
   Not applied: a test of the SDK's listen behavior of its own. AC-148 runs the held listen end to end, and Farol's
   filter answers the listen itself, whatever the SDK does.
+- 2026-12-21 — **Slice 1: leaner answers.** What the contract left open, as built:
+  - **"Fits"** is decided on the whole list, where the list starts, so every page of a cut list leads with the counts.
+  - **Counts lines** come directly before their list, after the verdict and the lines on what was checked. They name at
+    most 8 ids or projects and 5 files, and say how many more there are. The structured output carries the same.
+  - **Load issues when grouped:** `LoadIssues` still carries the first issues, as far as 0.5.0 listed them.
+    `LoadIssueGroups` is null when the issues fit. An issue alone in its group keeps its own message.
+  - **What is abstracted** in a message: known projects, paths and file names, quoted names, versions, the package
+    before a version, and numbers. Codes such as `NU1603` and advisory URLs stay.
+  - **Previews:** the summary counts files and changed lines for at most 8 projects. A file larger than the budget is
+    cut, with the lines left out, and the next page starts at the next file. The diff after an apply is cut by lines, as
+    in 0.5.0.
+  - **A page always moves on:** the first entry of a page is written even past a small budget.
+  - **Review 5 (Claude Sonnet 5.5, read-only): "not ready to commit"**, with three must-fix findings and five should-fix
+    ones. All eight held and are fixed. The one that mattered most: reading a preview's second page after a file had
+    changed recorded the new content, and `apply=true` then wrote a change its first page never showed. A later page is
+    now refused with `conflict` when a file changed since the first. I left one nit: whether issues fit depends on the
+    status lines before them, so near the limit one call can list what the next one groups.
 
 ## Problem
 

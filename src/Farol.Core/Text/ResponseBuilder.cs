@@ -49,6 +49,24 @@ public sealed class ResponseBuilder
         return true;
     }
 
+    /// <summary>
+    /// True when every one of these lines, written now with <see cref="TryLine"/>, would fit the budget: an answer that
+    /// would cut a list writes its counts first instead (spec 006, the summary-first answer).
+    /// </summary>
+    public bool Fits(IReadOnlyCollection<string> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        return FitCount(lines) == lines.Count;
+    }
+
+    /// <summary>How many of these lines, written now with <see cref="TryLine"/>, would fit the budget.</summary>
+    public int FitCount(IEnumerable<string> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var length = _text.Length;
+        return lines.TakeWhile(line => (length += line.Length + 1) <= _maxChars - TruncationReserve).Count();
+    }
+
     /// <summary>Closes a cut list: "… N more (hint)".</summary>
     public ResponseBuilder More(int omitted, string? hint)
     {
@@ -56,6 +74,18 @@ public sealed class ResponseBuilder
         {
             MarkTruncated();
             Line(hint is null ? $"- … {omitted} more" : $"- … {omitted} more ({hint})");
+        }
+
+        return this;
+    }
+
+    /// <summary>Closes a cut list of things that are not its items: "… N more files (hint)".</summary>
+    public ResponseBuilder MoreOf(int omitted, string noun, string? hint)
+    {
+        if (omitted > 0)
+        {
+            MarkTruncated();
+            Line(hint is null ? $"- … {omitted} more {noun}" : $"- … {omitted} more {noun} ({hint})");
         }
 
         return this;

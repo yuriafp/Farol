@@ -41,6 +41,8 @@ public sealed class IndexToolsTests
 
             var symbols = await second.CallAsync("dotnet_find_symbols", new() { ["query"] = "PriceCalc" }, ct);
             var references = await second.CallAsync("dotnet_find_references", new() { ["symbol"] = "SystemClock.UtcNow" }, ct);
+            var cut = await second.CallAsync("dotnet_find_references", new() { ["symbol"] = "IClock", ["maxTokens"] = 200 }, ct);
+            Has(cut.Text, "\ncounts: by project "); // Spec 006, AC-118: from the index too.
             var outline = await second.CallAsync("dotnet_outline", new() { ["path"] = Calculator }, ct);
             var symbol = await second.CallAsync("dotnet_symbol", new() { ["symbol"] = "SystemClock", ["include"] = "signature,docs,source" }, ct);
             var hierarchy = await second.CallAsync("dotnet_hierarchy", new() { ["symbol"] = "IClock" }, ct);

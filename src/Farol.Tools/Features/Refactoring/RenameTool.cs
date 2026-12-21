@@ -28,6 +28,7 @@ public sealed partial class RenameTool(WorkspaceManager workspaces, ServerPermis
         [Description("Write the change and return a fresh check. Refused when Farol runs with --read-only, or when a file changed since the diff was shown.")] bool apply = false,
         [McpHeader(ToolParameters.WorkspaceHeader), Description(ToolParameters.WorkspaceDescription)] string? workspace = null,
         [Description(ToolParameters.MaxTokensDescription)] int maxTokens = TokenBudget.DefaultTokens,
+        [Description(ToolParameters.PreviewOffsetDescription)] int offset = 0,
         CancellationToken cancellationToken = default) =>
         ToolGuard.RunAsync(async () =>
         {
@@ -55,6 +56,7 @@ public sealed partial class RenameTool(WorkspaceManager workspaces, ServerPermis
                 apply)
             {
                 Renamed = (rename.OldName, rename.NewName),
+                Offset = offset,
             };
             var text = new ResponseBuilder(maxTokens);
             var output = await ChangeResponse.RespondAsync(request, session, workspaces, text, cancellationToken);

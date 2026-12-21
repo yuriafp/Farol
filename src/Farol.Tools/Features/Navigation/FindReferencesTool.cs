@@ -73,8 +73,9 @@ public sealed class FindReferencesTool(WorkspaceManager workspaces)
                 return ToolOutput.Of(text.ToString(), Output(new Page<HitItem>(0, 0, null, [])));
             }
 
+            var counts = NavigationText.CountsIfCut(text, references, root);
             var window = NavigationText.Hits(text, references, root, offset);
-            return ToolOutput.Of(text.ToString(), Output(Page.From(references, window, h => NavigationItems.Of(h, root))));
+            return ToolOutput.Of(text.ToString(), Output(Page.From(references, window, h => NavigationItems.Of(h, root))) with { Counts = counts });
 
             FindReferencesOutput Output(Page<HitItem> page) => new(
                 NavigationItems.Of(candidate, snapshot, root),
@@ -129,8 +130,9 @@ public sealed class FindReferencesTool(WorkspaceManager workspaces)
             return ToolOutput.Of(text.ToString(), Output(new Page<HitItem>(0, 0, null, [])));
         }
 
+        var counts = NavigationText.CountsIfCut(text, references, root, indexed.Mark);
         var window = NavigationText.Hits(text, references, root, offset, indexed.Mark);
-        return ToolOutput.Of(text.ToString(), Output(Page.From(references, window, h => NavigationItems.Of(h, root))));
+        return ToolOutput.Of(text.ToString(), Output(Page.From(references, window, h => NavigationItems.Of(h, root))) with { Counts = counts });
 
         FindReferencesOutput Output(Page<HitItem> page) =>
             new(indexed.Item(candidate), references.Count, projects, definedAt, through, page, null) { Index = indexed.Note };

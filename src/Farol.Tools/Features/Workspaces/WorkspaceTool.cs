@@ -22,6 +22,7 @@ public sealed partial class WorkspaceTool(WorkspaceManager workspaces, Toolchain
     public Task<CallToolResult> Run(
         [McpHeader(ToolParameters.WorkspaceHeader), Description(ToolParameters.WorkspaceDescription)] string? workspace = null,
         [Description("status (default): report without waiting, starting a background load if needed · load: wait until loaded · reload: discard and load again")] string action = "status",
+        [Description("Skip this many load issues, or groups of them when they do not fit, as a cut list suggests.")] int offset = 0,
         IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancellationToken = default) =>
         ToolGuard.RunAsync(async () =>
@@ -51,7 +52,7 @@ public sealed partial class WorkspaceTool(WorkspaceManager workspaces, Toolchain
 
             var info = await toolchain.ProbeAsync(session.Target.Directory, cancellationToken);
             var index = session.State == WorkspaceState.Loading ? workspaces.Indexes.Open(session.Target)?.WrittenAt : null;
-            return WorkspaceStatusRenderer.Render(session, info, workspaces.RootDirectory, permissions.ReadOnly, index);
+            return WorkspaceStatusRenderer.Render(session, info, workspaces.RootDirectory, permissions.ReadOnly, index, offset);
         });
 
     /// <summary>
