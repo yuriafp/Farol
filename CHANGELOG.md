@@ -5,6 +5,13 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `dotnet_move_type` gives a file only the usings (`Imports` in Visual Basic) the moved type uses there, instead of
+  every using of its old file. They all stay when the moved code has errors or an `#if` part no target framework
+  compiles, since what it needs is then unknown.
+- `dotnet_move_type` no longer leaves a blank line at the start of a file that ends up without usings.
+
 ## [0.5.0] - 2026-12-18
 
 Phase 5 of [spec 005](docs/specs/005-refactoring-adoption.md): refactoring tools the agent chooses, and a harder eval set

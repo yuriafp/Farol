@@ -154,6 +154,10 @@
   The release still carries extract by text, the three refactoring fixes and the new eval set. The tokens gain holds.
   Adoption on small edits becomes a candidate for a later spec.
 
+- **2026-12-21, after the release: the two small defects of `dotnet_move_type`.** I fixed the two that slice 3 left as
+  they were. A file that receives the type keeps only the imports the compiler reports as used there, in every target
+  framework, and a file left without imports starts as it did before.
+
 ## Problem
 
 Farol has had compiler-backed refactorings since 0.2.0: rename, change signature, move type, extract method and project

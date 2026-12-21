@@ -331,6 +331,119 @@ public sealed class RefactoringToolsTests
     }
 
     [Fact]
+    public async Task AC63_a_new_file_gets_only_the_usings_the_moved_type_uses()
+    {
+        await using var server = await LegacyServer.StartAsync(prepare: copy => File.WriteAllText(copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs"), """
+            using System;
+            using System.Collections.Generic;
+            using System.IO;
+            using System.Text;
+
+            namespace Legacy.Core.Orders
+            {
+                public interface IOrderRepository
+                {
+                    Order Find(int id);
+                }
+
+                /// <summary>Written with <see cref="StringBuilder"/>.</summary>
+                public class RepositoryNames
+                {
+                    public List<string> Names { get; } = new List<string>();
+                }
+
+                public class PlainName
+                {
+                    public string Name { get; set; }
+                }
+            }
+
+            """));
+        Assert.SkipUnless(server.Available, "Needs Windows with Visual Studio Build Tools to load the legacy fixture.");
+
+        // The cref counts as a use, although the project does not build its documentation.
+        await server.CallAsync("dotnet_move_type", new() { ["symbol"] = "RepositoryNames", ["toFile"] = "Legacy.Core/Orders/RepositoryNames.cs", ["apply"] = true });
+        var names = (await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Orders", "RepositoryNames.cs"), Ct)).TrimStart('\uFEFF').ReplaceLineEndings("\n");
+        Assert.StartsWith("using System.Collections.Generic;\nusing System.Text;\n\nnamespace Legacy.Core.Orders\n{\n", names, StringComparison.Ordinal);
+
+        await server.CallAsync("dotnet_move_type", new() { ["symbol"] = "PlainName", ["toFile"] = "Legacy.Core/Orders/PlainName.cs", ["apply"] = true });
+        var plain = (await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Orders", "PlainName.cs"), Ct)).TrimStart('\uFEFF').ReplaceLineEndings("\n");
+        Assert.StartsWith("namespace Legacy.Core.Orders\n{\n", plain, StringComparison.Ordinal);
+
+        // An existing file keeps its own usings, used or not, and gets none it does not need.
+        await server.CallAsync("dotnet_move_type", new() { ["symbol"] = "PlainName", ["toFile"] = "Legacy.Core/Orders/IOrderRepository.cs", ["apply"] = true });
+        var back = (await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs"), Ct)).TrimStart('\uFEFF').ReplaceLineEndings("\n");
+        Assert.StartsWith("using System;\nusing System.Collections.Generic;\nusing System.IO;\nusing System.Text;\n\nnamespace", back, StringComparison.Ordinal);
+        Has(await server.CallAsync("dotnet_check", new() { ["scope"] = "solution" }), "new since load: none");
+    }
+
+    [Fact]
+    public async Task AC63_a_new_visual_basic_file_gets_only_the_imports_the_moved_type_uses()
+    {
+        await using var server = await LegacyServer.StartAsync(prepare: copy =>
+        {
+            var path = copy.PathOf("Legacy.VbLib", "ShippingCalculator.vb");
+            File.WriteAllText(path, "Imports System.IO\r\nImports System.Text\r\n" + File.ReadAllText(path) + "\r\nPublic Class Label\r\n    Public Property Text As StringBuilder\r\nEnd Class\r\n");
+        });
+        Assert.SkipUnless(server.Available, "Needs Windows with Visual Studio Build Tools to load the legacy fixture.");
+
+        await server.CallAsync("dotnet_move_type", new() { ["symbol"] = "Legacy.VbLib.Label", ["toFile"] = "Legacy.VbLib/Label.vb", ["apply"] = true });
+
+        var file = (await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.VbLib", "Label.vb"), Ct)).TrimStart('\uFEFF').ReplaceLineEndings("\n");
+        Assert.StartsWith("Imports System.Text\n\nPublic Class Label\n", file, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AC63_a_new_file_keeps_its_usings_when_the_type_has_code_no_framework_compiles()
+    {
+        await using var server = await LegacyServer.StartAsync(prepare: copy => File.WriteAllText(copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs"), """
+            using System.Text;
+
+            namespace Legacy.Core.Orders
+            {
+                public interface IOrderRepository
+                {
+                    Order Find(int id);
+                }
+
+                public class Conditional
+                {
+            #if NEVER_DEFINED
+                    public StringBuilder Text;
+            #endif
+                }
+            }
+
+            """));
+        Assert.SkipUnless(server.Available, "Needs Windows with Visual Studio Build Tools to load the legacy fixture.");
+
+        await server.CallAsync("dotnet_move_type", new() { ["symbol"] = "Conditional", ["toFile"] = "Legacy.Core/Orders/Conditional.cs", ["apply"] = true });
+
+        Assert.Contains("using System.Text;", await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Orders", "Conditional.cs"), Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AC63_a_file_without_usings_starts_as_it_did_when_the_name_ends_up_qualified()
+    {
+        // Legacy.Core.Kind would win over a using of the new namespace, so the users write Lookups.Kind and no using stays.
+        const string Start = "// A header.\r\nnamespace Legacy.Core.Orders\r\n{\r\n";
+        await using var server = await LegacyServer.StartAsync(prepare: copy =>
+        {
+            File.WriteAllText(copy.PathOf("Legacy.Core", "Orders", "Order.cs"), File.ReadAllText(copy.PathOf("Legacy.Core", "Orders", "Order.cs")).TrimEnd().TrimEnd('}') + "    public enum Kind { A }\r\n}\r\n\r\nnamespace Legacy.Core\r\n{\r\n    public enum Kind { Other }\r\n}\r\n");
+            File.WriteAllText(copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs"), Start + "    public interface IOrderRepository\r\n    {\r\n        Order Find(int id);\r\n\r\n        Kind KindOf(int id);\r\n    }\r\n}\r\n", new System.Text.UTF8Encoding(true));
+            File.WriteAllText(copy.PathOf("Legacy.Core", "Orders", "InMemoryOrderRepository.cs"), File.ReadAllText(copy.PathOf("Legacy.Core", "Orders", "InMemoryOrderRepository.cs")).Replace("IOrderRepository\r\n    {", "IOrderRepository\r\n    {\r\n        public Kind KindOf(int id) => Kind.A;\r\n", StringComparison.Ordinal).Replace("IOrderRepository\n    {", "IOrderRepository\n    {\n        public Kind KindOf(int id) => Kind.A;\n", StringComparison.Ordinal));
+        });
+        Assert.SkipUnless(server.Available, "Needs Windows with Visual Studio Build Tools to load the legacy fixture.");
+
+        var text = await server.CallAsync("dotnet_move_type", new() { ["symbol"] = "Legacy.Core.Orders.Kind", ["toNamespace"] = "Legacy.Core.Orders.Lookups", ["toFile"] = "Legacy.Core/Orders/Lookups/Kind.cs", ["apply"] = true });
+
+        Has(text, "Lookups.Kind KindOf(int id)");
+        var file = await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs"), Ct);
+        Assert.StartsWith(Start, file.TrimStart('\uFEFF'), StringComparison.Ordinal);
+        Assert.DoesNotContain("· error", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AC63_move_type_to_another_namespace_within_its_file_gives_it_its_own_block()
     {
         await using var server = await LegacyServer.StartAsync();
