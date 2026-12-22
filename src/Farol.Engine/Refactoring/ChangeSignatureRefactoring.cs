@@ -558,6 +558,7 @@ public static partial class ChangeSignatureRefactoring
         // By id: a call in another project binds to that project's view of the method, which is another symbol instance.
         var ids = family.Select(m => SymbolFormatter.Id(m)).ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<(DocumentId, int)>();
+        var generatedUses = new GeneratedUses();
         foreach (var group in await SymbolFinder.FindReferencesAsync(method, solution, cancellationToken))
         {
             if (group.Definition is not IMethodSymbol definition || !ids.Contains(SymbolFormatter.Id(definition.OriginalDefinition)))
@@ -568,6 +569,11 @@ public static partial class ChangeSignatureRefactoring
             foreach (var reference in group.Locations.Where(l => !l.IsCandidateLocation))
             {
                 var document = reference.Document;
+                if (generatedUses.Take(document, reference.Location.SourceSpan.Start))
+                {
+                    continue;
+                }
+
                 var where = DisplayPath.Location(root, document.FilePath ?? document.Name, reference.Location.GetLineSpan().StartLinePosition.Line + 1);
                 if (reference.IsImplicit)
                 {
@@ -615,6 +621,8 @@ public static partial class ChangeSignatureRefactoring
                 }
             }
         }
+
+        generatedUses.AddNoteTo(notes);
     }
 
     /// <summary>

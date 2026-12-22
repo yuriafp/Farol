@@ -348,7 +348,7 @@ public static class IntroduceRefactoring
         }
 
         var callers = new List<DocumentId>();
-        foreach (var location in (await SymbolFinder.FindReferencesAsync(method, solution, cancellationToken)).SelectMany(r => r.Locations))
+        foreach (var location in (await SymbolFinder.FindReferencesAsync(method, solution, cancellationToken)).SelectMany(r => r.Locations).Where(l => l.Document is not SourceGeneratedDocument))
         {
             if (location.Document.Project.Language != method.Language)
             {

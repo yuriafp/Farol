@@ -597,6 +597,23 @@
   5. When the rename fails, the reference search beside it is cancelled and waited for.
   6. The deferred targets are marked where they stand, and the cached load has a new trigger.
 
+- 2026-12-22 — **Slice 3: what the first benchmark of renames found.** The whole benchmark ran on one commit with and
+  without dynamic PGO.
+  - **PGO.** Without it, a start to the first rename took 27 s against 57 s on Umbraco and 45 s against 59 s on DNN.
+    The rest is mixed: every other target is met either way, some measures are better without it and some worse (DNN's
+    slowest check 0.95 s against 0.71 s, its slowest rename 3.43 s against 3.08 s). One run each, on machines that
+    differ, so I claim the first answers only.
+  - **The warm rename missed its target** on Umbraco, 5.37 s at p95. The target stays. The binding check compiled the
+    renamed projects one file after another; the files are now bound side by side.
+  - **A defect in three tools.** DNN's `RoleInfo` and `PortalSettings` were refused, because the output of a source
+    generator uses them. `dotnet_rename` counted those uses as broken, `dotnet_move_type` looked for their file, and
+    `dotnet_change_signature` rewrote them. All three now leave them to the generator, which writes them again from the
+    changed code, and say so. A generator with the old name written in it then breaks, and the check after the apply
+    says that.
+  - **A symbol only generated code declares** was not found by name, since the declaration index covers a project's
+    files. It is looked for in the generators' output before the referenced assemblies. The parked cached load had
+    failed a test on this; the defect was never the cache's.
+
 ## Problem
 
 Farol answers from the compiler for legacy and modern .NET, refactors, and plans a migration. Real use on large

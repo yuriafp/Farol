@@ -444,8 +444,10 @@ public sealed class MovedCodeAcrossTests : MovedCodeTests
 
         var edited = Code.Replace("1.2m", "1.3m", StringComparison.Ordinal);
         await File.WriteAllTextAsync(file, edited, Ct);
-        await RefusedAsync(harness, "dotnet_inline_method", new(inline) { ["apply"] = true }, "changed since");
-        await RefusedAsync(harness, "dotnet_introduce", new(introduce) { ["apply"] = true }, "changed since");
+
+        // Since the diff was shown, or on disk while the change was computed, when the watcher has not said so yet.
+        await RefusedAsync(harness, "dotnet_inline_method", new(inline) { ["apply"] = true }, "Till.cs", " changed ");
+        await RefusedAsync(harness, "dotnet_introduce", new(introduce) { ["apply"] = true }, "Till.cs", " changed ");
         Assert.Equal(edited, await File.ReadAllTextAsync(file, Ct));
     }
 
