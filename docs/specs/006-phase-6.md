@@ -644,6 +644,15 @@
     slices 1 to 3 do improve. The benchmark reports the miss, and fails from 9 s on: a workflow that is always red would
     hide the next regression.
 
+- 2026-12-22 — **Review 17 (Sonnet), of the 0.6.0 candidate: not to ship as it was.** It found no new blocker in the
+  code, and false statements in the notes, which I corrected (eight tools take a symbol, not seven; which tools have
+  `offset`; the rename's times; the README's status). In the code:
+  - `dotnet_check` checked what the generators write now, but not a file that uses a generated member whose name changed.
+    When generated declarations change, the project and those that see it are now checked whole.
+  - `dotnet_rename` no longer plans to move a generated file named after the type.
+  - Left: a new declaration that clashes with generated code is not looked for by a check of the changed files, and a
+    name nothing declares costs a compile of every project that has a generator.
+
 ## Problem
 
 Farol answers from the compiler for legacy and modern .NET, refactors, and plans a migration. Real use on large
@@ -803,7 +812,7 @@ surface snapshot shows each change:
 | Previews of the tools that share `ChangeResponse` | These are `dotnet_rename`, `dotnet_change_signature`, `dotnet_move_type`, `dotnet_extract_method` and `dotnet_convert_project`, and the 0.7.0 write tools. Each gets `offset`, counted in files. A preview that does not fit opens with a summary: the files it changes by project and the number of changed lines. The diff then shows whole files from `offset` while they fit, and closes with "call again with offset=N". Every page of a preview is the same diff, and `apply=true` does not need every page to have been seen. A preview that fits is unchanged. |
 | `dotnet_find_references` | When the references do not fit, a line with their count by project and by file comes first. |
 | `dotnet_code_actions` | New `text`: the code as the file writes it, found as spec 005's text match. `line` becomes optional: it is required without `text`, and refused with it, as `column` is. With `text`, `startLine` picks the occurrence when there are several. Its own preview and apply flow is unchanged; it does not use `ChangeResponse`. |
-| Symbol arguments | The seven tools that take a symbol through `SymbolArgument` also take `path:text`: `dotnet_symbol`, `dotnet_find_references`, `dotnet_hierarchy`, `dotnet_call_hierarchy`, `dotnet_rename`, `dotnet_change_signature` and `dotnet_move_type`. The 0.7.0 tools that take a symbol take it too. The rules: |
+| Symbol arguments | The tools that take a symbol through `SymbolArgument` also take `path:text`: `dotnet_outline`, `dotnet_symbol`, `dotnet_find_references`, `dotnet_hierarchy`, `dotnet_call_hierarchy`, `dotnet_rename`, `dotnet_change_signature` and `dotnet_move_type`. The 0.7.0 tools that take a symbol take it too. The rules: |
 | | 1. A symbol that matches today's location form `path.cs\|vb:line[:column]` is a location, as in 0.5.0. |
 | | 2. Otherwise, a `.cs` or `.vb` path followed by `:` makes the rest the text of a text position. |
 | | 3. A markup path (`.aspx`, `.xaml`, `.cshtml` and the like) followed by `:` and text is refused, with the reason. |
@@ -1108,7 +1117,7 @@ Errors use the existing codes.
 - **AC-120** — Given `dotnet_code_actions` with `text` that matches once, then the answer is the one for its line
   and column. With two matches it is refused with both lines, and `startLine` picks one. A call with `line` and no
   `text` answers as in 0.5.0.
-- **AC-121** — Given `path:text` as the symbol of any of the seven tools, then it names the symbol of the identifier
+- **AC-121** — Given `path:text` as the symbol of any of the eight tools, then it names the symbol of the identifier
   the match starts on:
   - `Rename(x)` names `Rename`, and `order.Rename(x)` names `order`;
   - `Base` in `class Order : Base` names `Base`, and `Order` in `void Ship(Order o)` names `Order`;
@@ -1159,7 +1168,7 @@ Errors use the existing codes.
   Given a verification load that fails, then the cached solution stays, the state is `failed`, and `dotnet_workspace`
   reports the failure.
 - **AC-128** — Given the benchmarks of 0.6.0, then on both corpora:
-  - the warm rename preview meets its target. *Missed in 0.6.0 on Umbraco, and in one run of four on DNN Platform:
+  - the warm rename preview meets its target. *Missed in 0.6.0 on Umbraco, and in one run of five on DNN Platform:
     released with the miss stated (process log, 2026-12-22);*
   - every earlier target still holds.
 

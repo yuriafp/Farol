@@ -495,7 +495,7 @@ public static partial class RenameRefactoring
         }
 
         var planned = new List<(string From, string To, bool Source)>();
-        foreach (var path in type.DeclaringSyntaxReferences.Select(r => r.SyntaxTree.FilePath).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var path in type.DeclaringSyntaxReferences.Where(r => snapshot.Solution.GetDocument(r.SyntaxTree) is not SourceGeneratedDocument).Select(r => r.SyntaxTree.FilePath).Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (IsGenerated(snapshot, path))
             {
