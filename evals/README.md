@@ -96,6 +96,14 @@ change is big enough to need them. Its set follows the harder set's rules, adapt
 - **Measurement:** 3 fresh runs per arm on Haiku 5.5. The summary also says, per task, in how many Farol runs the
   agent chose the task's tool.
 
+## The new tools' set
+
+[Spec 006](../docs/specs/006-phase-6.md) (AC-141) asks whether the agent chooses the tools of 0.7.0 at all. Nine tasks,
+one for each tool or new mode: `rd07` (inline a method), `rd08` and `rd09` (introduce a variable, a parameter), `rd10` (pull
+members up), `ru07` (extract an interface), `md09` (retarget), `dg06` (replace APIs), `lg06` (appsettings.json) and `lg07`
+(upgrade a package). `tool` in each `task.json` names it. There is no calibration: every task counts. The references are
+the change the tool made, checked by the repository's build.
+
 ## Running
 
 Windows with the .NET 10 SDK, Visual Studio 2026 (DNN and the legacy fixture build with its MSBuild; the eShop
@@ -116,6 +124,9 @@ $haiku5 = "claude-haiku-5-5"
 dotnet $evals run --tasks rd,ru,re --arms baseline --runs 2 --model $haiku5 --out artifacts/evals/p5-calibration-haiku
 ./evals/select-refactoring.ps1 -Calibration artifacts/evals/p5-calibration-haiku   # ends with "selected: <ids>"
 dotnet $evals run --tasks <ids> --model $haiku5 --concurrency 2 --out artifacts/evals/p5-refactoring-haiku
+
+# spec 006's new tools: measure
+dotnet $evals run --tasks rd07,rd08,rd09,rd10,ru07,md09,dg06,lg06,lg07 --model $haiku5 --concurrency 2 --out artifacts/evals/p6-new-tools-haiku
 
 # the harder set: calibrate, select, measure
 $haiku = "claude-haiku-4-5-20251001"

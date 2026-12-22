@@ -652,6 +652,25 @@
   - `dotnet_rename` no longer plans to move a generated file named after the type.
   - Left: a new declaration that clashes with generated code is not looked for by a check of the changed files, and a
     name nothing declares costs a compile of every project that has a generator.
+- 2026-12-22 — **Slice 9, the nine tasks.** I tried each tool on the corpora before writing its task, and built the
+  result with the repository's own build. The builds found what the unit tests had not:
+  - `dotnet_introduce` lost the indentation, and a comment, of an expression that starts its line. Each use now gets
+    back what stood around the expression.
+  - With `allOccurrences`, Roslyn replaces the occurrences of the innermost block only. In DNN's
+    `CollectionEditorInfoAdapter` that was 1 of 9, and the answer said "every". It now says how many of the member's
+    occurrences were replaced.
+  - A new file had no license header and its usings above the namespace. DNN's build refuses both (StyleCop), which
+    `dotnet_check` does not see without `analyzers=true`. New files now follow the file the type comes from, in
+    `dotnet_move_type` too.
+  - `dotnet_upgrade_package` told me to remove the imports of MSTest.TestAdapter, whose props moved from `build/net45`
+    to one folder for each of several frameworks. It now takes the one NuGet would.
+  - `dotnet_config_inspect` shows an appsettings.json, and did not say that `dotnet_appsettings` writes it.
+- 2026-12-22 — **Slice 9, choices for the tasks.**
+  - The retarget runs on the modern fixture, not on DNN's `DotNetNuke.ContentSecurityPolicy`. With net10.0, NuGet audits
+    that project's transitive packages, and an advisory published since the corpus was pinned fails its restore.
+  - The appsettings task says that a connection string with a password goes in as an empty string, which is what the
+    tool does. `lg05` lets the agent keep the server's name, and the tool does not.
+  - There is no calibration or selection. AC-141 asks whether each tool is chosen, so each has its one task.
 
 ## Problem
 

@@ -5,6 +5,29 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Four refactoring tools, each with a preview, `apply=true` and a check of what changed:
+  - `dotnet_inline_method` puts a method's body in the place of its calls and removes it, or inlines one call;
+  - `dotnet_introduce` turns an expression, given as `text`, into a local variable or a parameter; with `overload=true`
+    the old signature stays as an overload;
+  - `dotnet_extract_interface` writes an interface with a type's public members to a new file, and implements it;
+  - `dotnet_pull_members_up` moves members to a base class or interface, or to a new base class (C# only).
+- `dotnet_convert_project` takes `kind=target`: it sets the target frameworks of an SDK-style project, restores, reloads,
+  and lists the new errors by framework.
+- `dotnet_appsettings` writes `appsettings.json` from a `web.config` or `app.config`, and `appsettings.<Name>.json` from
+  its transforms. A value it takes for a secret is left empty and listed for user secrets. The config file never changes.
+- `dotnet_upgrade_package` changes a package's version where it is set (`PackageReference`, `Directory.Packages.props`, or
+  `packages.config` with the project's paths and the binding redirects), and lists the new errors and the API the code
+  uses that changed.
+- `dotnet_replace_api` replaces uses of obsolete .NET APIs whose replacement is direct, from a catalog that starts with the
+  cryptography classes of SYSLIB0021 and SYSLIB0023, and lists the uses it leaves.
+
+### Changed
+
+- A new file that `dotnet_move_type` writes takes the style of the file the type comes from: the comment at its top (with
+  the file's name changed, where it has it), usings inside the namespace, and blank lines between groups of usings.
+
 ## [0.6.0] - 2026-12-22
 
 The first release of [spec 006](docs/specs/006-phase-6.md): leaner answers, code and symbols given by their text, and
