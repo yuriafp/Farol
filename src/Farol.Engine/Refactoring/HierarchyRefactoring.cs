@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Farol.Core;
 using Farol.Core.Paths;
 using Farol.Core.Text;
@@ -157,7 +158,7 @@ public static class HierarchyRefactoring
             return RoslynHost.New(answer, false, RoslynHost.ArrayOf(typeof(ISymbol), picked), name, FileName(name, document), Enum.Parse(location, "NewFile"));
         }, $"{SymbolFormatter.Display(type)} has no public instance member an interface could hold.", cancellationToken);
 
-        return await FinishAsync(snapshot, document, before, after, name, $"extract interface {name} from {SymbolFormatter.Display(type)}", new Pull(type, [], null), notes, keepTrailing: false, root, cancellationToken);
+        return await FinishAsync(snapshot, document, before, after, name, $"extract interface {name} from {SymbolFormatter.Display(type)}", new Pull(type, [], null, false), notes, keepTrailing: false, root, cancellationToken);
     }
 
     public static async Task<RefactoringResult> PullUpAsync(
@@ -195,6 +196,11 @@ public static class HierarchyRefactoring
             throw Refused($"{SymbolFormatter.Display(concrete)} cannot be abstract: it is {(concrete is IFieldSymbol ? "a field" : concrete.IsStatic ? "static" : "private")}.", "Pull it without abstract, or leave it out.");
         }
 
+        if (asAbstract && members.FirstOrDefault(m => m.IsVirtual) is { } open)
+        {
+            throw Refused($"{SymbolFormatter.Display(open)} is virtual, and Roslyn would write it as abstract and virtual, which does not compile.", "Remove virtual from it first: once it overrides the base's, the types below can still override it.");
+        }
+
         var overloaded = type.GetMembers().OfType<IMethodSymbol>().GroupBy(m => m.Name).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         var names = string.Join(", ", members.Select(m => overloaded.Contains(m.Name) ? m.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)[(type.Name.Length + 1)..] : m.Name));
         Solution after;
@@ -224,6 +230,9 @@ public static class HierarchyRefactoring
         {
             destination = Destination(type, to, snapshot.Solution, root);
             var isInterface = destination.TypeKind == TypeKind.Interface;
+
+            // Roslyn merges what it writes in a file's target frameworks, and leaves a using that only one of them needs.
+            before = RefactoringGuards.WithoutSiblings(before, before.GetDocument(destination.DeclaringSyntaxReferences.Select(d => snapshot.Solution.GetDocument(d.SyntaxTree)).OfType<Document>().First().Id)?.Project ?? document.Project);
             if (isInterface && members.FirstOrDefault(m => m is IFieldSymbol || m.IsStatic || m.DeclaredAccessibility != Accessibility.Public) is { } hidden)
             {
                 throw Refused($"{SymbolFormatter.Display(hidden)} cannot be in {destination.ToDisplayString()}: only public instance methods, properties and events can.", "Leave it out, or make it public first.");
@@ -251,14 +260,19 @@ public static class HierarchyRefactoring
 
         if (destination?.TypeKind != TypeKind.Interface && !asAbstract)
         {
+            if (type.IsRecord && members.Any(m => m is IFieldSymbol or IPropertySymbol && !m.IsStatic && m.DeclaredAccessibility == Accessibility.Public))
+            {
+                notes.Add($"{type.Name} is a record: its ToString writes the base's members first, so their order changes");
+            }
+
             await NoteInitializersAsync(snapshot.Solution, members, notes, cancellationToken);
         }
 
-        return await FinishAsync(snapshot, document, before, after, newBaseClass, title, new Pull(type, members, destination), notes, keepTrailing: true, root, cancellationToken);
+        return await FinishAsync(snapshot, document, before, after, newBaseClass, title, new Pull(type, members, destination, asAbstract && destination is { TypeKind: TypeKind.Class, IsAbstract: false }), notes, keepTrailing: true, root, cancellationToken);
     }
 
     // What a change is checked against: the type, the members that leave it, and the base they go to when it exists.
-    private sealed record Pull(INamedTypeSymbol Type, IReadOnlyList<ISymbol> Members, INamedTypeSymbol? Destination);
+    private sealed record Pull(INamedTypeSymbol Type, IReadOnlyList<ISymbol> Members, INamedTypeSymbol? Destination, bool BecomesAbstract);
 
     private static FarolException Conditional(ISymbol member) => Refused(
         $"{SymbolFormatter.Display(member)} is inside an #if of its type: where the condition is false, the code would not compile.", "Leave it out of members, or move it by hand with its #if.");
@@ -362,10 +376,10 @@ public static class HierarchyRefactoring
                     }
                 }
 
-                var named = pull.Members.Select(m => type.GetMembers(m.Name).FirstOrDefault(o => SymbolFormatter.Id(o) == SymbolFormatter.Id(m))).OfType<ISymbol>().Append(type);
-                foreach (var one in named)
+                // Only a base that becomes abstract breaks code that names it. Another use that breaks loses its member.
+                if (pull.BecomesAbstract && ReferenceEquals(symbol, pull.Destination))
                 {
-                    foreach (var reference in await SymbolFinder.FindReferencesAsync(one, solution, cancellationToken))
+                    foreach (var reference in await SymbolFinder.FindReferencesAsync(type, solution, cancellationToken))
                     {
                         reach.Errors.UnionWith(reference.Locations.Where(l => l.Document is not SourceGeneratedDocument).Select(l => l.Document.Id));
                     }
@@ -373,11 +387,10 @@ public static class HierarchyRefactoring
             }
         }
 
-        var names = pull.Members.Select(m => m.Name).Append(newType).OfType<string>().Distinct().ToList();
+        var written = Written(pull, newType);
         foreach (var document in projects.Select(p => solution.GetProject(p)!).SelectMany(p => p.Documents))
         {
-            var text = (await document.GetTextAsync(cancellationToken)).ToString();
-            if (names.Exists(n => text.Contains(n, document.Project.Language == LanguageNames.VisualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
+            if (written.IsMatch((await document.GetTextAsync(cancellationToken)).ToString()))
             {
                 reach.Names.Add(document.Id);
             }
@@ -386,6 +399,28 @@ public static class HierarchyRefactoring
         reach.Names.UnionWith(reach.Errors);
         return reach;
     }
+
+    // What a file that can use a pulled member or the new type has in its text: the name, or the syntax that runs it unnamed.
+    private static Regex Written(Pull pull, string? newType)
+    {
+        var words = NamesOf(pull, newType).Select(n => $@"(?<!\w){Regex.Escape(n)}(?!\w)").Concat(pull.Members.Select(m => Syntax(m)).OfType<string>()).Distinct();
+        return new Regex(string.Join('|', words), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    private static IEnumerable<string> NamesOf(Pull pull, string? newType) =>
+        pull.Members.Where(m => m is not IPropertySymbol { IsIndexer: true }).Select(m => m.Name).Append(newType).OfType<string>().Distinct();
+
+    // The syntax that runs a member of this name without writing it, or null.
+    private static string? Syntax(ISymbol member) => member switch
+    {
+        IPropertySymbol { IsIndexer: true } => @"[\[(]",
+        { Name: "GetEnumerator" or "GetAsyncEnumerator" or "MoveNext" or "MoveNextAsync" or "Current" } => @"\bfor\s?each\b",
+        { Name: "GetAwaiter" } => @"\bawait\b",
+        { Name: "Deconstruct" } => @"\(",
+        { Name: "Add" } => @"\bnew\b",
+        { Name: "Select" or "SelectMany" or "Where" or "Join" or "GroupJoin" or "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" or "GroupBy" or "Cast" } => @"\bfrom\b",
+        _ => null,
+    };
 
     private static async Task<INamedTypeSymbol?> TypeInAsync(Project? project, string id, CancellationToken cancellationToken) =>
         project is not null && await project.GetCompilationAsync(cancellationToken) is { } compilation
@@ -398,24 +433,28 @@ public static class HierarchyRefactoring
     /// of the base now hides. The files that change are compared together, as code moves between them.
     /// </summary>
     private static async Task<List<(string Key, string? File)>> LostAsync(
-        Solution before, Solution after, HashSet<DocumentId> documents, Dictionary<string, string> moved, CancellationToken cancellationToken)
+        Solution before, Solution after, Reach reach, Pull pull, string? newType, Dictionary<string, string> moved, CancellationToken cancellationToken)
     {
+        // A file that does not change can only lose a name it writes, or a member it runs unnamed.
+        var names = NamesOf(pull, newType).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var unnamed = pull.Members.Any(m => Syntax(m) is not null);
+        bool Affected(SyntaxNode node) => (node is CS.SimpleNameSyntax cs && names.Contains(cs.Identifier.ValueText)) || (node is VB.SimpleNameSyntax vb && names.Contains(vb.Identifier.ValueText)) || (unnamed && RefactoringGuards.RunsUnnamed(node));
         var changes = after.GetChanges(before).GetProjectChanges().ToList();
         var changed = changes.SelectMany(p => p.GetChangedDocuments()).ToHashSet();
-        var lost = new List<(string, string?)>();
-        await CompareAsync(changed, changed.Concat(changes.SelectMany(p => p.GetAddedDocuments())), null);
-        foreach (var id in documents.Except(changed))
-        {
-            await CompareAsync([id], [id], before.GetDocument(id)!.FilePath);
-        }
+        var lost = await CompareAsync(changed, changed.Concat(changes.SelectMany(p => p.GetAddedDocuments())), null);
 
-        return lost;
+        // Each file is compared apart, a few at a time: hundreds can write a common name.
+        var others = reach.Names.Except(changed).Select(id => (Id: id, File: before.GetDocument(id)!.FilePath)).OrderBy(o => o.File, StringComparer.OrdinalIgnoreCase).ToList();
+        var found = new List<(string Key, string? File)>[others.Count];
+        await Parallel.ForAsync(0, others.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 8), CancellationToken = cancellationToken },
+            async (i, _) => found[i] = await CompareAsync([others[i].Id], [others[i].Id], others[i].File));
+        return [.. lost, .. found.SelectMany(f => f)];
 
-        async Task CompareAsync(IEnumerable<DocumentId> old, IEnumerable<DocumentId> now, string? file)
+        async Task<List<(string Key, string? File)>> CompareAsync(IEnumerable<DocumentId> old, IEnumerable<DocumentId> now, string? file)
         {
-            var expected = await MeaningAsync(before, old, moved, cancellationToken);
-            var actual = await MeaningAsync(after, now, moved, cancellationToken);
-            lost.AddRange(expected.Where(e => actual.GetValueOrDefault(e.Key) < e.Value).Select(e => (e.Key, file)));
+            var expected = await MeaningAsync(before, old, moved, file is null ? null : Affected, cancellationToken);
+            var actual = expected.Count == 0 ? expected : await MeaningAsync(after, now, moved, file is null ? null : Affected, cancellationToken);
+            return [.. expected.Where(e => actual.GetValueOrDefault(e.Key) < e.Value).Select(e => (e.Key, file))];
         }
     }
 
@@ -438,6 +477,35 @@ public static class HierarchyRefactoring
         }
 
         return moved;
+    }
+
+    // Counter<int> and Counter<string> each have their own static field, until it is in a base that is the same for both.
+    private static async Task CheckStaticsAsync(Solution after, Project source, Pull pull, string? newType, CancellationToken cancellationToken)
+    {
+        if (pull.Type.Arity == 0 || pull.Members.FirstOrDefault(HoldsState) is not { } state || await TypeInAsync(after.GetProject(source.Id), SymbolFormatter.Id(pull.Type), cancellationToken) is not { } type)
+        {
+            return;
+        }
+
+        var into = type.BaseType;
+        while (into is not null && (pull.Destination is { } known ? SymbolFormatter.Id(into.OriginalDefinition) != SymbolFormatter.Id(known.OriginalDefinition) : into.Name != newType))
+        {
+            into = into.BaseType;
+        }
+
+        if (into is not null && type.TypeParameters.Any(p => !Names(into, p)))
+        {
+            throw Refused($"{SymbolFormatter.Display(state)} is static in a generic type: each {pull.Type.ToDisplayString()} has its own, and all of them would share the one in {into.Name}.", "Leave it out of members.");
+        }
+
+        bool HoldsState(ISymbol member) => member.IsStatic && (member is IFieldSymbol { IsConst: false } or IEventSymbol { AddMethod.IsImplicitlyDeclared: true }
+            || (member is IPropertySymbol && pull.Type.GetMembers().OfType<IFieldSymbol>().Any(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, member))));
+        static bool Names(ITypeSymbol used, ITypeParameterSymbol parameter) => used switch
+        {
+            INamedTypeSymbol named => named.TypeArguments.Any(a => Names(a, parameter)),
+            IArrayTypeSymbol array => Names(array.ElementType, parameter),
+            _ => SymbolEqualityComparer.Default.Equals(used, parameter),
+        };
     }
 
     /// <summary>
@@ -516,7 +584,7 @@ public static class HierarchyRefactoring
     // "Field F:Shop.Square._scale" is Shop.Square._scale to a reader.
     private static string Named(string key) => key[(key.IndexOf(':', StringComparison.Ordinal) + 1)..];
 
-    private static async Task<Dictionary<string, int>> MeaningAsync(Solution solution, IEnumerable<DocumentId> documents, Dictionary<string, string> moved, CancellationToken cancellationToken)
+    private static async Task<Dictionary<string, int>> MeaningAsync(Solution solution, IEnumerable<DocumentId> documents, Dictionary<string, string> moved, Func<SyntaxNode, bool>? only, CancellationToken cancellationToken)
     {
         var meaning = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var id in documents)
@@ -527,9 +595,11 @@ public static class HierarchyRefactoring
                 continue;
             }
 
-            foreach (var (key, count) in RefactoringGuards.Meaning(root, model, cancellationToken, exact: true))
+            foreach (var (key, count) in RefactoringGuards.Meaning(root, model, cancellationToken, exact: true, only))
             {
-                var name = moved.GetValueOrDefault(key, key);
+                // "Method M:Dog.Echo``1(``0) of int" follows its method.
+                var of = key.IndexOf(" of ", StringComparison.Ordinal);
+                var name = of < 0 ? moved.GetValueOrDefault(key, key) : moved.GetValueOrDefault(key[..of], key[..of]) + key[of..];
                 meaning[name] = meaning.GetValueOrDefault(name) + count;
             }
         }
@@ -608,7 +678,7 @@ public static class HierarchyRefactoring
             throw Refused($"'{name}' is not a type name.", "Pass an identifier, without a namespace: the new type goes in the namespace of the one it comes from.");
         }
 
-        var clash = type.ContainingNamespace.GetTypeMembers().FirstOrDefault(t => string.Equals(t.Name, name, visualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+        var clash = type.ContainingNamespace.GetTypeMembers().FirstOrDefault(t => t.Arity <= type.Arity && string.Equals(t.Name, name, visualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
         if (clash is not null)
         {
             throw new FarolException(ErrorCodes.Conflict, $"{type.ContainingNamespace.ToDisplayString()} already has {SymbolFormatter.Display(clash)} at {SymbolFormatter.Location(clash, root)}. Nothing was written.", "Pick another name.");
@@ -707,7 +777,7 @@ public static class HierarchyRefactoring
 
         var reach = await ReachAsync(solution, source.Project, pull, newType, cancellationToken);
         var moved = await MovedKeysAsync(everywhere, source.Project, pull, newType, cancellationToken);
-        var lost = await LostAsync(solution, everywhere, reach.Names, moved, cancellationToken);
+        var lost = await LostAsync(solution, everywhere, reach, pull, newType, moved, cancellationToken);
         if (newType is not null && lost.Find(l => l.Key.StartsWith("NamedType ", StringComparison.Ordinal) && l.Key.Split('.', ':')[^1].Split('`')[0] == newType) is { Key: not null } hidden)
         {
             throw new FarolException(ErrorCodes.Conflict, $"The new {newType} would take the place of {Named(hidden.Key)} in code that uses it{(hidden.File is null ? string.Empty : $", such as {DisplayPath.From(root, hidden.File)}")}. Nothing was written.", "Pick another name.");
@@ -724,6 +794,7 @@ public static class HierarchyRefactoring
             throw Rebinds(lost, moved, root);
         }
 
+        await CheckStaticsAsync(everywhere, source.Project, pull, newType, cancellationToken);
         await CheckDispatchAsync(solution, everywhere, reach, moved, cancellationToken);
 
         var encoding = (await source.GetTextAsync(cancellationToken)).Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);

@@ -5,7 +5,9 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeRefactorings;
 using Microsoft.CodeAnalysis.Text;
 using CS = Microsoft.CodeAnalysis.CSharp.Syntax;
+using CSharp = Microsoft.CodeAnalysis.CSharp.CSharpExtensions;
 using VB = Microsoft.CodeAnalysis.VisualBasic.Syntax;
+using VisualBasic = Microsoft.CodeAnalysis.VisualBasic.VisualBasicExtensions;
 
 namespace Farol.Engine.Refactoring;
 
@@ -107,14 +109,15 @@ internal static class RefactoringGuards
     /// <summary>
     /// What the code of a node means: how many times it names each member and type, and applies each operator on which
     /// types. With <paramref name="exact"/>, a member counts as itself only, not as those it overrides or implements.
+    /// It then counts the members that code runs without naming them too, such as the GetEnumerator of a foreach.
     /// Locals, a method's parameters, type parameters and namespaces are left out, as moving code replaces them.
     /// </summary>
-    public static Dictionary<string, int> Meaning(SyntaxNode node, SemanticModel model, CancellationToken cancellationToken, bool exact = false)
+    public static Dictionary<string, int> Meaning(SyntaxNode node, SemanticModel model, CancellationToken cancellationToken, bool exact = false, Func<SyntaxNode, bool>? only = null)
     {
         var meaning = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var current in node.DescendantNodesAndSelf())
+        foreach (var current in node.DescendantNodesAndSelf().Where(only ?? (_ => true)))
         {
-            foreach (var key in MeaningOf(current, model, exact, cancellationToken))
+            foreach (var key in MeaningOf(current, model, exact, cancellationToken).Concat(exact ? Unnamed(current, model, cancellationToken).OfType<ISymbol>().Select(Key) : []))
             {
                 meaning[key] = meaning.GetValueOrDefault(key) + 1;
             }
@@ -122,6 +125,43 @@ internal static class RefactoringGuards
 
         return meaning;
     }
+
+    /// <summary>Whether a node can run a member that its text does not name.</summary>
+    public static bool RunsUnnamed(SyntaxNode node) => node is CS.CommonForEachStatementSyntax or VB.ForEachStatementSyntax or CS.AwaitExpressionSyntax or CS.AssignmentExpressionSyntax
+        or CS.RecursivePatternSyntax or CS.InitializerExpressionSyntax or CS.QueryClauseSyntax or CS.SelectOrGroupClauseSyntax or CS.OrderingSyntax
+        or CS.ElementAccessExpressionSyntax or CS.ElementBindingExpressionSyntax or CS.ImplicitElementAccessSyntax or VB.InvocationExpressionSyntax;
+
+    private static IEnumerable<ISymbol?> Unnamed(SyntaxNode node, SemanticModel model, CancellationToken cancellationToken)
+    {
+        switch (node)
+        {
+            case CS.CommonForEachStatementSyntax loop:
+                var each = CSharp.GetForEachStatementInfo(model, loop);
+                return [each.GetEnumeratorMethod, each.CurrentProperty, each.MoveNextMethod, .. loop is CS.ForEachVariableStatementSyntax parts ? Deconstructs(CSharp.GetDeconstructionInfo(model, parts)) : []];
+            case VB.ForEachStatementSyntax loop:
+                return [VisualBasic.GetForEachStatementInfo(model, loop).GetEnumeratorMethod];
+            case CS.AwaitExpressionSyntax awaited:
+                return [CSharp.GetAwaitExpressionInfo(model, awaited).GetAwaiterMethod];
+            case CS.AssignmentExpressionSyntax { Left: CS.TupleExpressionSyntax or CS.DeclarationExpressionSyntax } assignment:
+                return Deconstructs(CSharp.GetDeconstructionInfo(model, assignment));
+            case CS.RecursivePatternSyntax { PositionalPatternClause: not null }:
+                return [(model.GetOperation(node, cancellationToken) as Microsoft.CodeAnalysis.Operations.IRecursivePatternOperation)?.DeconstructSymbol];
+            case CS.InitializerExpressionSyntax initializer when initializer.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.CollectionInitializerExpression):
+                return initializer.Expressions.Select(e => CSharp.GetCollectionInitializerSymbolInfo(model, e, cancellationToken).Symbol);
+            case CS.QueryClauseSyntax clause:
+                var query = CSharp.GetQueryClauseInfo(model, clause, cancellationToken);
+                return [query.CastInfo.Symbol, query.OperationInfo.Symbol];
+            case CS.SelectOrGroupClauseSyntax or CS.OrderingSyntax or CS.ElementBindingExpressionSyntax or CS.ImplicitElementAccessSyntax:
+                return [model.GetSymbolInfo(node, cancellationToken).Symbol];
+            case VB.InvocationExpressionSyntax:
+                return [model.GetSymbolInfo(node, cancellationToken).Symbol as IPropertySymbol];
+            default:
+                return [];
+        }
+    }
+
+    private static IEnumerable<ISymbol?> Deconstructs(Microsoft.CodeAnalysis.CSharp.DeconstructionInfo info) =>
+        [info.Method, .. info.Nested.IsDefaultOrEmpty ? [] : info.Nested.SelectMany(Deconstructs)];
 
     // A member also counts as the ones it overrides or implements: List<T>.Count where the code named
     // IReadOnlyCollection<T>.Count runs the same code.

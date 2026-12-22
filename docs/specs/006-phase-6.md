@@ -447,6 +447,22 @@
   an `#endif`; `Option Strict` is not copied to a VB interface, which has no code; an added line in a file that mixes
   line breaks can take the other kind. One call failed without a message right after a `dotnet build`, and five more
   runs did not repeat it: its cause is not known.
+- 2026-12-21 — **Review 11 (Claude Sonnet 5.5, adversarial) of review 10's fixes: "not ready".** All of its findings
+  held up. As fixed:
+  1. Code can run a member it does not name: `foreach`, a deconstruction, `await`, a collection initializer, a query,
+     an indexer. These are compared too, and the files with that syntax are read. A collection expression (`[1, 2]`)
+     is not covered.
+  2. A static field of a generic type is refused when the base would share it among the type's constructions.
+  3. A public member pulled from a record gets a note, as `ToString` then writes it in another place.
+  4. The inferred types added by review 10 made every generic method called with concrete types a refusal. The key now
+     follows the member that moves.
+  5. A pull into a base in a multi-targeted project was refused for a `using` that Roslyn left when it merged the
+     target frameworks. The base's other target frameworks now leave the working copy, as the type's do.
+  6. `IRepository` does not clash with `IRepository<T>`; a `None` item is not a `Compile` item; `abstract=true` on a
+     virtual member is refused with its reason; `Type.this[]` finds the indexer.
+  7. A file that does not change is compared only where it writes a pulled name, whole words only. The reviewer
+     measured 10 to 16 s for a member called `Name` that 400 files write. The files are now compared in parallel, half the cores and at most
+     eight at a time: 1.4 s on my machine, from 10.3 s.
 
 ## Problem
 

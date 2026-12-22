@@ -46,6 +46,13 @@ public sealed partial class PullMembersUpTool(WorkspaceManager workspaces, Serve
 
             var session = workspaces.GetSession(workspace, SymbolLocator.LocationPath(names[0]));
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
+            const string indexer = ".this[]";
+            if (names[0].EndsWith(indexer, StringComparison.Ordinal)
+                && await SymbolLocator.ResolveAsync(snapshot, path => workspaces.Paths.Resolve(path, snapshot.Target.Directory), names[0][..^indexer.Length], cancellationToken) is [{ Symbol: INamedTypeSymbol owner }])
+            {
+                names = [.. HierarchyRefactoring.MembersOf(owner, ["this[]"]).Select(SymbolFormatter.Id), .. names.Skip(1)];
+            }
+
             var found = await SymbolLocator.ResolveAsync(snapshot, path => workspaces.Paths.Resolve(path, snapshot.Target.Directory), names[0], cancellationToken);
             var owners = found.Select(f => f.Symbol.ContainingType).OfType<INamedTypeSymbol>().Select(SymbolFormatter.Id).Distinct().Count();
             if (found.Count == 0 || (found.Count > 1 && owners != 1))

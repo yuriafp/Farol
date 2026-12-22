@@ -972,7 +972,7 @@ public static class MoveTypeRefactoring
             var text = File.ReadAllText(project.FilePath);
             var relative = Path.GetRelativePath(Path.GetDirectoryName(project.FilePath)!, path);
             var outside = relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative);
-            return project.IsSdkStyle && !ItemPath(relative).IsMatch(text) && (!outside || Regex.IsMatch(text, "<Compile\\s[^>]*Include\\s*=\\s*\"[^\"]*\\*", RegexOptions.CultureInvariant));
+            return project.IsSdkStyle && !Regex.IsMatch(text, "<Compile\\s[^>]*\\b" + ItemPath(relative).ToString().Replace("(?<head>\\b", "(?:", StringComparison.Ordinal), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) && (!outside || Regex.IsMatch(text, "<Compile\\s[^>]*Include\\s*=\\s*\"[^\"]*\\*", RegexOptions.CultureInvariant));
         }
 
         private static FarolException Unnamed(ProjectEntry project, string beside) => new(

@@ -350,4 +350,103 @@ public sealed class HierarchyToolsTests
         await DoneAsync(harness, "dotnet_extract_interface", Extract("Linked", "ILinked", apply: true), "new since load: none");
         Assert.Contains("<Compile Include=\"..\\Shared\\ILinked.cs\" />", await File.ReadAllTextAsync(project, Ct), StringComparison.Ordinal);
     }
+
+    private const string Unnamed = """
+        using System;
+        using System.Collections.Generic;
+        using System.Runtime.CompilerServices;
+
+        namespace Pack;
+
+        public class Root { public string this[long i] => "long"; }
+
+        public class Wolf : Root { }
+
+        public class Husky : Wolf
+        {
+            public string this[int i] => "int";
+            public IEnumerator<int> GetEnumerator() { yield return 1; }
+            public void Deconstruct(out int a, out int b) { a = 1; b = 1; }
+            public TaskAwaiter<int> GetAwaiter() => System.Threading.Tasks.Task.FromResult(1).GetAwaiter();
+            public int Select(Func<int, int> map) => 1;
+            public T Echo<T>(T x) => x;
+            public int Twice() => Echo(2);
+            public virtual string Speak() => "x";
+        }
+
+        public class Counter<T> : Wolf { public static int Hits; public static T Last; }
+
+        public record Item(int Id);
+
+        public record Priced(int Id) : Item(Id) { public int Age { get; set; } public int Price { get; set; } }
+
+        public interface IStore<T> { }
+
+        public class UserStore { public int Count() => 0; }
+        """;
+
+    private const string UnnamedUses = """
+        using System;
+        using System.Collections.Generic;
+        using System.Runtime.CompilerServices;
+        using System.Threading.Tasks;
+
+        namespace Pack;
+
+        public class Fox : Wolf { }
+
+        public static class Extensions
+        {
+            public static IEnumerator<int> GetEnumerator(this Wolf w) { yield return 2; }
+            public static void Deconstruct(this Wolf w, out int a, out int b) { a = 2; b = 2; }
+            public static TaskAwaiter<int> GetAwaiter(this Wolf w) => Task.FromResult(2).GetAwaiter();
+            public static int Select(this Wolf w, Func<int, int> map) => 2;
+        }
+
+        public static class Uses
+        {
+            public static async Task<int> All()
+            {
+                var fox = new Fox();
+                foreach (var x in fox) { }
+                var (a, b) = fox;
+                var c = from x in fox select x;
+                var d = fox[0].Length;
+                return await fox + a + b + c + d + new Husky().Echo(1);
+            }
+        }
+        """;
+
+    [Fact]
+    public async Task AC133_AC135_members_run_without_being_named_are_compared_and_ordinary_generics_move()
+    {
+        using var copy = FixtureCopy.Create(TestPaths.ModernDirectory);
+        await File.WriteAllTextAsync(copy.PathOf("src", "Modern.Core", "Pack.cs"), Unnamed, Ct);
+        await File.WriteAllTextAsync(copy.PathOf("src", "Modern.Core", "Uses.cs"), UnnamedUses, Ct);
+        await File.WriteAllTextAsync(copy.PathOf("src", "Modern.Api", "Poodle.cs"), "namespace Kennel;\n\npublic class Poodle : Pack.Wolf\n{\n    public int Curls => 4;\n}\n", Ct);
+        var project = copy.PathOf("src", "Modern.Core", "Modern.Core.csproj");
+        await File.WriteAllTextAsync(project, (await File.ReadAllTextAsync(project, Ct)).Replace("</Project>", "  <ItemGroup><None Include=\"Pack.cs\" Pack=\"true\" PackagePath=\"content\" /></ItemGroup>\n</Project>", StringComparison.Ordinal), Ct);
+        await FixtureRestore.EnsureRestoredAsync(copy.PathOf("Modern.slnx"), Ct);
+        await using var harness = await McpHarness.StartAsync(copy.Root, Ct);
+        await harness.CallAsync("dotnet_workspace", new() { ["action"] = "load" }, Ct);
+        const string pull = "dotnet_pull_members_up";
+
+        await RefusedAsync(harness, pull, Pull("Husky.GetEnumerator", "Wolf"), "Pack.Extensions.GetEnumerator", "Uses.cs");
+        await RefusedAsync(harness, pull, Pull("Husky.Deconstruct", "Wolf"), "Pack.Extensions.Deconstruct", "Uses.cs");
+        await RefusedAsync(harness, pull, Pull("Husky.GetAwaiter", "Wolf"), "Pack.Extensions.GetAwaiter", "Uses.cs");
+        await RefusedAsync(harness, pull, Pull("Husky.Select", "Wolf"), "Pack.Extensions.Select", "Uses.cs");
+        await RefusedAsync(harness, pull, Pull("Husky.this[]", "Wolf"), "Pack.Root.Item(System.Int64)", "Uses.cs");
+        await RefusedAsync(harness, pull, Pull("Counter.Hits", "Wolf"), "is static in a generic type");
+        await RefusedAsync(harness, pull, Pull("Husky.Speak", "Wolf", asAbstract: true), "is virtual", "Remove virtual");
+
+        await DoneAsync(harness, pull, Pull("Husky.Echo,Twice", "Wolf"), "+    public T Echo<T>(T x) => x;");
+        await DoneAsync(harness, pull, Pull("Priced.Price", "Item"), "Priced is a record");
+
+        // Another arity is another type; an item of another kind does not compile the file.
+        await DoneAsync(harness, "dotnet_extract_interface", Extract("UserStore", "IStore"), "+public interface IStore\n");
+
+        // A base in another project, which compiles for two target frameworks, and in another namespace.
+        var poodle = await DoneAsync(harness, pull, Pull("Poodle.Curls", "Wolf", apply: true), "+    public int Curls => 4;", "new since load: none");
+        Assert.DoesNotContain("using Kennel", poodle, StringComparison.Ordinal);
+    }
 }
