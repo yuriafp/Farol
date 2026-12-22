@@ -172,6 +172,14 @@
   parameter's documentation by hand after the tool. A new parameter now takes an optional `doc`, and the param lines
   follow a removal and a reordering too. Farol does not make the text up: without a `doc` it says one is missing.
 
+- **2026-12-22, changes with dozens of callers.** Two new tasks, 47 and 93 callers, 4 runs per arm. Where the calls
+  differ, 3 of 4 runs chose `dotnet_change_signature`, and each spent fewer tokens than every baseline run. Where they
+  are uniform, no run chose it and a script did the job. So agents skip the tool where a script is enough, and I leave
+  its adoption as it is. `dotnet_build` made the larger difference: 7 of 8 Farol runs built every affected project,
+  against 2 of 8. Agents sent `doc` as a whole `<param>` element, so the tool accepts that too. A pilot also showed the
+  harness failing correct changes; its checks now run in a fresh workspace. Numbers, limits and the correction of one
+  published figure are in `evals/results/2026-12-22-many-callers-haiku.md`.
+
 ## Problem
 
 Farol has had compiler-backed refactorings since 0.2.0: rename, change signature, move type, extract method and project
@@ -323,7 +331,7 @@ root and the trusted paths.
 | Choosing the extracted method's parameters | Roslyn decides | A task or a user needs a value kept out of the parameters |
 | Text selection for the other tools that take lines | Only `dotnet_extract_method` | Front 2 or a later round shows agents miss them for the same reason |
 | Sonnet rounds | Haiku 5.5 only | Haiku's adoption differs from what users report |
-| Adoption of extract and change signature on small edits (AC-112, AC-113 not met) | Released as measured in 0.5.0 | A task with many callers shows that the tool saves tokens and agents still skip it. The hook was tested on 2026-12-22 and not shipped: it raises the choice and the cost |
+| Adoption of extract and change signature on small edits (AC-112, AC-113 not met) | Released as measured in 0.5.0 | A task with many callers shows that the tool saves tokens and agents still skip it. The hook was tested on 2026-12-22 and not shipped: it raises the choice and the cost. Measured with many callers on the same day: where the tool saved tokens, agents chose it in 3 of 4 runs |
 
 ## Open Questions
 

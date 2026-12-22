@@ -20,6 +20,8 @@ Model `claude-haiku-5-5`, Claude Code 2.1.336.
 
 AC-111 asks for either clause, so it passes on tokens.
 
+**Correction, 2026-12-22.** One of the two baseline failures, on `rd04`, is probably not real. Its check stopped on a NuGet error about a missing runtime identifier, not on the change: the checks ran in the folder where the agent had restored and built, and that could break them. The harness now checks in a fresh workspace. That run's files were not kept, so I cannot check it again and leave the table as it was. If it passed, the baseline is 29/30 and `rd04` is 3/3; the success clause still fails and the tokens do not change.
+
 | Task | Tool made for | Farol runs choosing it | Farol | Baseline | Farol tokens | Baseline tokens |
 |---|---|---:|---:|---:|---:|---:|
 | rd02-rename-folder-mapping-by-name | `dotnet_rename` | **3/3** | 3/3 | 3/3 | 276k | 879k |
@@ -109,6 +111,6 @@ Same model and Claude Code version as the 0.5.0 rounds, Farol arm. The runs with
 - After `dotnet_change_signature`, agents added the new parameter's `<param>` line by hand where the interface was documented. The tool could write it.
 - Three to five runs per task, compared with runs of another day: the direction is the same on all five tasks, the percentages are rough.
 
-I decided not to ship the hook. On edits this small, editing by hand is the cheaper choice, so choosing the tool is the wrong thing to aim for there. The tools may still pay off on changes with many callers; this set does not measure that.
+I decided not to ship the hook. On edits this small, editing by hand is the cheaper choice, so choosing the tool is the wrong thing to aim for there. The tools may still pay off on changes with many callers; this set does not measure that. A [later round](2026-12-22-many-callers-haiku.md) does.
 
 Data: `artifacts/evals/p5-refactoring-haiku` and `artifacts/evals/p5-regression-haiku`; the follow-up in `artifacts/evals/p5-why-*`, its prompts in `p5-why-tasks`; the hook in `p5-hook-*` (local).

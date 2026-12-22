@@ -1,0 +1,898 @@
+diff --git a/DNN Platform/DotNetNuke.Web.Mvc/Helpers/HtmlLinkExtensions.cs b/DNN Platform/DotNetNuke.Web.Mvc/Helpers/HtmlLinkExtensions.cs
+index fc1b43d..0a218d0 100644
+--- a/DNN Platform/DotNetNuke.Web.Mvc/Helpers/HtmlLinkExtensions.cs	
++++ b/DNN Platform/DotNetNuke.Web.Mvc/Helpers/HtmlLinkExtensions.cs	
+@@ -54,7 +54,7 @@ public static MvcHtmlString ActionLink(this DnnHtmlHelper htmlHelper, string lin
+ 
+         public static MvcHtmlString ActionLink(this DnnHtmlHelper htmlHelper, string linkText, string actionName, string controllerName, RouteValueDictionary routeValues, IDictionary<string, object> htmlAttributes)
+         {
+-            Requires.NotNullOrEmpty("linkText", linkText);
++            Requires.NotNullOrEmpty("linkText", linkText, true);
+ 
+             return MvcHtmlString.Create(GenerateLink(linkText, actionName, controllerName, routeValues, htmlAttributes, htmlHelper.ModuleContext));
+         }
+@@ -66,7 +66,7 @@ public static MvcHtmlString ActionLink(this DnnHtmlHelper htmlHelper, string lin
+ 
+         public static MvcHtmlString ActionLink(this DnnHtmlHelper htmlHelper, string linkText, string actionName, string controllerName, string protocol, string hostName, string fragment, RouteValueDictionary routeValues, IDictionary<string, object> htmlAttributes)
+         {
+-            Requires.NotNullOrEmpty("linkText", linkText);
++            Requires.NotNullOrEmpty("linkText", linkText, true);
+ 
+             return MvcHtmlString.Create(GenerateLink(linkText, actionName, controllerName, routeValues, htmlAttributes, htmlHelper.ModuleContext));
+         }
+diff --git a/DNN Platform/DotNetNuke.Web.Mvc/Routing/MvcRoutingManager.cs b/DNN Platform/DotNetNuke.Web.Mvc/Routing/MvcRoutingManager.cs
+index 3236416..171b314 100644
+--- a/DNN Platform/DotNetNuke.Web.Mvc/Routing/MvcRoutingManager.cs	
++++ b/DNN Platform/DotNetNuke.Web.Mvc/Routing/MvcRoutingManager.cs	
+@@ -73,7 +73,7 @@ public Route MapRoute(string moduleFolderName, string routeName, string url, obj
+                     "namespaces"));
+             }
+ 
+-            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName);
++            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName, true);
+ 
+             url = url.Trim('/', '\\');
+ 
+diff --git a/DNN Platform/DotNetNuke.Web.Mvc/Routing/PortalAliasMvcRouteManager.cs b/DNN Platform/DotNetNuke.Web.Mvc/Routing/PortalAliasMvcRouteManager.cs
+index ea7bc6a..3570c68 100644
+--- a/DNN Platform/DotNetNuke.Web.Mvc/Routing/PortalAliasMvcRouteManager.cs	
++++ b/DNN Platform/DotNetNuke.Web.Mvc/Routing/PortalAliasMvcRouteManager.cs	
+@@ -30,7 +30,7 @@ public PortalAliasMvcRouteManager(IPortalAliasService portalAliasService)
+         /// <inheritdoc />
+         public string GetRouteName(string moduleFolderName, string routeName, int count)
+         {
+-            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName);
++            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName, true);
+             Requires.NotNegative("count", count);
+ 
+             return moduleFolderName + "-" + routeName + "-" + count.ToString(CultureInfo.InvariantCulture);
+@@ -92,7 +92,7 @@ public RouteValueDictionary GetAllRouteValues(IPortalAliasInfo portalAliasInfo,
+         public string GetRouteUrl(string moduleFolderName, string url, int count)
+         {
+             Requires.NotNegative("count", count);
+-            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName);
++            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName, true);
+ 
+             return $"{GeneratePrefixString(count)}DesktopModules/MVC/{moduleFolderName}/{url}";
+         }
+diff --git a/DNN Platform/DotNetNuke.Web/Api/Internal/ServicesRoutingManager.cs b/DNN Platform/DotNetNuke.Web/Api/Internal/ServicesRoutingManager.cs
+index 13bb99c..3c2ca8f 100644
+--- a/DNN Platform/DotNetNuke.Web/Api/Internal/ServicesRoutingManager.cs	
++++ b/DNN Platform/DotNetNuke.Web/Api/Internal/ServicesRoutingManager.cs	
+@@ -78,7 +78,7 @@ public IList<Route> MapHttpRoute(string moduleFolderName, string routeName, stri
+                     "namespaces"));
+             }
+ 
+-            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName);
++            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName, true);
+ 
+             url = url.Trim('/', '\\');
+ 
+diff --git a/DNN Platform/DotNetNuke.Web/Api/PortalAliasRouteManager.cs b/DNN Platform/DotNetNuke.Web/Api/PortalAliasRouteManager.cs
+index 990e8a1..27e329c 100644
+--- a/DNN Platform/DotNetNuke.Web/Api/PortalAliasRouteManager.cs	
++++ b/DNN Platform/DotNetNuke.Web/Api/PortalAliasRouteManager.cs	
+@@ -46,7 +46,7 @@ public PortalAliasRouteManager(IPortalAliasService portalAliasService)
+         public static partial string GetOldRouteUrl(string moduleFolderName, string url, int count)
+         {
+             Requires.NotNegative("count", count);
+-            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName);
++            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName, true);
+ 
+             return $"{GeneratePrefixString(count)}DesktopModules/{moduleFolderName}/API/{url}";
+         }
+@@ -76,7 +76,7 @@ public static HttpRouteValueDictionary GetAllRouteValues(IPortalAliasInfo portal
+         /// <inheritdoc />
+         public string GetRouteName(string moduleFolderName, string routeName, int count)
+         {
+-            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName);
++            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName, true);
+             Requires.NotNegative("count", count);
+ 
+             return moduleFolderName + "-" + routeName + "-" + count.ToString(CultureInfo.InvariantCulture);
+@@ -115,7 +115,7 @@ public HttpRouteValueDictionary GetAllRouteValues(PortalAliasInfo portalAliasInf
+         public string GetRouteUrl(string moduleFolderName, string url, int count)
+         {
+             Requires.NotNegative("count", count);
+-            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName);
++            Requires.NotNullOrEmpty("moduleFolderName", moduleFolderName, true);
+ 
+             return $"{GeneratePrefixString(count)}API/{moduleFolderName}/{url}";
+         }
+diff --git a/DNN Platform/Library/Common/Requires.cs b/DNN Platform/Library/Common/Requires.cs
+index 59349ee..797a132 100644
+--- a/DNN Platform/Library/Common/Requires.cs	
++++ b/DNN Platform/Library/Common/Requires.cs	
+@@ -62,10 +62,11 @@ public static void NotNull(string argName, object argValue)
+         /// <summary>Determines whether the <paramref name="argValue"/> is <see langword="null"/> or empty.</summary>
+         /// <param name="argName">Name of the arg.</param>
+         /// <param name="argValue">The arg value.</param>
++        /// <param name="allowWhiteSpace">Whether a value of white space only is accepted.</param>
+         /// <exception cref="ArgumentException">When the <paramref name="argValue"/> is <see langword="null"/> or empty.</exception>
+-        public static void NotNullOrEmpty(string argName, string argValue)
++        public static void NotNullOrEmpty(string argName, string argValue, bool allowWhiteSpace)
+         {
+-            if (string.IsNullOrEmpty(argValue))
++            if (string.IsNullOrEmpty(argValue) || (!allowWhiteSpace && string.IsNullOrWhiteSpace(argValue)))
+             {
+                 throw new ArgumentException(Localization.GetExceptionMessage("ArgumentCannotBeNullOrEmpty", "The argument '{0}' cannot be null or empty.", argName), argName);
+             }
+diff --git a/DNN Platform/Library/Data/PetaPoco/PetaPocoDataContext.cs b/DNN Platform/Library/Data/PetaPoco/PetaPocoDataContext.cs
+index e0f15b2..74defb3 100644
+--- a/DNN Platform/Library/Data/PetaPoco/PetaPocoDataContext.cs	
++++ b/DNN Platform/Library/Data/PetaPoco/PetaPocoDataContext.cs	
+@@ -87,7 +87,7 @@ public PetaPocoDataContext(string connectionStringName, string tablePrefix, Dict
+         /// <param name="mappers">A <see cref="Dictionary{TKey,TValue}"/> with <see cref="FluentMapper{TModel}"/> instances for types.</param>
+         public PetaPocoDataContext(IHostSettings hostSettings, string connectionStringName, string tablePrefix, Dictionary<Type, IMapper> mappers)
+         {
+-            Requires.NotNullOrEmpty("connectionStringName", connectionStringName);
++            Requires.NotNullOrEmpty("connectionStringName", connectionStringName, true);
+ 
+             this.hostSettings = hostSettings ?? Globals.GetCurrentServiceProvider().GetRequiredService<IHostSettings>();
+ 
+diff --git a/DNN Platform/Library/Entities/Content/ContentController.cs b/DNN Platform/Library/Entities/Content/ContentController.cs
+index 1444607..8fa6fcf 100644
+--- a/DNN Platform/Library/Entities/Content/ContentController.cs	
++++ b/DNN Platform/Library/Entities/Content/ContentController.cs	
+@@ -118,7 +118,7 @@ public IQueryable<ContentItem> GetContentItems(int contentTypeId, int tabId, int
+         public IQueryable<ContentItem> GetContentItemsByTerm(string term)
+         {
+             // Argument Contract
+-            Requires.NotNullOrEmpty("term", term);
++            Requires.NotNullOrEmpty("term", term, true);
+ 
+             return CBO.FillQueryable<ContentItem>(this.dataService.GetContentItemsByTerm(term));
+         }
+@@ -210,7 +210,7 @@ public void AddMetaData(ContentItem contentItem, string name, string value)
+             // Argument Contract
+             Requires.NotNull("contentItem", contentItem);
+             Requires.PropertyNotNegative("contentItem", "ContentItemId", contentItem.ContentItemId);
+-            Requires.NotNullOrEmpty("name", name);
++            Requires.NotNullOrEmpty("name", name, true);
+ 
+             this.dataService.AddMetaData(contentItem, name, value);
+ 
+@@ -223,7 +223,7 @@ public void DeleteMetaData(ContentItem contentItem, string name, string value)
+             // Argument Contract
+             Requires.NotNull("contentItem", contentItem);
+             Requires.PropertyNotNegative("contentItem", "ContentItemId", contentItem.ContentItemId);
+-            Requires.NotNullOrEmpty("name", name);
++            Requires.NotNullOrEmpty("name", name, true);
+ 
+             this.dataService.DeleteMetaData(contentItem, name, value);
+ 
+diff --git a/DNN Platform/Library/Entities/Content/Taxonomy/TermController.cs b/DNN Platform/Library/Entities/Content/Taxonomy/TermController.cs
+index f7cc5b4..4c8f69f 100644
+--- a/DNN Platform/Library/Entities/Content/Taxonomy/TermController.cs	
++++ b/DNN Platform/Library/Entities/Content/Taxonomy/TermController.cs	
+@@ -179,7 +179,7 @@ public IQueryable<Term> GetTermsByVocabulary(int vocabularyId)
+         public IQueryable<Term> GetTermsByVocabulary(string vocabularyName)
+         {
+             // Argument Contract
+-            Requires.NotNullOrEmpty("vocabularyName", vocabularyName);
++            Requires.NotNullOrEmpty("vocabularyName", vocabularyName, true);
+ 
+             IVocabularyController vocabularyController = Util.GetVocabularyController();
+             Vocabulary vocabulary = vocabularyController.GetVocabularies()
+diff --git a/DNN Platform/Library/Entities/Controllers/HostController.cs b/DNN Platform/Library/Entities/Controllers/HostController.cs
+index 639cd4c..bd32eff 100644
+--- a/DNN Platform/Library/Entities/Controllers/HostController.cs	
++++ b/DNN Platform/Library/Entities/Controllers/HostController.cs	
+@@ -59,7 +59,7 @@ public bool GetBoolean(string key)
+         /// <inheritdoc cref="IHostSettingsService.GetBoolean(string,bool)" />
+         public bool GetBoolean(string key, bool defaultValue)
+         {
+-            Requires.NotNullOrEmpty("key", key);
++            Requires.NotNullOrEmpty("key", key, true);
+ 
+             bool retValue = false;
+             try
+@@ -99,7 +99,7 @@ public double GetDouble(string key)
+         /// <inheritdoc cref="IHostSettingsService.GetDouble(string,double)" />
+         public double GetDouble(string key, double defaultValue)
+         {
+-            Requires.NotNullOrEmpty("key", key);
++            Requires.NotNullOrEmpty("key", key, true);
+ 
+             var settings = ((IHostSettingsService)this).GetSettings();
+             if (!settings.TryGetValue(key, out var value) || !double.TryParse(value.Value, out var retValue))
+@@ -119,7 +119,7 @@ public int GetInteger(string key)
+         /// <inheritdoc cref="IHostSettingsService.GetInteger(string,int)" />
+         public int GetInteger(string key, int defaultValue)
+         {
+-            Requires.NotNullOrEmpty("key", key);
++            Requires.NotNullOrEmpty("key", key, true);
+ 
+             var settings = ((IHostSettingsService)this).GetSettings();
+             if (!settings.TryGetValue(key, out var value) || !int.TryParse(value.Value, out var retValue))
+@@ -153,8 +153,8 @@ IDictionary<string, string> IHostSettingsService.GetSettingsDictionary()
+         /// <inheritdoc cref="IHostSettingsService.GetEncryptedString" />
+         public string GetEncryptedString(string key, string passPhrase)
+         {
+-            Requires.NotNullOrEmpty("key", key);
+-            Requires.NotNullOrEmpty("passPhrase", passPhrase);
++            Requires.NotNullOrEmpty("key", key, true);
++            Requires.NotNullOrEmpty("passPhrase", passPhrase, true);
+             var cipherText = this.GetString(key);
+             var algorithmName = this.GetString(CryptographyUtils.GetAlgorithmNameSettingKey(key));
+             var algorithm = string.IsNullOrWhiteSpace(algorithmName) ? HashAlgorithmName.SHA1 : new HashAlgorithmName(algorithmName);
+@@ -170,7 +170,7 @@ public string GetString(string key)
+         /// <inheritdoc cref="IHostSettingsService.GetString(string,string)" />
+         public string GetString(string key, string defaultValue)
+         {
+-            Requires.NotNullOrEmpty("key", key);
++            Requires.NotNullOrEmpty("key", key, true);
+ 
+             var settings = ((IHostSettingsService)this).GetSettings();
+             if (!settings.TryGetValue(key, out var value) || value.Value == null)
+@@ -257,9 +257,9 @@ public void Update(string key, string value)
+         /// <inheritdoc cref="IHostSettingsService.UpdateEncryptedString" />
+         public void UpdateEncryptedString(string key, string value, string passPhrase)
+         {
+-            Requires.NotNullOrEmpty("key", key);
++            Requires.NotNullOrEmpty("key", key, true);
+             Requires.PropertyNotNull("value", value);
+-            Requires.NotNullOrEmpty("passPhrase", passPhrase);
++            Requires.NotNullOrEmpty("passPhrase", passPhrase, true);
+             var cipherText = Security.FIPSCompliant.EncryptAES(HashAlgorithmName.SHA512, value, passPhrase, HostSettings.GetHostGuid(this));
+             this.Update(key, cipherText);
+             this.Update(CryptographyUtils.GetAlgorithmNameSettingKey(key), HashAlgorithmName.SHA512.Name);
+diff --git a/DNN Platform/Library/Entities/Modules/Definitions/ModuleDefinitionController.cs b/DNN Platform/Library/Entities/Modules/Definitions/ModuleDefinitionController.cs
+index 78ca7ca..b17fc67 100644
+--- a/DNN Platform/Library/Entities/Modules/Definitions/ModuleDefinitionController.cs	
++++ b/DNN Platform/Library/Entities/Modules/Definitions/ModuleDefinitionController.cs	
+@@ -59,7 +59,7 @@ public static ModuleDefinitionInfo GetModuleDefinitionByID(int moduleDefID)
+         /// <returns>The <see cref="ModuleDefinitionInfo"/> or <see langword="null"/>.</returns>
+         public static ModuleDefinitionInfo GetModuleDefinitionByFriendlyName(string friendlyName)
+         {
+-            Requires.NotNullOrEmpty("friendlyName", friendlyName);
++            Requires.NotNullOrEmpty("friendlyName", friendlyName, true);
+ 
+             return (from kvp in GetModuleDefinitions()
+                     where kvp.Value.FriendlyName == friendlyName
+@@ -73,7 +73,7 @@ public static ModuleDefinitionInfo GetModuleDefinitionByFriendlyName(string frie
+         /// <returns>The <see cref="ModuleDefinitionInfo"/> or <see langword="null"/>.</returns>
+         public static ModuleDefinitionInfo GetModuleDefinitionByFriendlyName(string friendlyName, int desktopModuleID)
+         {
+-            Requires.NotNullOrEmpty("friendlyName", friendlyName);
++            Requires.NotNullOrEmpty("friendlyName", friendlyName, true);
+             Requires.NotNegative("desktopModuleID", desktopModuleID);
+ 
+             return (from kvp in GetModuleDefinitions()
+@@ -115,7 +115,7 @@ public static Dictionary<string, ModuleDefinitionInfo> GetModuleDefinitionsByDes
+         /// <returns>A ModuleDefinition or null if not found.</returns>
+         public static ModuleDefinitionInfo GetModuleDefinitionByDefinitionName(string definitionName, int desktopModuleID)
+         {
+-            Requires.NotNullOrEmpty("definitionName", definitionName);
++            Requires.NotNullOrEmpty("definitionName", definitionName, true);
+             Requires.NotNegative("desktopModuleID", desktopModuleID);
+ 
+             return (from kvp in GetModuleDefinitions()
+diff --git a/DNN Platform/Library/Entities/Portals/PortalController.cs b/DNN Platform/Library/Entities/Portals/PortalController.cs
+index bbab998..1d83c48 100644
+--- a/DNN Platform/Library/Entities/Portals/PortalController.cs	
++++ b/DNN Platform/Library/Entities/Portals/PortalController.cs	
+@@ -620,8 +620,8 @@ public static partial string GetEncryptedString(string settingName, int portalID
+         /// <returns>The decrypted setting value.</returns>
+         public static string GetEncryptedString(IHostSettings hostSettings, IPortalController portalController, string settingName, int portalId, string passPhrase)
+         {
+-            Requires.NotNullOrEmpty("key", settingName);
+-            Requires.NotNullOrEmpty("passPhrase", passPhrase);
++            Requires.NotNullOrEmpty("key", settingName, true);
++            Requires.NotNullOrEmpty("passPhrase", passPhrase, true);
+ 
+             var cipherText = GetPortalSetting(portalController, settingName, portalId, string.Empty);
+             var algorithmName = GetPortalSetting(portalController, CryptographyUtils.GetAlgorithmNameSettingKey(settingName), portalId, string.Empty);
+@@ -968,9 +968,9 @@ public static partial void UpdateEncryptedString(IHostSettings hostSettings, Has
+         /// <param name="passPhrase">pass phrase to allow encryption/decryption.</param>
+         public static void UpdateEncryptedString(IHostSettings hostSettings, IPortalController portalController, HashAlgorithmName hashAlgorithm, int portalId, string settingName, string settingValue, string passPhrase)
+         {
+-            Requires.NotNullOrEmpty("key", settingName);
++            Requires.NotNullOrEmpty("key", settingName, true);
+             Requires.PropertyNotNull("value", settingValue);
+-            Requires.NotNullOrEmpty("passPhrase", passPhrase);
++            Requires.NotNullOrEmpty("passPhrase", passPhrase, true);
+ 
+             var cipherText = Security.FIPSCompliant.EncryptAES(hashAlgorithm, settingValue, passPhrase, hostSettings.Guid);
+ 
+diff --git a/DNN Platform/Library/Entities/Users/Membership/MembershipPasswordController.cs b/DNN Platform/Library/Entities/Users/Membership/MembershipPasswordController.cs
+index 79c304a..ec623aa 100644
+--- a/DNN Platform/Library/Entities/Users/Membership/MembershipPasswordController.cs	
++++ b/DNN Platform/Library/Entities/Users/Membership/MembershipPasswordController.cs	
+@@ -69,7 +69,7 @@ public bool IsPasswordInHistory(int userId, int portalId, string newPassword)
+         /// <returns>true if password has not been used in users history, false otherwise.</returns>
+         public bool IsPasswordInHistory(int userId, int portalId, string newPassword, bool autoAdd)
+         {
+-            Requires.NotNullOrEmpty("newPassword", newPassword);
++            Requires.NotNullOrEmpty("newPassword", newPassword, true);
+             bool isPreviouslyUsed = false;
+             var settings = new MembershipPasswordSettings(portalId);
+             if (settings.EnablePasswordHistory)
+diff --git a/DNN Platform/Library/Entities/Users/UserController.cs b/DNN Platform/Library/Entities/Users/UserController.cs
+index 75ab9ef..4a050d5 100644
+--- a/DNN Platform/Library/Entities/Users/UserController.cs	
++++ b/DNN Platform/Library/Entities/Users/UserController.cs	
+@@ -88,8 +88,8 @@ public static int GetDuplicateEmailCount()
+         /// <param name="userId">user ID.</param>
+         public static void AddUserPortal(int portalId, int userId)
+         {
+-            Requires.NotNullOrEmpty("portalId", portalId.ToString(CultureInfo.InvariantCulture));
+-            Requires.NotNullOrEmpty("userId", userId.ToString(CultureInfo.InvariantCulture));
++            Requires.NotNullOrEmpty("portalId", portalId.ToString(CultureInfo.InvariantCulture), true);
++            Requires.NotNullOrEmpty("userId", userId.ToString(CultureInfo.InvariantCulture), true);
+ 
+             MembershipProvider.Instance().AddUserPortal(portalId, userId);
+         }
+@@ -1656,7 +1656,7 @@ public static void VerifyUser(string verificationCode)
+         /// <exception cref="DotNetNuke.Entities.Users.UserDoesNotExistException">Thrown when the user does not exist.</exception>
+         public static void VerifyUser(ICryptographyProvider cryptographyProvider, string verificationCode)
+         {
+-            Requires.NotNullOrEmpty("verificationCode", verificationCode);
++            Requires.NotNullOrEmpty("verificationCode", verificationCode, true);
+ 
+             var decryptString = cryptographyProvider.DecryptParameter(verificationCode, Config.GetDecryptionkey(), cryptographyProvider.EncryptParameterAlgorithmName);
+             var strings = decryptString.Split('-');
+diff --git a/DNN Platform/Library/Security/Membership/AspNetMembershipProvider.cs b/DNN Platform/Library/Security/Membership/AspNetMembershipProvider.cs
+index 35c6fa4..b6b4b53 100644
+--- a/DNN Platform/Library/Security/Membership/AspNetMembershipProvider.cs	
++++ b/DNN Platform/Library/Security/Membership/AspNetMembershipProvider.cs	
+@@ -209,8 +209,8 @@ public override UserInfo GetUserByAuthToken(int portalId, string userToken, stri
+         /// <inheritdoc />
+         public override void AddUserPortal(int portalId, int userId)
+         {
+-            Requires.NotNullOrEmpty("portalId", portalId.ToString(CultureInfo.InvariantCulture));
+-            Requires.NotNullOrEmpty("userId", userId.ToString(CultureInfo.InvariantCulture));
++            Requires.NotNullOrEmpty("portalId", portalId.ToString(CultureInfo.InvariantCulture), true);
++            Requires.NotNullOrEmpty("userId", userId.ToString(CultureInfo.InvariantCulture), true);
+             this.dataProvider.AddUserPortal(portalId, userId);
+         }
+ 
+@@ -218,7 +218,7 @@ public override void AddUserPortal(int portalId, int userId)
+         public override void ChangeUsername(int userId, string newUsername)
+         {
+             Requires.NotNull("userId", userId);
+-            Requires.NotNullOrEmpty("newUsername", newUsername);
++            Requires.NotNullOrEmpty("newUsername", newUsername, true);
+ 
+             var userName = PortalSecurity.Instance.InputFilter(
+                 newUsername,
+diff --git a/DNN Platform/Library/Services/Assets/AssetManager.cs b/DNN Platform/Library/Services/Assets/AssetManager.cs
+index 6a3236c..d5a3352 100644
+--- a/DNN Platform/Library/Services/Assets/AssetManager.cs	
++++ b/DNN Platform/Library/Services/Assets/AssetManager.cs	
+@@ -163,7 +163,7 @@ public IEnumerable<IFolderInfo> GetFolders(IFolderInfo parentFolder, string orde
+         /// <inheritdoc />
+         public IFileInfo RenameFile(int fileId, string newFileName)
+         {
+-            Requires.NotNullOrEmpty("newFileName", newFileName);
++            Requires.NotNullOrEmpty("newFileName", newFileName, true);
+ 
+             var filteredName = CleanDotsAtTheEndOfTheName(newFileName);
+ 
+@@ -205,7 +205,7 @@ public IFileInfo RenameFile(int fileId, string newFileName)
+         /// <inheritdoc />
+         public IFolderInfo RenameFolder(int folderId, string newFolderName)
+         {
+-            Requires.NotNullOrEmpty("newFolderName", newFolderName);
++            Requires.NotNullOrEmpty("newFolderName", newFolderName, true);
+ 
+             newFolderName = CleanDotsAtTheEndOfTheName(newFolderName);
+ 
+@@ -256,7 +256,7 @@ public IFolderInfo RenameFolder(int folderId, string newFolderName)
+         /// <inheritdoc />
+         public IFolderInfo CreateFolder(string folderName, int folderParentId, int folderMappingId, string mappedPath)
+         {
+-            Requires.NotNullOrEmpty("folderName", folderName);
++            Requires.NotNullOrEmpty("folderName", folderName, true);
+ 
+             var filterFolderName = CleanDotsAtTheEndOfTheName(folderName);
+ 
+diff --git a/DNN Platform/Library/Services/FileSystem/FileManager.cs b/DNN Platform/Library/Services/FileSystem/FileManager.cs
+index 60cbc5c..74d5132 100644
+--- a/DNN Platform/Library/Services/FileSystem/FileManager.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FileManager.cs	
+@@ -183,7 +183,7 @@ public virtual IFileInfo AddFile(IFolderInfo folder, string fileName, Stream fil
+         public virtual IFileInfo AddFile(IFolderInfo folder, string fileName, Stream fileContent, bool overwrite, bool checkPermissions, bool ignoreWhiteList, string contentType, int createdByUserID)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+ 
+             this.CheckFileAddingRestrictions(folder, fileName, checkPermissions, ignoreWhiteList);
+ 
+@@ -509,7 +509,7 @@ public virtual bool FileExists(IFolderInfo folder, string fileName)
+         public virtual bool FileExists(IFolderInfo folder, string fileName, bool retrieveUnpublishedFiles)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+ 
+             var file = this.GetFile(folder, fileName, retrieveUnpublishedFiles);
+             var existsFile = file != null;
+@@ -587,7 +587,7 @@ public virtual IFileInfo GetFile(IFolderInfo folder, string fileName)
+         /// <returns>The <see cref="DotNetNuke.Services.FileSystem.IFileInfo">IFileInfo</see> object with the metadata of the specified file.</returns>
+         public virtual IFileInfo GetFile(IFolderInfo folder, string fileName, bool retrieveUnpublishedFiles)
+         {
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             Requires.NotNull("folder", folder);
+ 
+             return this.cbo.FillObject<FileInfo>(this.dataProvider.GetFile(fileName, folder.FolderID, retrieveUnpublishedFiles));
+@@ -611,7 +611,7 @@ public virtual IFileInfo GetFile(int portalId, string relativePath)
+         /// <returns>The <see cref="DotNetNuke.Services.FileSystem.IFileInfo">IFileInfo</see> object with the metadata of the specified file.</returns>
+         public virtual IFileInfo GetFile(int portalId, string relativePath, bool retrieveUnpublishedFiles)
+         {
+-            Requires.NotNullOrEmpty("relativePath", relativePath);
++            Requires.NotNullOrEmpty("relativePath", relativePath, true);
+ 
+             var folderPath = string.Empty;
+             var separatorIndex = relativePath.LastIndexOf('/');
+@@ -818,7 +818,7 @@ public virtual IFileInfo MoveFile(IFileInfo file, IFolderInfo destinationFolder)
+         public virtual IFileInfo RenameFile(IFileInfo file, string newFileName)
+         {
+             Requires.NotNull("file", file);
+-            Requires.NotNullOrEmpty("newFileName", newFileName);
++            Requires.NotNullOrEmpty("newFileName", newFileName, true);
+ 
+             if (file.FileName == newFileName)
+             {
+diff --git a/DNN Platform/Library/Services/FileSystem/FolderManager.cs b/DNN Platform/Library/Services/FileSystem/FolderManager.cs
+index 20c78ea..df2f127 100644
+--- a/DNN Platform/Library/Services/FileSystem/FolderManager.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FolderManager.cs	
+@@ -170,7 +170,7 @@ public virtual IFolderInfo AddFolder(FolderMappingInfo folderMapping, string fol
+         /// <returns>The added folder.</returns>
+         public virtual IFolderInfo AddFolder(int portalId, string folderPath)
+         {
+-            Requires.NotNullOrEmpty("folderPath", folderPath);
++            Requires.NotNullOrEmpty("folderPath", folderPath, true);
+ 
+             folderPath = PathUtils.Instance.FormatFolderPath(folderPath);
+ 
+@@ -519,7 +519,7 @@ public virtual IFolderInfo MoveFolder(IFolderInfo folder, IFolderInfo destinatio
+         public virtual void RenameFolder(IFolderInfo folder, string newFolderName)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("newFolderName", newFolderName);
++            Requires.NotNullOrEmpty("newFolderName", newFolderName, true);
+ 
+             if (folder.FolderName.Equals(newFolderName, StringComparison.Ordinal))
+             {
+diff --git a/DNN Platform/Library/Services/FileSystem/FolderProvider.cs b/DNN Platform/Library/Services/FileSystem/FolderProvider.cs
+index 72e66c0..d84716b 100644
+--- a/DNN Platform/Library/Services/FileSystem/FolderProvider.cs	
++++ b/DNN Platform/Library/Services/FileSystem/FolderProvider.cs	
+@@ -80,7 +80,7 @@ public static string GetEncryptedSetting(ICryptographyProvider cryptographyProvi
+             Requires.NotNull(nameof(cryptographyProvider), cryptographyProvider);
+             Requires.NotNull(nameof(hostSettings), hostSettings);
+             Requires.NotNull(nameof(folderMappingSettings), folderMappingSettings);
+-            Requires.NotNullOrEmpty(nameof(settingName), settingName);
++            Requires.NotNullOrEmpty(nameof(settingName), settingName, true);
+ 
+             var encryptedValue = folderMappingSettings[settingName]?.ToString();
+             var algorithmNameKey = GetAlgorithmSettingKey(settingName);
+@@ -154,7 +154,7 @@ public virtual void AddFolder(string folderPath, FolderMappingInfo folderMapping
+         public virtual void CopyFile(string folderPath, string fileName, string newFolderPath, FolderMappingInfo folderMapping)
+         {
+             Requires.PropertyNotNull("folderPath", folderPath);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             Requires.PropertyNotNull("newFolderPath", newFolderPath);
+             Requires.NotNull("folderMapping", folderMapping);
+ 
+@@ -229,8 +229,8 @@ public virtual void MoveFile(IFileInfo file, IFolderInfo destinationFolder)
+         /// <param name="folderMapping">The folder mapping.</param>
+         public virtual void MoveFolder(string folderPath, string newFolderPath, FolderMappingInfo folderMapping)
+         {
+-            Requires.NotNullOrEmpty("folderPath", folderPath);
+-            Requires.NotNullOrEmpty("newFolderPath", newFolderPath);
++            Requires.NotNullOrEmpty("folderPath", folderPath, true);
++            Requires.NotNullOrEmpty("newFolderPath", newFolderPath, true);
+             Requires.NotNull("folderMapping", folderMapping);
+ 
+             var folderProvider = Instance(folderMapping.FolderProviderType);
+@@ -262,7 +262,7 @@ public virtual void MoveFolder(string folderPath, string newFolderPath, FolderMa
+         public partial string GetEncryptedSetting(Hashtable folderMappingSettings, string settingName)
+         {
+             Requires.NotNull(nameof(folderMappingSettings), folderMappingSettings);
+-            Requires.NotNullOrEmpty(nameof(settingName), settingName);
++            Requires.NotNullOrEmpty(nameof(settingName), settingName, true);
+ 
+             return PortalSecurity.Instance.Decrypt(Host.GUID, folderMappingSettings[settingName]?.ToString());
+         }
+diff --git a/DNN Platform/Library/Services/FileSystem/Internal/FileSecurityController.cs b/DNN Platform/Library/Services/FileSystem/Internal/FileSecurityController.cs
+index 1a62ee2..f3b8ef6 100644
+--- a/DNN Platform/Library/Services/FileSystem/Internal/FileSecurityController.cs	
++++ b/DNN Platform/Library/Services/FileSystem/Internal/FileSecurityController.cs	
+@@ -31,7 +31,7 @@ public FileSecurityController()
+         /// <inheritdoc />
+         public bool Validate(string fileName, Stream fileContent)
+         {
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             Requires.NotNull("fileContent", fileContent);
+ 
+             var extension = Path.GetExtension(fileName);
+diff --git a/DNN Platform/Library/Services/FileSystem/Providers/DatabaseFolderProvider.cs b/DNN Platform/Library/Services/FileSystem/Providers/DatabaseFolderProvider.cs
+index c14dc1f..e91da9c 100644
+--- a/DNN Platform/Library/Services/FileSystem/Providers/DatabaseFolderProvider.cs	
++++ b/DNN Platform/Library/Services/FileSystem/Providers/DatabaseFolderProvider.cs	
+@@ -78,7 +78,7 @@ public static void UpdateFileContent(int fileId, byte[] content)
+         public override void CopyFile(string folderPath, string fileName, string newFolderPath, FolderMappingInfo folderMapping)
+         {
+             Requires.PropertyNotNull("folderPath", folderPath);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             Requires.PropertyNotNull("newFolderPath", newFolderPath);
+             Requires.NotNull("folderMapping", folderMapping);
+ 
+@@ -113,7 +113,7 @@ public override void CopyFile(string folderPath, string fileName, string newFold
+         public override void AddFile(IFolderInfo folder, string fileName, Stream content)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+ 
+             this.UpdateFile(folder, fileName, content);
+         }
+@@ -178,7 +178,7 @@ public override Stream GetFileStream(IFileInfo file)
+         public override Stream GetFileStream(IFolderInfo folder, string fileName)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+ 
+             var file = FileManager.Instance.GetFile(folder, fileName, true);
+ 
+@@ -262,7 +262,7 @@ public override void UpdateFile(IFileInfo file, Stream content)
+         public override void UpdateFile(IFolderInfo folder, string fileName, Stream content)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+ 
+             var file = FileManager.Instance.GetFile(folder, fileName, true);
+ 
+diff --git a/DNN Platform/Library/Services/FileSystem/Providers/StandardFolderProvider.cs b/DNN Platform/Library/Services/FileSystem/Providers/StandardFolderProvider.cs
+index e506895..748ea23 100644
+--- a/DNN Platform/Library/Services/FileSystem/Providers/StandardFolderProvider.cs	
++++ b/DNN Platform/Library/Services/FileSystem/Providers/StandardFolderProvider.cs	
+@@ -55,7 +55,7 @@ public override bool SupportsMoveFolder
+         public override void CopyFile(string folderPath, string fileName, string newFolderPath, FolderMappingInfo folderMapping)
+         {
+             Requires.PropertyNotNull("folderPath", folderPath);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             Requires.PropertyNotNull("newFolderPath", newFolderPath);
+             Requires.NotNull("folderMapping", folderMapping);
+ 
+@@ -77,7 +77,7 @@ public override void CopyFile(string folderPath, string fileName, string newFold
+         public override void AddFile(IFolderInfo folder, string fileName, Stream content)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             Requires.NotNull("content", content);
+ 
+             this.UpdateFile(folder, fileName, content);
+@@ -181,7 +181,7 @@ public override Stream GetFileStream(IFileInfo file)
+         public override Stream GetFileStream(IFolderInfo folder, string fileName)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             return this.GetFileStreamInternal(this.GetActualPath(folder, fileName));
+         }
+ 
+@@ -292,7 +292,7 @@ public override void MoveFolder(string folderPath, string newFolderPath, FolderM
+         public override void RenameFile(IFileInfo file, string newFileName)
+         {
+             Requires.NotNull("file", file);
+-            Requires.NotNullOrEmpty("newFileName", newFileName);
++            Requires.NotNullOrEmpty("newFileName", newFileName, true);
+ 
+             if (file.FileName != newFileName)
+             {
+@@ -336,7 +336,7 @@ public override void UpdateFile(IFileInfo file, Stream content)
+         public override void UpdateFile(IFolderInfo folder, string fileName, Stream content)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             Requires.NotNull("content", content);
+ 
+             var arrData = new byte[2048];
+diff --git a/DNN Platform/Library/Services/Mobile/RedirectionController.cs b/DNN Platform/Library/Services/Mobile/RedirectionController.cs
+index 26a6fa4..2f865a3 100644
+--- a/DNN Platform/Library/Services/Mobile/RedirectionController.cs	
++++ b/DNN Platform/Library/Services/Mobile/RedirectionController.cs	
+@@ -171,7 +171,7 @@ public string GetRedirectUrl(string userAgent)
+         /// <param name="currentTabId">Current Tab ID that needs to be evaluated.</param>
+         public string GetRedirectUrl(string userAgent, int portalId, int currentTabId)
+         {
+-            Requires.NotNullOrEmpty("userAgent", userAgent);
++            Requires.NotNullOrEmpty("userAgent", userAgent, true);
+ 
+             string redirectUrl = string.Empty;
+ 
+diff --git a/DNN Platform/Library/Services/Search/Controllers/SearchControllerImpl.cs b/DNN Platform/Library/Services/Search/Controllers/SearchControllerImpl.cs
+index 0321267..f483d6e 100644
+--- a/DNN Platform/Library/Services/Search/Controllers/SearchControllerImpl.cs	
++++ b/DNN Platform/Library/Services/Search/Controllers/SearchControllerImpl.cs	
+@@ -291,7 +291,7 @@ private Tuple<int, IList<SearchResult>> GetResults(SearchQuery searchQuery)
+ 
+             if (searchQuery.SortField is SortFields.CustomStringField or SortFields.CustomNumericField or SortFields.NumericKey or SortFields.Keyword)
+             {
+-                Requires.NotNullOrEmpty("CustomSortField", searchQuery.CustomSortField);
++                Requires.NotNullOrEmpty("CustomSortField", searchQuery.CustomSortField, true);
+             }
+ 
+             var query = new BooleanQuery();
+diff --git a/DNN Platform/Library/Services/Search/IndexingProviderBase.cs b/DNN Platform/Library/Services/Search/IndexingProviderBase.cs
+index fcde0a0..67c0174 100644
+--- a/DNN Platform/Library/Services/Search/IndexingProviderBase.cs	
++++ b/DNN Platform/Library/Services/Search/IndexingProviderBase.cs	
+@@ -91,7 +91,7 @@ protected void SetLastCheckpointData(int portalId, int scheduleId, string data)
+         /// <returns>The setting key.</returns>
+         private string ScheduleItemSettingKey(int portalId, string propertyId)
+         {
+-            Requires.NotNullOrEmpty("propertyId", propertyId);
++            Requires.NotNullOrEmpty("propertyId", propertyId, true);
+             var t = this.GetType();
+             return string.Join("_", "Search", t.Name, t.FullName.GetHashCode().ToString("x8", CultureInfo.InvariantCulture), portalId.ToString(CultureInfo.InvariantCulture), propertyId);
+         }
+diff --git a/DNN Platform/Library/Services/Search/Internals/InternalSearchControllerImpl.cs b/DNN Platform/Library/Services/Search/Internals/InternalSearchControllerImpl.cs
+index b168c7b..2b6170f 100644
+--- a/DNN Platform/Library/Services/Search/Internals/InternalSearchControllerImpl.cs	
++++ b/DNN Platform/Library/Services/Search/Internals/InternalSearchControllerImpl.cs	
+@@ -415,7 +415,7 @@ private object SearchDocumentTypeDisplayNameCallBack(CacheItemArgs cacheItem)
+         private void AddSearchDocumentInternal(SearchDocument searchDocument, bool autoCommit)
+         {
+             Requires.NotNull("SearchDocument", searchDocument);
+-            Requires.NotNullOrEmpty("UniqueKey", searchDocument.UniqueKey);
++            Requires.NotNullOrEmpty("UniqueKey", searchDocument.UniqueKey, true);
+             Requires.NotNegative("SearchTypeId", searchDocument.SearchTypeId);
+             Requires.PropertyNotEqualTo("searchDocument", "SearchTypeId", searchDocument.SearchTypeId, 0);
+             Requires.PropertyNotEqualTo("searchDocument", "ModifiedTimeUtc", searchDocument.ModifiedTimeUtc.ToString(CultureInfo.InvariantCulture), DateTime.MinValue.ToString(CultureInfo.InvariantCulture));
+diff --git a/DNN Platform/Library/Services/Social/Notifications/NotificationsController.cs b/DNN Platform/Library/Services/Social/Notifications/NotificationsController.cs
+index 38e38d2..e0055be 100644
+--- a/DNN Platform/Library/Services/Social/Notifications/NotificationsController.cs	
++++ b/DNN Platform/Library/Services/Social/Notifications/NotificationsController.cs	
+@@ -234,7 +234,7 @@ where InternalMessagingController.Instance.GetMessageRecipient(notification.Noti
+         public void CreateNotificationType(NotificationType notificationType)
+         {
+             Requires.NotNull("notificationType", notificationType);
+-            Requires.NotNullOrEmpty("notificationType.Name", notificationType.Name);
++            Requires.NotNullOrEmpty("notificationType.Name", notificationType.Name, true);
+ 
+             if (notificationType.DesktopModuleId <= 0)
+             {
+@@ -352,7 +352,7 @@ public virtual NotificationType GetNotificationType(int notificationTypeId)
+         /// <inheritdoc />
+         public virtual NotificationType GetNotificationType(string name)
+         {
+-            Requires.NotNullOrEmpty("name", name);
++            Requires.NotNullOrEmpty("name", name, true);
+ 
+             var notificationTypeCacheKey = string.Format(CultureInfo.InvariantCulture, DataCache.NotificationTypesCacheKey, name);
+             var cacheItemArgs = new CacheItemArgs(notificationTypeCacheKey, DataCache.NotificationTypesTimeOut, DataCache.NotificationTypesCachePriority, name);
+@@ -370,7 +370,7 @@ public virtual NotificationTypeAction GetNotificationTypeAction(int notification
+         /// <inheritdoc />
+         public virtual NotificationTypeAction GetNotificationTypeAction(int notificationTypeId, string name)
+         {
+-            Requires.NotNullOrEmpty("name", name);
++            Requires.NotNullOrEmpty("name", name, true);
+ 
+             var notificationTypeActionCacheKey = string.Format(CultureInfo.InvariantCulture, DataCache.NotificationTypeActionsByNameCacheKey, notificationTypeId, name);
+             var cacheItemArgs = new CacheItemArgs(notificationTypeActionCacheKey, DataCache.NotificationTypeActionsTimeOut, DataCache.NotificationTypeActionsPriority, notificationTypeId, name);
+diff --git a/DNN Platform/Modules/ResourceManager/Components/LocalizationController.cs b/DNN Platform/Modules/ResourceManager/Components/LocalizationController.cs
+index 2b92cc7..940838f 100644
+--- a/DNN Platform/Modules/ResourceManager/Components/LocalizationController.cs	
++++ b/DNN Platform/Modules/ResourceManager/Components/LocalizationController.cs	
+@@ -64,8 +64,8 @@ public long GetResxTimeStamp(string resourceFile, Localization localization)
+             /// <inheritdoc />
+             public Dictionary<string, string> GetLocalizedDictionary(string resourceFile, string culture, Localization localization)
+             {
+-                Requires.NotNullOrEmpty("resourceFile", resourceFile);
+-                Requires.NotNullOrEmpty("culture", culture);
++                Requires.NotNullOrEmpty("resourceFile", resourceFile, true);
++                Requires.NotNullOrEmpty("culture", culture, true);
+ 
+                 var cacheKey = string.Format(CultureInfo.CurrentCulture, localization.ResxDataCacheKey, culture, resourceFile);
+                 if (DataCache.GetCache(cacheKey) is Dictionary<string, string> localizedDict)
+@@ -97,8 +97,8 @@ var kvp in
+             /// <inheritdoc />
+             public Dictionary<string, string> GetLocalizedDictionary(string resourceFile, string culture)
+             {
+-                Requires.NotNullOrEmpty("resourceFile", resourceFile);
+-                Requires.NotNullOrEmpty("culture", culture);
++                Requires.NotNullOrEmpty("resourceFile", resourceFile, true);
++                Requires.NotNullOrEmpty("culture", culture, true);
+ 
+                 var cacheKey = string.Format(Constants.LocalizationDataCacheKey, culture, resourceFile);
+                 var localizedDict = DataCache.GetCache(cacheKey) as Dictionary<string, string>;
+@@ -206,7 +206,7 @@ private static IEnumerable<KeyValuePair<string, string>> GetLocalizationValues(s
+ 
+             private DateTime GetLastModifiedTime(string resourceFile, string culture, Localization localization)
+             {
+-                Requires.NotNullOrEmpty("culture", culture);
++                Requires.NotNullOrEmpty("culture", culture, true);
+ 
+                 var cacheKey = string.Format(CultureInfo.CurrentCulture, localization.ResxModifiedDateCacheKey, culture);
+                 var cachedData = DataCache.GetCache(cacheKey);
+diff --git a/DNN Platform/Providers/ClientCapabilityProviders/Provider.AspNetCCP/AspNetClientCapabilityProvider.cs b/DNN Platform/Providers/ClientCapabilityProviders/Provider.AspNetCCP/AspNetClientCapabilityProvider.cs
+index 79ded9f..5361915 100644
+--- a/DNN Platform/Providers/ClientCapabilityProviders/Provider.AspNetCCP/AspNetClientCapabilityProvider.cs	
++++ b/DNN Platform/Providers/ClientCapabilityProviders/Provider.AspNetCCP/AspNetClientCapabilityProvider.cs	
+@@ -159,7 +159,7 @@ public override IClientCapability GetClientCapability(string userAgent)
+         [SuppressMessage("Microsoft.Naming", "CA1725:ParameterNamesShouldMatchBaseDeclaration", Justification = "Breaking change")]
+         public override IClientCapability GetClientCapabilityById(string deviceId)
+         {
+-            Requires.NotNullOrEmpty("deviceId", deviceId);
++            Requires.NotNullOrEmpty("deviceId", deviceId, true);
+ 
+             throw new NotImplementedException($"Can't get device capability for the id '{deviceId}'");
+         }
+diff --git a/DNN Platform/Providers/FolderProviders/Components/BaseRemoteStorageProvider.cs b/DNN Platform/Providers/FolderProviders/Components/BaseRemoteStorageProvider.cs
+index 774daad..67793e2 100644
+--- a/DNN Platform/Providers/FolderProviders/Components/BaseRemoteStorageProvider.cs	
++++ b/DNN Platform/Providers/FolderProviders/Components/BaseRemoteStorageProvider.cs	
+@@ -68,7 +68,7 @@ public override void AddFolder(string folderPath, FolderMappingInfo folderMappin
+         public override void AddFile(IFolderInfo folder, string fileName, Stream content)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             Requires.NotNull("content", content);
+ 
+             this.UpdateFile(folder, fileName, content);
+@@ -87,7 +87,7 @@ public virtual void ClearCache(int folderMappingId)
+         public override void CopyFile(string folderPath, string fileName, string newFolderPath, FolderMappingInfo folderMapping)
+         {
+             Requires.NotNull("folderPath", folderPath);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             Requires.NotNull("newFolderPath", newFolderPath);
+             Requires.NotNull("folderMapping", folderMapping);
+ 
+@@ -126,7 +126,7 @@ public override void DeleteFolder(IFolderInfo folder)
+         public override bool FileExists(IFolderInfo folder, string fileName)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+ 
+             var folderMapping = FolderMappingController.Instance.GetFolderMapping(folder.PortalID, folder.FolderMappingID);
+             var item = this.GetStorageItem(folderMapping, folder.MappedPath + fileName);
+@@ -212,7 +212,7 @@ public override Stream GetFileStream(IFileInfo file)
+         public override Stream GetFileStream(IFolderInfo folder, string fileName)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+ 
+             var folderMapping = FolderMappingController.Instance.GetFolderMapping(folder.PortalID, folder.FolderMappingID);
+ 
+@@ -278,8 +278,8 @@ public override bool IsInSync(IFileInfo file)
+         /// <inheritdoc />
+         public override void MoveFolder(string folderPath, string newFolderPath, FolderMappingInfo folderMapping)
+         {
+-            Requires.NotNullOrEmpty("folderPath", folderPath);
+-            Requires.NotNullOrEmpty("newFolderPath", newFolderPath);
++            Requires.NotNullOrEmpty("folderPath", folderPath, true);
++            Requires.NotNullOrEmpty("newFolderPath", newFolderPath, true);
+             Requires.NotNull("folderMapping", folderMapping);
+ 
+             this.MoveFolderInternal(folderMapping, folderPath, newFolderPath);
+@@ -289,7 +289,7 @@ public override void MoveFolder(string folderPath, string newFolderPath, FolderM
+         public override void RenameFile(IFileInfo file, string newFileName)
+         {
+             Requires.NotNull("file", file);
+-            Requires.NotNullOrEmpty("newFileName", newFileName);
++            Requires.NotNullOrEmpty("newFileName", newFileName, true);
+ 
+             var folderMapping = FolderMappingController.Instance.GetFolderMapping(file.PortalId, file.FolderMappingID);
+ 
+@@ -302,7 +302,7 @@ public override void RenameFile(IFileInfo file, string newFileName)
+         public override void RenameFolder(IFolderInfo folder, string newFolderName)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("newFolderName", newFolderName);
++            Requires.NotNullOrEmpty("newFolderName", newFolderName, true);
+ 
+             var folderMapping = FolderMappingController.Instance.GetFolderMapping(folder.PortalID, folder.FolderMappingID);
+             var mappedPath = folder.MappedPath;
+@@ -347,7 +347,7 @@ public override void UpdateFile(IFileInfo file, Stream content)
+         public override void UpdateFile(IFolderInfo folder, string fileName, Stream content)
+         {
+             Requires.NotNull("folder", folder);
+-            Requires.NotNullOrEmpty("fileName", fileName);
++            Requires.NotNullOrEmpty("fileName", fileName, true);
+             Requires.NotNull("content", content);
+ 
+             var folderMapping = FolderMappingController.Instance.GetFolderMapping(folder.PortalID, folder.FolderMappingID);
+@@ -400,7 +400,7 @@ protected static int GetIntegerSetting(FolderMappingInfo folderMapping, string s
+         protected static string GetSetting(FolderMappingInfo folderMapping, string settingName)
+         {
+             Requires.NotNull(nameof(folderMapping), folderMapping);
+-            Requires.NotNullOrEmpty(nameof(settingName), settingName);
++            Requires.NotNullOrEmpty(nameof(settingName), settingName, true);
+ 
+             return folderMapping.FolderMappingSettings[settingName]?.ToString();
+         }
+diff --git a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/RegisterController.cs b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/RegisterController.cs
+index bf45d5c..5afc822 100644
+--- a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/RegisterController.cs
++++ b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/RegisterController.cs
+@@ -60,7 +60,7 @@ public UserBasicDto Register(RegisterationDetails registerationDetails)
+             var username = registerationDetails.UserName;
+             var email = registerationDetails.Email;
+ 
+-            Requires.NotNullOrEmpty("email", email);
++            Requires.NotNullOrEmpty("email", email, true);
+ 
+             var disallowRegistration = !registerationDetails.IgnoreRegistrationMode &&
+                                    ((portalSettings.UserRegistration == (int)Globals.PortalRegistrationType.NoRegistration) ||
+diff --git a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Services/RolesController.cs b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Services/RolesController.cs
+index 740844a..9ff77fd 100644
+--- a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Services/RolesController.cs
++++ b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Services/RolesController.cs
+@@ -394,7 +394,7 @@ private static void Validate(RoleGroupDto role)
+ 
+         private void Validate(RoleDto role)
+         {
+-            Requires.NotNullOrEmpty("Name", role.Name);
++            Requires.NotNullOrEmpty("Name", role.Name, true);
+ 
+             if (!this.IsAdmin() && role.Id == this.PortalSettings.AdministratorRoleId)
+             {
+diff --git a/Dnn.AdminExperience/EditBar/Dnn.EditBar.UI/Controllers/LocalizationController.cs b/Dnn.AdminExperience/EditBar/Dnn.EditBar.UI/Controllers/LocalizationController.cs
+index 98f31ee..e282c1c 100644
+--- a/Dnn.AdminExperience/EditBar/Dnn.EditBar.UI/Controllers/LocalizationController.cs
++++ b/Dnn.AdminExperience/EditBar/Dnn.EditBar.UI/Controllers/LocalizationController.cs
+@@ -34,8 +34,8 @@ public string CultureName
+         /// <inheritdoc />
+         public Dictionary<string, string> GetLocalizedDictionary(string resourceFile, string culture)
+         {
+-            Requires.NotNullOrEmpty("resourceFile", resourceFile);
+-            Requires.NotNullOrEmpty("culture", culture);
++            Requires.NotNullOrEmpty("resourceFile", resourceFile, true);
++            Requires.NotNullOrEmpty("culture", culture, true);
+ 
+             var dictionary = new Dictionary<string, string>();
+             foreach (var kvp in GetLocalizationValues(resourceFile, culture).Where(kvp => !dictionary.ContainsKey(kvp.Key)))
+diff --git a/Dnn.AdminExperience/Library/Dnn.PersonaBar.Library/Controllers/LocalizationController.cs b/Dnn.AdminExperience/Library/Dnn.PersonaBar.Library/Controllers/LocalizationController.cs
+index 0eb823e..e9a4ce6 100644
+--- a/Dnn.AdminExperience/Library/Dnn.PersonaBar.Library/Controllers/LocalizationController.cs
++++ b/Dnn.AdminExperience/Library/Dnn.PersonaBar.Library/Controllers/LocalizationController.cs
+@@ -39,8 +39,8 @@ public long GetResxTimeStamp(string resourceFile, Dto.Localization localization)
+         /// <inheritdoc />
+         public Dictionary<string, string> GetLocalizedDictionary(string resourceFile, string culture, Dto.Localization localization)
+         {
+-            Requires.NotNullOrEmpty("resourceFile", resourceFile);
+-            Requires.NotNullOrEmpty("culture", culture);
++            Requires.NotNullOrEmpty("resourceFile", resourceFile, true);
++            Requires.NotNullOrEmpty("culture", culture, true);
+ 
+             var cacheKey = string.Format(CultureInfo.CurrentCulture, localization.ResxDataCacheKey, culture, resourceFile);
+             if (DataCache.GetCache(cacheKey) is Dictionary<string, string> localizedDict)
+@@ -70,8 +70,8 @@ public Dictionary<string, string> GetLocalizedDictionary(string resourceFile, st
+         /// <inheritdoc />
+         public Dictionary<string, string> GetLocalizedDictionary(string resourceFile, string culture)
+         {
+-            Requires.NotNullOrEmpty("resourceFile", resourceFile);
+-            Requires.NotNullOrEmpty("culture", culture);
++            Requires.NotNullOrEmpty("resourceFile", resourceFile, true);
++            Requires.NotNullOrEmpty("culture", culture, true);
+ 
+             var dictionary = new Dictionary<string, string>();
+             foreach (var kvp in GetLocalizationValues(resourceFile, culture).Where(kvp => !dictionary.ContainsKey(kvp.Key)))
+@@ -168,7 +168,7 @@ private static IEnumerable<KeyValuePair<string, string>> GetLocalizationValues(s
+ 
+         private static DateTime GetLastModifiedTime(string resourceFile, string culture, Dto.Localization localization)
+         {
+-            Requires.NotNullOrEmpty("culture", culture);
++            Requires.NotNullOrEmpty("culture", culture, true);
+ 
+             var cacheKey = string.Format(CultureInfo.CurrentCulture, localization.ResxModifiedDateCacheKey, culture);
+             var cachedData = DataCache.GetCache(cacheKey);

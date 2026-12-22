@@ -30,8 +30,10 @@ stand on the repository alone. Builds may take minutes in both arms (shell and M
 
 ## What is measured
 
-- **Success**: every check of the task passes. Checks are deterministic: patterns in the final reply, the content of
-  files, the files changed since the baseline, and commands (build, tests, a behavioral script) with their exit codes.
+- **Success**: every check of the task passes. The checks run in a fresh workspace that receives the files the run
+  changed, so what the agent restored or built cannot affect them. They are deterministic: patterns in the final reply,
+  the content of files, the files changed since the baseline, and commands (build, tests, a behavioral script) with
+  their exit codes.
 - **Tokens per task**: every token of every model call in the session, subagents included (input, output, cache reads
   and cache writes), from Claude Code's per-model usage.
 - Also reported: list-price cost, turns, minutes, and how many Farol-arm runs used Farol's tools at all.
@@ -96,6 +98,12 @@ change is big enough to need them. Its set follows the harder set's rules, adapt
 - **Measurement:** 3 fresh runs per arm on Haiku 5.5. The summary also says, per task, in how many Farol runs the
   agent chose the task's tool.
 
+## Changes with many callers
+
+`bc01` and `bc02` add a parameter to a DNN Platform method with 47 and 93 callers. I wrote them after the refactoring
+set, to see whether `dotnet_change_signature` pays off when a change reaches many files; there was no calibration round.
+One has calls that differ from each other, the other has uniform calls that a script can rewrite.
+
 ## Running
 
 Windows with the .NET 10 SDK, Visual Studio 2026 (DNN and the legacy fixture build with its MSBuild; the eShop
@@ -127,7 +135,7 @@ dotnet $evals run --tasks <ids> --model $haiku --concurrency 4 --out artifacts/e
 Options of `run`: `--tasks` (ids or prefixes, comma-separated), `--arms farol,baseline` (`farol-server` runs the server without the plugin's skills and hook), `--runs 3`,
 `--model claude-sonnet-5-5`, `--concurrency 2`, `--max-cost-usd`, `--keep-workspaces true`. Arms alternate within each
 round. Finished runs are kept: running again with the same `--out` resumes, which is also what to do after the usage
-limit stops a suite. Each run leaves `run.json`, the session transcript (`transcript.jsonl`) and the check output in
+limit stops a suite. Each run leaves `run.json`, the session transcript (`transcript.jsonl`), the files it changed (`changes.patch`) and the check output in
 `<out>/<task>/<arm>-<n>/`; `summary.md` aggregates them against the exit criterion. The exit code is 0 when the
 criterion is met, 1 when it is not, 2 when the suite stopped early.
 
@@ -144,3 +152,7 @@ Workspaces live under `%LOCALAPPDATA%\Farol\evals\w` and are removed after each 
   Farol arm on 6 tasks, 18 runs: `dotnet_move_type` and `dotnet_convert_project` chosen in 3 of 3 runs where they fit.
 - [2026-12-02](results/2026-12-02-skills-without-plugin-haiku.md): the server without the plugin (`--arms farol-server`)
   against the plugin on the same 6 tasks, 36 runs: both 100%, the same tokens; no run read a skill in either arm.
+- [2026-12-18](results/2026-12-18-refactoring-set-haiku.md): Haiku 5.5 on the refactoring set, 60 runs, and why two tools
+  are not chosen on small edits. Tokens −40%; four tasks of ten miss the adoption goal.
+- [2026-12-22](results/2026-12-22-many-callers-haiku.md): Haiku 5.5, two changes with 47 and 93 callers, 16 runs. 8 of 8
+  against 7 of 8, tokens −22%; Farol runs built every affected project in 7 of 8, the baseline in 2 of 8.
