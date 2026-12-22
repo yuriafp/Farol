@@ -310,6 +310,18 @@ public static class DiagnosticCheck
             projects.UnionWith(graph.GetProjectsThatTransitivelyDependOnThisProject(id));
         }
 
+        // Generated declarations that changed (a member named after a field, say) can break files that name nothing that was
+        // edited: their project is checked whole, and so are the ones that see it, all on what the generators write now.
+        foreach (var id in generated.ToList())
+        {
+            if (await GeneratedDeclarationsChangedAsync(loaded.GetProject(id), current.GetProject(id)!, cancellationToken))
+            {
+                var affected = graph.GetProjectsThatTransitivelyDependOnThisProject(id).Append(id).ToList();
+                generated.UnionWith(affected);
+                projects.UnionWith(affected);
+            }
+        }
+
         // Existing diagnostics are listed per project, so every project with a file to check is checked whole too.
         if (includeExisting)
         {
@@ -327,6 +339,26 @@ public static class DiagnosticCheck
         }
 
         return new CheckPlan([.. projects], [.. documents.Where(d => !projects.Contains(d.ProjectId))], [.. changedFiles]) { Bound = [.. documents], Generated = generated };
+    }
+
+    private static async Task<bool> GeneratedDeclarationsChangedAsync(Project? before, Project after, CancellationToken cancellationToken)
+    {
+        var old = before is null ? [] : (await before.GetSourceGeneratedDocumentsAsync(cancellationToken)).ToDictionary(d => d.Id);
+        var updated = (await after.GetSourceGeneratedDocumentsAsync(cancellationToken)).ToList();
+        if (old.Count != updated.Count)
+        {
+            return true;
+        }
+
+        foreach (var document in updated)
+        {
+            if (!old.TryGetValue(document.Id, out var atLoad) || !await SameDeclarationsAsync(atLoad, document, cancellationToken))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Edits inside bodies cannot change what other files or projects bind to; const initializers count as declarations.

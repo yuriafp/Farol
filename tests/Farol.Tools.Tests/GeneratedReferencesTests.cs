@@ -83,7 +83,7 @@ public sealed class GeneratedReferencesTests
                     {
                         var ring = bell.GetMembers().OfType<IMethodSymbol>().First(m => m.MethodKind == MethodKind.Ordinary).Name;
                         output.AddSource("Fixed.g.cs", "public static class Fixed\n{\n    public static int It() => Shops.Shop.Open();\n}\n");
-                        output.AddSource("Follows.g.cs", $"public static class Follows\n{{\n    public static int It() => Shops.Bell.{ring}();\n}}\n");
+                        output.AddSource("Follows.g.cs", $"public static class Follows\n{{\n    public static int {ring}It() => Shops.Bell.{ring}();\n}}\n");
                     }
                 });
             }
@@ -101,6 +101,7 @@ public sealed class GeneratedReferencesTests
         await File.WriteAllTextAsync(copy.PathOf("src", "Shops", "Bell.cs"), "namespace Shops;\n\npublic static class Bell\n{\n    public static int Ring() => 1;\n}\n", Ct);
         var app = copy.PathOf("src", "Greeting.App", "Greeting.App.csproj");
         await File.WriteAllTextAsync(app, (await File.ReadAllTextAsync(app, Ct)).Replace("</Project>", "  <ItemGroup>\n    <ProjectReference Include=\"..\\Shops\\Shops.csproj\" />\n  </ItemGroup>\n\n</Project>", StringComparison.Ordinal), Ct);
+        await File.WriteAllTextAsync(copy.PathOf("src", "Greeting.App", "Follower.cs"), "namespace Greeting;\n\npublic static class Follower\n{\n    public static int It() => Follows.RingIt();\n}\n", Ct);
         var solution = copy.PathOf("Generators.slnx");
         await File.WriteAllTextAsync(solution, (await File.ReadAllTextAsync(solution, Ct)).Replace("</Solution>", "  <Project Path=\"src/Shops/Shops.csproj\" />\n</Solution>", StringComparison.Ordinal), Ct);
         var build = await new LocalProcessRunner().RunAsync(
@@ -128,9 +129,17 @@ public sealed class GeneratedReferencesTests
         // The generator follows the new name: the load's output, which has the old one, is not what is checked.
         var followed = await harness.CallAsync("dotnet_rename", new() { ["symbol"] = "Bell.Ring", ["newName"] = "Chime", ["apply"] = true }, Ct);
         Assert.False(followed.IsError, followed.Text);
-        Assert.Contains("new since load: none", followed.Text, StringComparison.Ordinal);
-        var whole = await harness.CallAsync("dotnet_check", new() { ["scope"] = "project", ["project"] = "Greeting.App" }, Ct);
-        Assert.Contains("new since load: none", whole.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Follows.g.cs:", followed.Text, StringComparison.Ordinal);
+
+        // What it writes is named after the method: the file that uses that is checked too, though it names nothing edited.
+        Assert.Contains("Follower.cs:5", followed.Text, StringComparison.Ordinal);
+        Assert.Contains("CS0117", followed.Text, StringComparison.Ordinal);
+        await File.WriteAllTextAsync(copy.PathOf("src", "Greeting.App", "Follower.cs"), "namespace Greeting;\n\npublic static class Follower\n{\n    public static int It() => Follows.ChimeIt();\n}\n", Ct);
+        var whole = await Eventually.MatchesAsync(
+            async () => (await harness.CallAsync("dotnet_check", new() { ["scope"] = "project", ["project"] = "Greeting.App" }, Ct)).Text,
+            text => text.Contains("new since load: none", StringComparison.Ordinal),
+            Ct);
+        Assert.Contains("new since load: none", whole, StringComparison.Ordinal);
 
         // This one keeps the old name: the check after applying says so, though no file uses it.
         var broken = await harness.CallAsync("dotnet_rename", new() { ["symbol"] = "Shop.Open", ["newName"] = "Unlock", ["apply"] = true }, Ct);

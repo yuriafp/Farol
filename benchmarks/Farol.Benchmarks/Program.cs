@@ -5,7 +5,7 @@ using Farol.Benchmarks;
 // (AC-53 startup from the index, AC-59 dotnet_check with analyzers), and spec 006 (AC-128 dotnet_rename previews).
 // Usage: Farol.Benchmarks --corpus benchmarks/corpora/<name>.json --repo <checkout of its commit, restored>
 //        [--host <Farol.Host.dll>] [--out <directory>] [--rounds <n>]
-// Exit code: 0 every target met, 1 a target missed or a call failed, 2 bad arguments or setup.
+// Exit code: 0 every target met or a known miss within its limit, 1 another target missed or a call failed, 2 bad arguments or setup.
 
 var options = Options.Parse(args);
 if (options is null)
