@@ -16,6 +16,9 @@ namespace Farol.Tools.Tests;
 public sealed class SummaryFirstTests
 {
     private const string Root = @"C:\repo";
+
+    // The files of a diff are this machine's.
+    private static readonly string DiffRoot = OperatingSystem.IsWindows() ? Root : "/repo";
     private const string Calculator = "src/Modern.Core/Pricing/PriceCalculator.cs";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -222,7 +225,7 @@ public sealed class SummaryFirstTests
     {
         var changes = Changes(files: 12, lines: 6);
         var full = new ResponseBuilder(8000);
-        var whole = ChangeResponse.Preview(full, changes, Root, 0);
+        var whole = ChangeResponse.Preview(full, changes, DiffRoot, 0);
         Assert.Null(whole.Summary);
         Assert.Null(whole.Files);
         Assert.Equal(whole.Diff, full.ToString());
@@ -233,7 +236,7 @@ public sealed class SummaryFirstTests
         while (offset is { } from)
         {
             var text = new ResponseBuilder(400);
-            var page = ChangeResponse.Preview(text, changes, Root, from);
+            var page = ChangeResponse.Preview(text, changes, DiffRoot, from);
             Assert.StartsWith("changed lines: +72 −72 · by project: A 6 file(s) +36 −36, B 6 file(s) +36 −36", text.ToString(), StringComparison.Ordinal);
             Assert.Equal(12, page.Files!.Total);
             pages.Add(page.Diff);
@@ -251,7 +254,7 @@ public sealed class SummaryFirstTests
     public void AC117_a_file_larger_than_the_budget_is_cut_and_the_next_page_moves_on()
     {
         var text = new ResponseBuilder(200);
-        var page = ChangeResponse.Preview(text, Changes(files: 2, lines: 100), Root, 0);
+        var page = ChangeResponse.Preview(text, Changes(files: 2, lines: 100), DiffRoot, 0);
 
         Assert.Equal(1, page.Files!.NextOffset);
         Assert.Contains("more diff lines of src/F0.cs (raise maxTokens to see all)", text.ToString(), StringComparison.Ordinal);
@@ -285,7 +288,7 @@ public sealed class SummaryFirstTests
 
     private static CodeActionChanges Changes(int files, int lines) => new(
         [.. Enumerable.Range(0, files).Select(i => new FileEdit(
-            $@"C:\repo\src\F{i}.cs",
+            Path.Combine(DiffRoot, "src", $"F{i}.cs"),
             string.Concat(Enumerable.Range(0, lines).Select(l => $"old line {l} of {i}\n")),
             string.Concat(Enumerable.Range(0, lines).Select(l => $"new text {l} in {i}\n")),
             Encoding.UTF8,

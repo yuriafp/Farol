@@ -165,10 +165,12 @@ internal static partial class LoadIssuesText
         {
             foreach (var file in projectFiles.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                var name = Path.GetFileNameWithoutExtension(file);
+                // Either separator: on Linux, a project's own messages can still carry Windows paths.
+                var fileName = file[(file.LastIndexOfAny(['\\', '/']) + 1)..];
+                var name = Path.GetFileNameWithoutExtension(fileName);
                 _byText.TryAdd(file, name);
                 _byText.TryAdd(file.Replace('\\', '/'), name);
-                _byText.TryAdd(Path.GetFileName(file), name);
+                _byText.TryAdd(fileName, name);
             }
 
             _names = [.. _byText.Values.Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(n => n.Length)];

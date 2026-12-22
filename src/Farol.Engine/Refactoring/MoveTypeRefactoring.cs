@@ -1059,7 +1059,7 @@ public static class MoveTypeRefactoring
             var text = File.ReadAllText(project.FilePath);
             var item = ItemPath(Path.GetRelativePath(directory, from));
             return item.IsMatch(text)
-                ? item.Replace(text, m => m.Groups["head"].Value + Path.GetRelativePath(directory, to) + "\"", 1)
+                ? item.Replace(text, m => m.Groups["head"].Value + Include(directory, to) + "\"", 1)
                 : throw Unlisted(project, directory, from);
         }
 
@@ -1073,7 +1073,7 @@ public static class MoveTypeRefactoring
             }
 
             var element = line.Value.TrimEnd('\r', '\n');
-            var added = Regex.Replace(element, "(Include\\s*=\\s*\")[^\"]*\"", m => m.Groups[1].Value + Path.GetRelativePath(directory, path) + "\"");
+            var added = Regex.Replace(element, "(Include\\s*=\\s*\")[^\"]*\"", m => m.Groups[1].Value + Include(directory, path) + "\"");
             var lineBreak = line.Value.EndsWith("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
             return text.Insert(line.Index + line.Length, added.TrimStart('\r', '\n') + lineBreak);
         }
@@ -1131,11 +1131,16 @@ public static class MoveTypeRefactoring
             $"{project.Name} is a classic project that does not list '{Path.GetRelativePath(directory, path)}' as a one-line <Compile Include=\"...\" /> item, so Farol cannot change its files. Nothing was written.",
             "Move the type within its file (toNamespace only), or edit the project file by hand.");
 
+        // Project files are written with \, which MSBuild reads everywhere; paths on Linux come with /.
+        private static string Include(string directory, string path) => Path.GetRelativePath(directory, path).Replace('/', '\\');
+
+        private static string EitherSlash(string relative) => string.Join("[\\\\/]", relative.Split('\\', '/').Select(Regex.Escape));
+
         private static Regex ItemPath(string relative) =>
-            new($"(?<head>\\bInclude\\s*=\\s*\"){Regex.Escape(relative).Replace("\\\\", "[\\\\/]")}\"", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            new($"(?<head>\\bInclude\\s*=\\s*\"){EitherSlash(relative)}\"", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         // A whole line holding a self-closing <Compile Include="..." /> of the file.
         private static Regex ItemLine(string relative) =>
-            new($"(?m)^[ \\t]*<Compile\\s+Include\\s*=\\s*\"{Regex.Escape(relative).Replace("\\\\", "[\\\\/]")}\"\\s*/>[ \\t]*\\r?\\n", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            new($"(?m)^[ \\t]*<Compile\\s+Include\\s*=\\s*\"{EitherSlash(relative)}\"\\s*/>[ \\t]*\\r?\\n", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 }
