@@ -405,6 +405,10 @@ public static partial class ChangeSignatureRefactoring
         }
     }
 
+    // A whole <param> element, as some agents give it, counts for what it holds.
+    [System.Text.RegularExpressions.GeneratedRegex("""^<param\b[^<>]*>(?<text>(?:(?!</?param\b).)*)</param\s*>$""", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex WholeParam();
+
     // The text goes into XML: kept as given when it is well formed (it may hold <c>null</c>), escaped otherwise.
     private static string? Documentation(string? doc)
     {
@@ -413,7 +417,18 @@ public static partial class ChangeSignatureRefactoring
             return null;
         }
 
-        var text = string.Join(' ', new string([.. doc.Where(c => System.Xml.XmlConvert.IsXmlChar(c) || char.IsSurrogate(c))]).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        // Comment marks copied along with the text go too, line by line.
+        var unmarked = string.Join('\n', doc.Split('\n').Select(l => l.TrimStart()).Select(l => l.StartsWith("///", StringComparison.Ordinal) || l.StartsWith("'''", StringComparison.Ordinal) ? l[3..] : l));
+        var text = string.Join(' ', new string([.. unmarked.Where(c => System.Xml.XmlConvert.IsXmlChar(c) || char.IsSurrogate(c))]).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (WholeParam().Match(text) is { Success: true } whole)
+        {
+            text = whole.Groups["text"].Value.Trim();
+            if (text.Length == 0)
+            {
+                return null;
+            }
+        }
+
         try
         {
             _ = System.Xml.Linq.XElement.Parse($"<param>{text}</param>");

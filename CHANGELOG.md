@@ -8,7 +8,8 @@ All notable changes to Farol are recorded in this file. The format follows
 ### Added
 
 - `dotnet_change_signature` takes a `doc` for a new parameter and writes it as its `<param>` line wherever the
-  declaration, its overrides and implementations document their parameters. Without it, the response says it is missing.
+  declaration, its overrides and implementations document their parameters. Without it, the response says it is missing. The
+  text or the whole `<param>` element does.
 
 ### Fixed
 

@@ -284,11 +284,12 @@ public sealed class RefactoringToolsTests
         Assert.SkipUnless(server.Available, "Needs Windows with Visual Studio Build Tools to load the legacy fixture.");
         async Task<string> Core() => (await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs"), Ct)).ReplaceLineEndings("\n");
 
-        var parameters = Parameters(new { name = "tenant", type = "string", value = "null", doc = "The tenant, or <c>null</c> for all." }, new { name = "id" });
+        // Agents give the whole element as often as its text: either way there is one <param>.
+        var parameters = Parameters(new { name = "tenant", type = "string", value = "null", doc = "<param name=\"tenant\">The tenant, or <c>null</c> for all, unlike <paramref name=\"id\"/>.</param>" }, new { name = "id" });
         var find = await server.CallAsync("dotnet_change_signature", new(parameters) { ["symbol"] = "IOrderRepository.Find", ["apply"] = true });
         Assert.Contains("""
                     /// <summary>Finds an order.</summary>
-                    /// <param name="tenant">The tenant, or <c>null</c> for all.</param>
+                    /// <param name="tenant">The tenant, or <c>null</c> for all, unlike <paramref name="id"/>.</param>
                     /// <param name="id">
                     /// The order's id.
                     /// </param>
@@ -307,7 +308,7 @@ public sealed class RefactoringToolsTests
             """.ReplaceLineEndings("\n"), await Core(), StringComparison.Ordinal);
         Has(join, "pass doc for c to write the <param> too");
 
-        await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "from", type = "int", value = "0", doc = "Where to start." })) { ["symbol"] = "Documented.Count", ["apply"] = true });
+        await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "from", type = "int", value = "0", doc = "/// <param name='from'>\n/// Where to start.\n/// </param>" })) { ["symbol"] = "Documented.Count", ["apply"] = true });
         Assert.Contains("/// <summary>Counts.</summary>\n            /// <param name=\"from\">Where to start.</param>\n            public static int Count(int from)".Replace("            ", "        "), await Core(), StringComparison.Ordinal);
 
         var odd = await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "b" }, new { name = "a" })) { ["symbol"] = "Documented.Odd", ["apply"] = true });
