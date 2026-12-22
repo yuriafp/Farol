@@ -22,7 +22,7 @@ internal static class Report
         text.AppendLine("|---|---:|---:|---:|---:|---|---|");
         foreach (var series in run.All)
         {
-            text.AppendLine(Invariant($"| {series.Name} | {series.Samples.Count} | {Ms(series.P50)} | {Ms(series.P95)} | {Ms(series.Max)} | p95 under {Ms(series.TargetMilliseconds)} | {Verdict(series.Passed)} |"));
+            text.AppendLine(Invariant($"| {series.Name} | {series.Samples.Count} | {Ms(series.P50)} | {Ms(series.P95)} | {Ms(series.Max)} | p95 under {Ms(series.TargetMilliseconds)} | {Verdict(series)} |"));
         }
 
         text.AppendLine(Invariant($"| Peak memory of the server | | | | {Gb(run.PeakWorkingSet)} | under {Gb(BenchmarkRun.MemoryTarget)} | {Verdict(run.PeakWorkingSet < BenchmarkRun.MemoryTarget)} |"));
@@ -52,7 +52,13 @@ internal static class Report
             text.AppendLine();
         }
 
-        text.AppendLine(run.Passed ? "**AC-35, AC-53, AC-59, AC-128 and the task targets of specs 003 and 004: every target met.**" : "**AC-35, AC-53, AC-59, AC-128 and the task targets of specs 003 and 004: not met.**");
+        text.AppendLine(run.TargetsMet ? "**AC-35, AC-53, AC-59, AC-128 and the task targets of specs 003 and 004: every target met.**" : "**AC-35, AC-53, AC-59, AC-128 and the task targets of specs 003 and 004: not met.**");
+        if (run.Passed && !run.TargetsMet)
+        {
+            text.AppendLine();
+            text.AppendLine("Only the known miss is over its target (spec 006, slice 3), and within the limit that fails a run.");
+        }
+
         return text.ToString();
     }
 
@@ -76,6 +82,7 @@ internal static class Report
             ["indexWriteSeconds"] = Math.Round(run.IndexWrite.TotalSeconds, 1),
             ["peakWorkingSetBytes"] = run.PeakWorkingSet,
             ["passed"] = run.Passed,
+            ["targetsMet"] = run.TargetsMet,
             ["failures"] = new JsonArray([.. run.Failures.Select(f => (JsonNode)f)]),
             ["series"] = new JsonArray([.. run.All.Select(s => (JsonNode)new JsonObject
             {
@@ -100,12 +107,12 @@ internal static class Report
         var series = run.All;
         var results = string.Join("; ", series.Select(s => Invariant($"{s.Name} p95 {Ms(s.P95)} (target {Ms(s.TargetMilliseconds)})")))
             + Invariant($"; peak memory {Gb(run.PeakWorkingSet)}; load {run.Load.TotalSeconds:N0} s; first rename {run.FirstRename.TotalSeconds:N0} s; warm-up {run.WarmUp.TotalSeconds:N0} s; index {run.IndexWrite.TotalSeconds:N0} s; tools/list {Ms(server.ToolsListed.TotalMilliseconds)}; {Environment.ProcessorCount} logical processors.");
-        yield return Command("notice", Invariant($"AC-35, AC-53, AC-59, AC-128, specs 003 and 004 tasks on {corpus.Name}: {(run.Passed ? "met" : "not met")}"), results);
+        yield return Command("notice", Invariant($"AC-35, AC-53, AC-59, AC-128, specs 003 and 004 tasks on {corpus.Name}: {(run.TargetsMet ? "met" : "not met")}"), results);
 
         foreach (var missed in series.Where(s => s.Samples.Count > 0 && !s.Passed))
         {
             var slowest = string.Join("; ", missed.Slowest(5).Select(s => Invariant($"{s.Label} ({Ms(s.Milliseconds)})")));
-            yield return Command("error", Invariant($"Target missed on {corpus.Name}"), Invariant($"{missed.Name}: p95 {Ms(missed.P95)}, target {Ms(missed.TargetMilliseconds)}. Slowest: {slowest}."));
+            yield return Command(missed.KnownMiss ? "warning" : "error", Invariant($"Target missed on {corpus.Name}"), Invariant($"{missed.Name}: p95 {Ms(missed.P95)}, target {Ms(missed.TargetMilliseconds)}. Slowest: {slowest}."));
         }
 
         if (run.PeakWorkingSet >= BenchmarkRun.MemoryTarget)
@@ -132,6 +139,9 @@ internal static class Report
         : Invariant($"{milliseconds:N0} ms");
 
     private static string Gb(long bytes) => Invariant($"{bytes / (1024.0 * 1024 * 1024):N2} GB");
+
+    private static string Verdict(Series series) =>
+        series.KnownMiss ? Invariant($"**missed**, known: a run fails from {Ms(series.KnownMissUpTo!.Value)}") : Verdict(series.Passed);
 
     private static string Verdict(bool passed) => passed ? "pass" : "**fail**";
 
