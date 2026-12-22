@@ -64,7 +64,7 @@ To add only the server, without the plugin's skills and hook, put this in the `.
   "mcpServers": {
     "farol": {
       "command": "dotnet",
-      "args": ["dnx", "Farol.Mcp@0.5.0", "--yes"]
+      "args": ["dnx", "Farol.Mcp@0.6.0", "--yes"]
     }
   }
 }
@@ -80,7 +80,7 @@ Add the server to a `.mcp.json` next to the solution (or to `%USERPROFILE%\.mcp.
     "farol": {
       "type": "stdio",
       "command": "dotnet",
-      "args": ["dnx", "Farol.Mcp@0.5.0", "--yes"]
+      "args": ["dnx", "Farol.Mcp@0.6.0", "--yes"]
     }
   }
 }
@@ -94,7 +94,7 @@ Not yet validated for the MVP (Claude Code and Visual Studio 2026 are). The same
 
 ### Options
 
-Farol's own options go after `--`, so `dnx` doesn't read them as its own: `"args": ["dnx", "Farol.Mcp@0.5.0", "--yes", "--", "--read-only"]`. The [Configuration](#configuration) table lists them.
+Farol's own options go after `--`, so `dnx` doesn't read them as its own: `"args": ["dnx", "Farol.Mcp@0.6.0", "--yes", "--", "--read-only"]`. The [Configuration](#configuration) table lists them.
 
 ### As a .NET tool
 
