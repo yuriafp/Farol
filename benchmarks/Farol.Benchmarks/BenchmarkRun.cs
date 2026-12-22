@@ -22,6 +22,11 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
 
     public Series CheckWithAnalyzers { get; } = new("dotnet_check with analyzers after editing one file", 4000);
 
+    public Series RenamePreview { get; } = new("dotnet_rename preview", 5000, knownMissUpTo: 9000);
+
+    /// <summary>From a server's start to its first dotnet_rename preview, the load and the first compiles included; no target.</summary>
+    public TimeSpan FirstRename { get; private set; }
+
     public Series Startup { get; } = new("Server start to the first dotnet_find_symbols answer, from the index", 2000);
 
     public Series TaskCreation { get; } = new("Task created, beyond the threshold (tools/call under the tasks extension)", 200);
@@ -30,7 +35,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
 
     public Series ShortCallOverhead { get; } = new("A call that ends before the threshold: extra time under the tasks extension", 50);
 
-    public IReadOnlyList<Series> All => [SymbolQueries, FindReferences, Check, CheckWithAnalyzers, TaskCreation, TaskGet, ShortCallOverhead, Startup];
+    public IReadOnlyList<Series> All => [SymbolQueries, FindReferences, Check, CheckWithAnalyzers, RenamePreview, TaskCreation, TaskGet, ShortCallOverhead, Startup];
 
     /// <summary>From the warm-up's end until dotnet_workspace reported the index written (the calls are timed after it).</summary>
     public TimeSpan IndexWrite { get; private set; }
@@ -49,7 +54,10 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
     public const long MemoryTarget = 3L * 1024 * 1024 * 1024;
 
     public bool Passed =>
-        Failures.Count == 0 && All.All(s => s.Passed) && PeakWorkingSet < MemoryTarget;
+        Failures.Count == 0 && All.All(s => s.Passed || s.KnownMiss) && PeakWorkingSet < MemoryTarget;
+
+    /// <summary>Whether every target is met, known misses counted as the misses they are.</summary>
+    public bool TargetsMet => Passed && All.All(s => s.Passed);
 
     public async Task RunAsync(Stopwatch sinceStart, CancellationToken cancellationToken)
     {
@@ -105,6 +113,13 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
         foreach (var edit in corpus.Edits)
         {
             await TimeEditAsync(edit, analyzers: true, cancellationToken);
+        }
+
+        // Each symbol once, as with references.
+        progress.WriteLine($"Rename previews: {corpus.Renames.Count - 1}...");
+        foreach (var symbol in corpus.Renames.Skip(1))
+        {
+            await CallAsync("dotnet_rename", Rename(symbol), symbol, RenamePreview, cancellationToken);
         }
 
         await MeasureTasksAsync(cancellationToken);
@@ -213,6 +228,29 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
         }
     }
 
+    /// <summary>Spec 006, AC-128: a server started on the workspace, timed from its process start to its first rename preview.</summary>
+    public async Task MeasureFirstRenameAsync(Func<Task<FarolServer>> start, CancellationToken cancellationToken)
+    {
+        progress.WriteLine("Start to the first rename preview...");
+        await using var restarted = await start();
+        var answer = await restarted.CallAsync("dotnet_rename", Rename(corpus.Renames[0]), cancellationToken);
+        FirstRename = restarted.SinceStart;
+        if (answer.IsError || IsAmbiguous(answer.Text))
+        {
+            Failures.Add($"First rename of {corpus.Renames[0]}: {FirstLine(answer.Text)}");
+        }
+    }
+
+    private static Dictionary<string, object?> Rename(string symbol)
+    {
+        // An id may end with its parameters: M:Namespace.Type.Member(System.Int32).
+        var name = symbol.Split('(')[0];
+        return Arguments(("symbol", symbol), ("newName", name[(name.LastIndexOf('.') + 1)..] + "Renamed"));
+    }
+
+    // An ambiguous name answers with candidates instead of the call meant to be timed: fast, and not an error.
+    private static bool IsAmbiguous(string text) => text.Contains("Call again with the id", StringComparison.Ordinal);
+
     /// <summary>
     /// Waits until dotnet_workspace reports the background warm-up done: the targets are for a warm server, and on a
     /// small machine a call made meanwhile shares the processors with it.
@@ -300,8 +338,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
             return;
         }
 
-        // An ambiguous name answers with candidates instead of searching: fast, but not the call meant to be timed.
-        if (answer.Text.Contains("Call again with the id", StringComparison.Ordinal))
+        if (IsAmbiguous(answer.Text))
         {
             Failures.Add($"{label}: the name is ambiguous; name the symbol by its id in the corpus file.");
             return;

@@ -29,6 +29,7 @@ public sealed partial class ExtractMethodTool(WorkspaceManager workspaces, Serve
         [Description("Write the change and return a fresh check. Refused when Farol runs with --read-only, or when the file changed since the diff was shown.")] bool apply = false,
         [McpHeader(ToolParameters.WorkspaceHeader), Description(ToolParameters.WorkspaceDescription)] string? workspace = null,
         [Description(ToolParameters.MaxTokensDescription)] int maxTokens = TokenBudget.DefaultTokens,
+        [Description(ToolParameters.PreviewOffsetDescription)] int offset = 0,
         CancellationToken cancellationToken = default) =>
         ToolGuard.RunAsync(async () =>
         {
@@ -49,7 +50,7 @@ public sealed partial class ExtractMethodTool(WorkspaceManager workspaces, Serve
             var result = await ExtractMethodRefactoring.ComputeAsync(snapshot, document, text, startLine, endLine, name, DisplayPath.From(workspaces.RootDirectory, fullPath), cancellationToken);
             var key = $"dotnet_extract_method|{fullPath}|{text}|{startLine}|{endLine}|{name?.Trim()}";
             var response = new ResponseBuilder(maxTokens);
-            var output = await ChangeResponse.RespondAsync(ChangeRequest.For("dotnet_extract_method", key, result, apply), session, workspaces, response, cancellationToken);
+            var output = await ChangeResponse.RespondAsync(ChangeRequest.For("dotnet_extract_method", key, result, apply, offset), session, workspaces, response, cancellationToken);
             if (apply && output.Data.Mode == "applied")
             {
                 LogApplied(logger, result.Title, result.Changes.Files.Count, caller.User, caller.Origin);

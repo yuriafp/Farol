@@ -66,6 +66,17 @@
     "IAuditService",
     "IRelationService"
   ],
+  // Previewed, never applied: the first from a server's start, the others on a warm one.
+  "renames": [
+    "IIdKeyMap.GetIdForKey",
+    "ICoreScopeProvider.CreateCoreScope",
+    "IJsonSerializer.Serialize",
+    "IShortStringHelper.SplitPascalCasing",
+    "IEntityService",
+    "ILanguageService",
+    "IRuntimeState",
+    "T:Umbraco.Cms.Core.Cache.AppCaches"
+  ],
   "edits": [
     {
       "kind": "body",

@@ -11,6 +11,28 @@ using VisualBasicKind = Microsoft.CodeAnalysis.VisualBasic.SyntaxKind;
 
 namespace Farol.Engine.Refactoring;
 
+/// <summary>What to do next when a text selects nothing or too much, in the words of the tool that takes the text.</summary>
+public sealed record TextSelectionHints(string Empty, string NoMatch, string Several, string SeveralOnLine)
+{
+    public static TextSelectionHints Extract { get; } = new(
+        "Pass the code to extract as the file writes it, or startLine and endLine.",
+        "Copy the code as the file writes it (whitespace may differ), or pass startLine and endLine.",
+        "Pass startLine with the line of the occurrence to extract.",
+        "Pass a longer text that occurs once on that line, or startLine and endLine.");
+
+    public static TextSelectionHints CodeActions { get; } = new(
+        "Pass the code as the file writes it, or line.",
+        "Copy the code as the file writes it (whitespace may differ), or pass line.",
+        "Pass startLine with the line of the occurrence you mean.",
+        "Pass a longer text that occurs once on that line, or line and column.");
+
+    public static TextSelectionHints Symbol { get; } = new(
+        "Pass path:text with the code as the file writes it, or path:line.",
+        "Copy the code as the file writes it (whitespace may differ), or pass path:line.",
+        "Pass a longer text that occurs once, or path:line:column.",
+        "Pass a longer text that occurs once, or path:line:column.");
+}
+
 /// <summary>
 /// Finds code in a file by its text (spec 005): every run of whitespace in the text matches any run of whitespace in
 /// the file, Visual Basic line continuations included, and whitespace next to punctuation may be missing on either
@@ -21,13 +43,14 @@ public static class TextSelection
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>The span of <paramref name="text"/> in <paramref name="source"/>: the only occurrence, or the one that starts on <paramref name="startLine"/>.</summary>
-    public static TextSpan Find(SourceText source, string text, int? startLine, string language, string displayPath)
+    public static TextSpan Find(SourceText source, string text, int? startLine, string language, string displayPath, TextSelectionHints? hints = null)
     {
         ArgumentNullException.ThrowIfNull(source);
+        hints ??= TextSelectionHints.Extract;
         var wanted = (text ?? string.Empty).Trim();
         if (wanted.Length == 0)
         {
-            throw new FarolException(ErrorCodes.InvalidArgument, "'text' is empty.", "Pass the code to extract as the file writes it, or startLine and endLine.");
+            throw new FarolException(ErrorCodes.InvalidArgument, "The text is empty.", hints.Empty);
         }
 
         var whole = source.ToString();
@@ -38,7 +61,7 @@ public static class TextSelection
             throw new FarolException(
                 ErrorCodes.InvalidArgument,
                 $"The text matches nothing in {displayPath}.{Closest(source, wanted)}",
-                "Copy the code as the file writes it (whitespace may differ), or pass startLine and endLine.");
+                hints.NoMatch);
         }
 
         int LineOf(Match m) => source.Lines.GetLineFromPosition(m.Index).LineNumber + 1;
@@ -55,7 +78,7 @@ public static class TextSelection
                 picked.Count == 0
                     ? $"The text occurs in {displayPath} on line(s) {Lines(matches.Select(LineOf))}, not on line {line}."
                     : $"The text occurs {picked.Count} times on line {line} of {displayPath}.",
-                picked.Count == 0 ? "Pass startLine as one of those lines." : "Pass a longer text that occurs once on that line, or startLine and endLine.");
+                picked.Count == 0 ? "Pass startLine as one of those lines." : hints.SeveralOnLine);
         }
 
         if (matches.Count > 1)
@@ -63,7 +86,7 @@ public static class TextSelection
             throw new FarolException(
                 ErrorCodes.InvalidArgument,
                 $"The text occurs {matches.Count} times in {displayPath}, on lines {Lines(matches.Select(LineOf))}.",
-                "Pass startLine with the line of the occurrence to extract.");
+                hints.Several);
         }
 
         return new TextSpan(matches[0].Index, matches[0].Length);
@@ -114,6 +137,50 @@ public static class TextSelection
                 "Pass a whole expression, or whole statements of one block.");
         }
     }
+
+    /// <summary>
+    /// Why a span names no symbol, or null when it starts with a whole identifier: it is in a comment, a string or code
+    /// this target framework leaves out, something else starts there, or it covers only a part of the identifier.
+    /// </summary>
+    public static string? NoIdentifierAt(SyntaxNode root, TextSpan span)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        var position = span.Start;
+        var token = root.FindToken(position, findInsideTrivia: false);
+        if (!token.Span.Contains(position))
+        {
+            return IsComment(root.FindTrivia(position, findInsideTrivia: false))
+                ? "is in a comment"
+                : LeftOut;
+        }
+
+        if (IsStringContent(token))
+        {
+            return "is in a string";
+        }
+
+        if (token.RawKind is not ((int)CSharpKind.IdentifierToken or (int)VisualBasicKind.IdentifierToken))
+        {
+            return $"starts with `{Excerpt(token.Text)}`, which is not an identifier";
+        }
+
+        // `@value` and `[Class]` may be given without their escape.
+        var start = token.SpanStart + (token.Text[0] is '@' or '[' && position > token.SpanStart ? 1 : 0);
+        if (start != position)
+        {
+            return $"starts inside the identifier `{token.Text}`";
+        }
+
+        if (span.End < token.Span.End - (token.Text[0] == '[' ? 1 : 0))
+        {
+            return $"ends inside the identifier `{token.Text}`";
+        }
+
+        return token.Parent is CS.IdentifierNameSyntax { IsVar: true } ? "starts with `var`, which names no variable" : null;
+    }
+
+    /// <summary>The reason of <see cref="NoIdentifierAt"/> that another target framework may not have.</summary>
+    public const string LeftOut = "is in a directive, or in code that a conditional directive (#if) leaves out";
 
     /// <summary>The text shortened for a message: its first line, up to 60 characters.</summary>
     public static string Excerpt(string text)

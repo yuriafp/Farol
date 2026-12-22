@@ -2,6 +2,7 @@ using Farol.Core.Paths;
 using Farol.Core.Text;
 using Farol.Engine.Navigation;
 using Farol.Engine.Workspaces;
+using Farol.Tools.Infrastructure;
 using Microsoft.CodeAnalysis;
 
 namespace Farol.Tools.Features.Navigation;
@@ -9,6 +10,9 @@ namespace Farol.Tools.Features.Navigation;
 /// <summary>Shared rendering for navigation results: one line per symbol or hit, grouped by project.</summary>
 internal static class NavigationText
 {
+    private const int MaxCountedProjects = 8;
+    private const int MaxCountedFiles = 5;
+
     public static string Candidate(SymbolCandidate candidate, WorkspaceSnapshot snapshot, string root)
     {
         var frameworks = Frameworks(candidate, snapshot);
@@ -29,7 +33,7 @@ internal static class NavigationText
             var hit = hits[index];
             if (!string.Equals(project, hit.Project, StringComparison.Ordinal))
             {
-                if (!text.TryLine($"{hit.Project}:"))
+                if (index > start && !text.TryLine($"{hit.Project}:"))
                 {
                     break;
                 }
@@ -37,9 +41,12 @@ internal static class NavigationText
                 project = hit.Project;
             }
 
-            var frameworks = hit.TargetFrameworks.Count > 1 ? $" · {string.Join(", ", hit.TargetFrameworks)}" : string.Empty;
-            var via = hit.Via is null ? string.Empty : $" via {hit.Via}";
-            if (!text.TryLine($"- {DisplayPath.Location(root, hit.FilePath, hit.Line)} · {hit.Kind}{via}{frameworks} · {hit.Snippet}{mark?.Invoke(hit.FilePath)}"))
+            // The first hit of a page is written whatever the budget, so the next offset always moves on.
+            if (index == start)
+            {
+                text.Line($"{hit.Project}:").Line(HitLine(hit, root, mark));
+            }
+            else if (!text.TryLine(HitLine(hit, root, mark)))
             {
                 break;
             }
@@ -47,6 +54,44 @@ internal static class NavigationText
 
         text.More(hits.Count - index, ResponseBuilder.OffsetHint(index));
         return new ListWindow(start, index, hits.Count);
+    }
+
+    /// <summary>Writes the hits' counts by project and by file when the whole list does not fit the budget (spec 006, AC-118).</summary>
+    public static ReferenceCounts? CountsIfCut(ResponseBuilder text, IReadOnlyList<SourceHit> hits, string root, Func<string, string>? mark = null)
+    {
+        if (text.Fits([.. HitLines(hits, root, mark)]))
+        {
+            return null;
+        }
+
+        var counts = new ReferenceCounts(
+            Tally.Of(hits, h => h.Project, MaxCountedProjects),
+            Tally.Of(hits, h => DisplayPath.From(root, h.FilePath), MaxCountedFiles));
+        text.Line($"counts: by project {counts.ByProject} · by file {counts.ByFile}");
+        return counts;
+    }
+
+    // Every line Hits would write for the whole list, project headers included.
+    private static IEnumerable<string> HitLines(IReadOnlyList<SourceHit> hits, string root, Func<string, string>? mark)
+    {
+        string? project = null;
+        foreach (var hit in hits)
+        {
+            if (!string.Equals(project, hit.Project, StringComparison.Ordinal))
+            {
+                project = hit.Project;
+                yield return $"{hit.Project}:";
+            }
+
+            yield return HitLine(hit, root, mark);
+        }
+    }
+
+    private static string HitLine(SourceHit hit, string root, Func<string, string>? mark)
+    {
+        var frameworks = hit.TargetFrameworks.Count > 1 ? $" · {string.Join(", ", hit.TargetFrameworks)}" : string.Empty;
+        var via = hit.Via is null ? string.Empty : $" via {hit.Via}";
+        return $"- {DisplayPath.Location(root, hit.FilePath, hit.Line)} · {hit.Kind}{via}{frameworks} · {hit.Snippet}{mark?.Invoke(hit.FilePath)}";
     }
 
     private static string Frameworks(SymbolCandidate candidate, WorkspaceSnapshot snapshot)

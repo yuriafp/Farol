@@ -5,18 +5,54 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
+The first release of [spec 006](docs/specs/006-phase-6.md): leaner answers, code and symbols given by their text, and
+sooner first answers.
+
 ### Added
 
+- Symbols can be given as `path:code`: code copied from the file that starts with the name and occurs once in it, in the
+  eight tools that take a symbol. Text that is missing, repeated, or inside a comment or a string is refused with the
+  reason.
+- `dotnet_code_actions` takes `text` instead of `line` and `column`; `startLine` picks one of several matches.
+- `offset` in `dotnet_workspace`, for the rest of the load issues, and for the rest of the diff in the
+  refactoring tools and `dotnet_convert_project`.
 - `dotnet_change_signature` takes a `doc` for a new parameter and writes it as its `<param>` line wherever the
   declaration, its overrides and implementations document their parameters. Without it, the response says it is missing.
 
+### Changed
+
+- An answer that does not fit the token budget leads with what it would cut. `dotnet_workspace` groups load issues by
+  message, with counts and example projects; `dotnet_check` counts new diagnostics by id and file, and
+  `dotnet_find_references` references by project and file; the previews of the refactoring tools list the files and
+  their changed lines, then page through the diff by whole files. `apply=true` still writes all of it. An answer that
+  fits is as before, and the structured output carries the same counts.
+- The first answers of a session come sooner. Farol runs without .NET's dynamic PGO, whose counters slowed Roslyn's
+  first run: on Umbraco and DNN Platform the first `dotnet_rename` preview comes 20 to 35% sooner after the server
+  starts. `DOTNET_TieredPGO=1` in the client's configuration turns it back on.
+- `dotnet_rename` looks its references up while the rename is computed, and checks them without running the source
+  generators again. On a warm server it is still over the 5 s I aim for on Umbraco, up to 7.6 s on a 4-core machine, and
+  was in one run of five on DNN Platform. Most of it is Roslyn's own rename.
+
 ### Fixed
 
+- `dotnet_rename` no longer refuses a symbol that a source generator's output uses, `dotnet_move_type` no longer fails on
+  one, and `dotnet_change_signature` no longer tries to edit that output. The generator writes it again, and the response
+  says how many uses were left to it. In a solution loaded from a binary log, that output is a
+  file like any other, as before.
+- `dotnet_check` runs the source generators again in the projects whose generated code uses a declaration that changed, and
+  checks what they write now. Before, an error there was not reported when no other file had it.
+- A symbol that only a source generator's output declares is found by its name.
 - `dotnet_change_signature` drops the `<param>` of a removed parameter and reorders the others with the parameters.
 - `dotnet_move_type` gives a file only the usings (`Imports` in Visual Basic) the moved type uses there, instead of
   every using of its old file. They all stay when the moved code has errors or an `#if` part no target framework
   compiles, since what it needs is then unknown.
 - `dotnet_move_type` no longer leaves a blank line at the start of a file that ends up without usings.
+
+### Known limits
+
+- VS Code is not validated yet: `docs/smoke-tests.md` has the checks, which a person runs.
 
 ## [0.5.0] - 2026-12-18
 
@@ -327,7 +363,8 @@ The first alpha.
 - A Claude Code plugin: the server, a hook that checks every `.cs` and `.vb` edit, and a .NET Framework modernization
   skill.
 
-[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/yuriafp/Farol/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yuriafp/Farol/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yuriafp/Farol/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yuriafp/Farol/compare/v0.2.0...v0.3.0

@@ -33,7 +33,7 @@ internal sealed class DiagnosticBaseline
         _projects.GetOrAdd(id, key => new Lazy<Task<DiagnosticSet>>(() => Task.Run(() => ComputeAsync(_loaded.GetProject(key))))).Value.WaitAsync(cancellationToken);
 
     public Task<DiagnosticSet> DocumentAsync(DocumentId id, CancellationToken cancellationToken) =>
-        _documents.GetOrAdd(id, key => new Lazy<Task<DiagnosticSet>>(() => Task.Run(() => ComputeAsync(_loaded.GetDocument(key))))).Value.WaitAsync(cancellationToken);
+        _documents.GetOrAdd(id, key => new Lazy<Task<DiagnosticSet>>(() => Task.Run(async () => await ComputeAsync(_loaded.GetDocument(key) ?? await GeneratedAsync(key))))).Value.WaitAsync(cancellationToken);
 
     /// <summary>
     /// The analyzer diagnostics at load of files of one project, computed in one analyzer run for the files not known
@@ -126,6 +126,9 @@ internal sealed class DiagnosticBaseline
 
         return result;
     }
+
+    private async Task<Document?> GeneratedAsync(DocumentId id) =>
+        _loaded.GetProject(id.ProjectId) is { } project ? await project.GetSourceGeneratedDocumentAsync(id) : null;
 
     private static async Task<DiagnosticSet> ComputeAsync(Project? project) =>
         project is null ? DiagnosticSet.Empty : DiagnosticSet.From(await CompilerDiagnostics.ForProjectAsync(project, CancellationToken.None));

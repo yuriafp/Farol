@@ -4,6 +4,11 @@
     <!-- Lets `dnx`/global-tool users run Farol on newer runtimes without a rebuild. -->
     <RollForward>Major</RollForward>
 
+    <!-- What a session waits for is mostly Roslyn's code running for the first time, and the counters dynamic PGO adds to
+         it cost more than they give back: a session's first rename comes a quarter to a third sooner without them (spec 006,
+         slice 3). DOTNET_TieredPGO=1 in the environment turns it back on. -->
+    <TieredPGO>false</TieredPGO>
+
     <!-- A .NET tool package of type McpServer: `dnx Farol.Mcp` runs it, and nuget.org lists it as an MCP server
          (reading .mcp/server.json). -->
     <IsPackable>true</IsPackable>

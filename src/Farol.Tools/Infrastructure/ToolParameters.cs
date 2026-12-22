@@ -17,4 +17,7 @@ internal static class ToolParameters
 
     public const string OffsetDescription =
         "Skip this many results, as a cut list suggests.";
+
+    public const string PreviewOffsetDescription =
+        "Preview only: skip this many files of the diff, as a cut preview suggests; apply=true writes every file.";
 }

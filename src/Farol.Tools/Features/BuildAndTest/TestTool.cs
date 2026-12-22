@@ -28,7 +28,7 @@ public sealed partial class TestTool(WorkspaceManager workspaces, TestRunner tes
     public Task<CallToolResult> Run(
         [Description("Test project name; default: every test project.")] string? project = null,
         [Description("Only tests whose fully qualified name contains this text.")] string? filter = null,
-        [Description("Only tests that reach this symbol (name, dotted name, id or path:line), or 'changes' for the members edited since the workspace loaded.")] string? affectedBy = null,
+        [Description("Only tests that reach this symbol (name, dotted name, id, path:line or path:code), or 'changes' for the members edited since the workspace loaded.")] string? affectedBy = null,
         [Description("Build configuration. Default: Debug.")] string configuration = "Debug",
         [McpHeader(ToolParameters.WorkspaceHeader), Description(ToolParameters.WorkspaceDescription)] string? workspace = null,
         [Description(ToolParameters.MaxTokensDescription)] int maxTokens = TokenBudget.DefaultTokens,

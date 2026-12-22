@@ -36,6 +36,7 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
         [Description("Write the change, restore, reload and compare. Refused when Farol runs with --read-only, or when a file changed since the diff was shown.")] bool apply = false,
         [McpHeader(ToolParameters.WorkspaceHeader), Description(ToolParameters.WorkspaceDescription)] string? workspace = null,
         [Description(ToolParameters.MaxTokensDescription)] int maxTokens = TokenBudget.DefaultTokens,
+        [Description(ToolParameters.PreviewOffsetDescription)] int offset = 0,
         IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancellationToken = default) =>
         ToolGuard.RunAsync(async () =>
@@ -76,12 +77,12 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
 
             if (!apply)
             {
-                ChangeResponse.Remember(key, changes);
+                ChangeResponse.RememberPage(key, changes, offset, Tool, root);
                 text.Line($"preview of {title}: {files.Count} file(s), diff only — no file was changed");
                 ChangeResponse.Notes(text, conversion.Notes, []);
-                var preview = ChangeResponse.Diff(text, changes, root);
+                var preview = ChangeResponse.Preview(text, changes, root, offset);
                 text.Line("to write it: call again with the same arguments and apply=true; Farol then restores, reloads the workspace and compares the project with before.");
-                return ToolOutput.Of(text.ToString(), new ConvertOutput(title, "preview", fileItems, conversion.Notes, preview, null));
+                return ToolOutput.Of(text.ToString(), new ConvertOutput(title, "preview", fileItems, conversion.Notes, preview.Diff, null) { Summary = preview.Summary, DiffFiles = preview.Files });
             }
 
             ChangeResponse.EnsureAsPreviewed(key, changes, Tool, root);
@@ -245,7 +246,15 @@ public sealed record ConvertOutput(
     IReadOnlyList<ChangedFileItem> Files,
     IReadOnlyList<string> Notes,
     string? Diff,
-    ReloadOutput? Reload);
+    ReloadOutput? Reload)
+{
+    /// <summary>Set when a preview's diff does not fit the budget (spec 006, AC-117).</summary>
+    [Description("Set when the preview's diff does not fit the budget: its changed lines and files by project, as the text leads with them.")]
+    public PreviewSummary? Summary { get; init; }
+
+    [Description("Set when the preview is paged: the files whose diff this page shows. Pass nextOffset as offset for the rest.")]
+    public Page<string>? DiffFiles { get; init; }
+}
 
 /// <summary>The project after the restore and reload, compared with before the conversion.</summary>
 public sealed record ReloadOutput(

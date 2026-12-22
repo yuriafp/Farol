@@ -10,7 +10,7 @@ namespace Farol.Tools.Features.Workspaces;
 
 internal static class WorkspaceStatusRenderer
 {
-    public static ToolOutput<WorkspaceOutput> Render(WorkspaceSession session, ToolchainInfo toolchain, string root, bool readOnly, DateTimeOffset? indexWrittenAt = null)
+    public static ToolOutput<WorkspaceOutput> Render(WorkspaceSession session, ToolchainInfo toolchain, string root, bool readOnly, DateTimeOffset? indexWrittenAt = null, int offset = 0)
     {
         var text = new ResponseBuilder(TokenBudget.DefaultTokens);
         text.Line($"workspace: {DisplayPath.From(root, session.Target.Path)}");
@@ -62,10 +62,9 @@ internal static class WorkspaceStatusRenderer
             text.Line("mode: read-only (--read-only): writing files, building and running tests are refused");
         }
 
-        if (report is { Issues.Count: > 0 })
-        {
-            text.List("load issues", report.Issues, i => $"{i.Severity}: {DisplayPath.InText(root, i.Message)}", continuation: _ => "results for the affected projects may be incomplete");
-        }
+        var (issues, groups) = report is { Issues.Count: > 0 }
+            ? LoadIssuesText.Write(text, report.Issues, report.TargetFrameworks.Keys, root, offset)
+            : (new Page<LoadIssueItem>(0, 0, null, []), null);
 
         var state = session.State;
         var ready = state == WorkspaceState.Ready && report is not null;
@@ -86,10 +85,12 @@ internal static class WorkspaceStatusRenderer
             toolchain.DotnetSdkVersion,
             toolchain.PreferredVisualStudio is { } vs ? $"{vs.DisplayName} {vs.ShortVersion}" : null,
             readOnly,
-            report is { Issues.Count: > 0 }
-                ? Page.From(report.Issues, text.WindowOf("load issues"), i => new LoadIssueItem(i.Severity.ToString().ToLowerInvariant(), DisplayPath.InText(root, i.Message)))
-                : new Page<LoadIssueItem>(0, 0, null, []));
-        return ToolOutput.Of(text.ToString(), data with { IndexWrittenAt = (session.IndexWrittenAt ?? indexWrittenAt)?.ToString("O", CultureInfo.InvariantCulture) });
+            issues);
+        return ToolOutput.Of(text.ToString(), data with
+        {
+            IndexWrittenAt = (session.IndexWrittenAt ?? indexWrittenAt)?.ToString("O", CultureInfo.InvariantCulture),
+            LoadIssueGroups = groups,
+        });
     }
 
     private static string Utc(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC";
@@ -129,6 +130,8 @@ public sealed record WorkspaceOutput(
 {
     /// <summary>When the persistent index was written: by this server once loaded, or the one answering while the load runs.</summary>
     public string? IndexWrittenAt { get; init; }
-}
 
-public sealed record LoadIssueItem(string Severity, string Message);
+    /// <summary>Set when the load issues do not fit the budget (spec 006, AC-115).</summary>
+    [System.ComponentModel.Description("Set when the load issues do not fit the budget: the text then lists these groups instead of the issues, LoadIssues still carries the first issues, and offset pages through the groups.")]
+    public Page<LoadIssueGroupItem>? LoadIssueGroups { get; init; }
+}
