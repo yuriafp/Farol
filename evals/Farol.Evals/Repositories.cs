@@ -262,6 +262,41 @@ internal static class Git
             .Select(path => path.Trim().Trim('"').Replace('\\', '/'))
             .Where(path => path.Length > 0)];
     }
+
+    public static async Task<string> HeadAsync(string directory, CancellationToken cancellationToken)
+    {
+        var result = await TryRunAsync(directory, cancellationToken, "rev-parse", "HEAD");
+        return result.ExitCode == 0 ? result.Output.Trim() : throw new InvalidOperationException($"No commit in {directory}:\n{result.Output}");
+    }
+
+    /// <summary>
+    /// Copies every file changed since <paramref name="start"/> (committed or not, new ones included, ignored ones not) from one
+    /// workspace to another at that commit, byte for byte, and keeps the change as a patch. It stages the source's changes.
+    /// </summary>
+    public static async Task CopyChangesAsync(string source, string start, string target, string patch, CancellationToken cancellationToken)
+    {
+        await RunAsync(source, cancellationToken, "add", "-A");
+        await RunAsync(source, cancellationToken, "diff", "--cached", "--binary", "--no-renames", $"--output={Path.GetFullPath(patch)}", start);
+        var names = await TryRunAsync(source, cancellationToken, "diff", "--cached", "--no-renames", "--name-only", "-z", start);
+        if (names.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git diff failed in {source}:\n{names.Output}");
+        }
+
+        foreach (var name in names.Output.Split('\0').Select(n => n.Trim('\r', '\n')).Where(n => n.Length > 0))
+        {
+            var (from, to) = (Path.Combine(source, name), Path.Combine(target, name));
+            if (File.Exists(from))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(from, to, overwrite: true);
+            }
+            else
+            {
+                File.Delete(to);
+            }
+        }
+    }
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]
