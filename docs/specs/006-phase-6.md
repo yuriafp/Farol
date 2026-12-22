@@ -535,6 +535,29 @@
      "moved", and a field that became a property is "changed".
   6. A creation inside an expression tree is left.
 
+- 2026-12-22 — **Slice 0: the cached load is a no-go.** The corpus half of the gate ran on GitHub's `windows-2025`
+  machines, four cores that nothing else used, since this machine was never quiet. The baseline is this branch's code,
+  not a 0.5.0 build: the load and the warm-up are the same in both.
+  - **Candidate A fails.** On Umbraco the log held 3 compiler calls for 30 projects, and on DNN the load wrote two logs.
+  - **Candidate B is exact.** A record of the solution, 268 KB for DNN's 80 projects and 342 KB for Umbraco's 30, was
+    built again in 1.2 s and 2.5 s. Projects, documents, references, options, compiler diagnostics and the analyzer
+    diagnostics of the edited projects had no difference on either corpus, and no verification load differed.
+  - **It misses both start targets on both corpora.** The slowest of three runs each, from the server's start, with
+    the verification load running:
+
+    | Measure | DNN: load, cached | Umbraco: load, cached | Target |
+    |---|---|---|---|
+    | First `dotnet_check` after an edit | 30.1 s, 14.2 s (47%) | 24.1 s, 14.2 s (59%) | 40% |
+    | First `dotnet_rename` preview | 46.1 s, 32.7 s (71%) | 59.7 s, 50.8 s (85%) | 50% |
+    | Memory, with the build hosts | 1,096 MB, 1,537 MB (1.40×) | 1,449 MB, 1,368 MB (0.94×) | 1.5× |
+
+    The solution is there after 2 to 4 s, but the compiles that follow are what a first answer waits for, and they
+    share the machine with the verification load.
+  - **What I decided.** The targets were set before the measures, so I keep them: the cached load leaves 0.6.0 and goes
+    to Deferred Decisions, with AC-123 – AC-127. I had already written much of slice 3 when the numbers came; that is
+    no reason to ship it, and it stays unmerged in the local branch `cached-load-parked`. The refactorings' first-call
+    cost is still cut in slice 3, as the plan says for either outcome.
+
 ## Problem
 
 Farol answers from the compiler for legacy and modern .NET, refactors, and plans a migration. Real use on large
@@ -559,8 +582,7 @@ solutions and the open items of the last phases show four limits.
 ### In
 
 - **0.6.0.**
-  - A cached load that answers every tool at start, checked by an MSBuild load in the background. The refactorings'
-    first-call cost is measured and cut.
+  - The refactorings' first-call cost is measured and cut.
   - Summary-first answers for `dotnet_workspace`, `dotnet_check`, the write tools' previews and
     `dotnet_find_references`.
   - Code by text in `dotnet_code_actions` and in symbol arguments.
@@ -575,6 +597,7 @@ solutions and the open items of the last phases show four limits.
 
 ### Out
 
+- A cached load that answers every tool at start. It was in 0.6.0 until its gate said no-go (process log, 2026-12-22).
 - The multi-user gateway: OAuth, several users, routing between workers.
 - Refactorings other than the four above. Replacing a type's uses with the extracted interface is also out. *filled*
 - Rewriting a System.Web application into ASP.NET Core: `Program.cs`, middleware, controllers' plumbing, and the
@@ -591,7 +614,7 @@ solutions and the open items of the last phases show four limits.
   - metadata references;
   - project references;
   - analyzer and generator paths.
-- **Input stamps.** Each file below, stamped by time and size, as the index stamps files today (`IndexWriter`), not by
+- **Input stamps.** *Deferred on 2026-12-22: the gate said no-go.* Each file below, stamped by time and size, as the index stamps files today (`IndexWriter`), not by
   content:
   - the solution;
   - the project files;
@@ -605,11 +628,11 @@ solutions and the open items of the last phases show four limits.
   versions the load used, and the load's global properties. *filled*
 
   MSBuild files imported from elsewhere are not stamped. The verification load catches a change in them.
-- **Cached load.** A solution built from the compiler inputs that the last MSBuild load of the workspace recorded in
+- **Cached load.** *Deferred on 2026-12-22: the gate said no-go.* A solution built from the compiler inputs that the last MSBuild load of the workspace recorded in
   its index. It is used when every input stamp is unchanged.
   - **How the inputs are recorded.** `MSBuildWorkspace` returns a `Solution`, not the compiler's command lines. The
     mechanism is a binary log of the load's own design-time builds (candidate A), chosen on the fixtures. The corpus
-    half of the gate confirms it or reverts it; a serializer of Farol's own (candidate B) is the fallback.
+    half of the gate then failed it. Candidate B, a serializer of Farol's own, is exact but misses the start targets.
     - **The log.** `OpenSolutionAsync` takes an MSBuild logger. The workspace recognizes a binary logger by its type's
       full name, `Microsoft.Build.Logging.BinaryLogger`, and passes only its path to the out-of-process BuildHost, which
       writes the log. Farol passes a logger type of its own with that name, as it loads no MSBuild in its process; a
@@ -630,16 +653,14 @@ solutions and the open items of the last phases show four limits.
       adds them. The documentation mode is `Parse`, as `MSBuildWorkspace` sets it. Paths are normalized: the log keeps
       `targets/../` segments.
 
-    The fixture half of the go/no-go gate (Integrations) passed. The corpus half is still open, and slice 3 waits for
-    it.
   - **Analyzers and generators** are live, loaded from their recorded paths as `MSBuildWorkspaceLoader.PrepareAsync`
     loads them. A generator runs on every edit, as after an MSBuild load. `BinlogWorkspaceLoader` instead runs
     generators once and keeps their output as fixed documents; the cache must not.
   - Only MSBuild loads are cached. Heuristic and binary-log loads are fast already, or come from their own log.
     *filled*
-- **Verification load.** The MSBuild load that runs in the background after a cached load. It **agrees** when the
+- **Verification load.** *Deferred on 2026-12-22: the gate said no-go.* The MSBuild load that runs in the background after a cached load. It **agrees** when the
   projects, compiler inputs (analyzers included) and load issues match the cache, and **differs** otherwise.
-- **Unverified answer.** An answer from a cached load before its verification load has agreed. Each such answer says
+- **Unverified answer.** *Deferred on 2026-12-22: the gate said no-go.* An answer from a cached load before its verification load has agreed. Each such answer says
   so in one line.
   - A preview says when the verification is expected to end, from the last MSBuild load's time.
   - `apply=true` before then is refused at once with `workspace_not_ready`, saying how long is left. It does not
@@ -689,7 +710,7 @@ surface snapshot shows each change:
 
 | Tool or setting | Change |
 |---|---|
-| `dotnet_workspace` | New `offset`. The answer says whether the load is cached and whether its verification is running, agreed, differed or failed. |
+| `dotnet_workspace` | New `offset`. |
 | `dotnet_workspace`: load issues that fit | Listed as in 0.5.0. |
 | `dotnet_workspace`: load issues that do not fit | The text groups them by severity and by message. A message's parameters (a project, a package, a path) are abstracted. Each group has a count and at most three of the projects it names. The groups are ordered errors first, then by count, and `offset` pages through the groups. The structured `LoadIssues` page is unchanged, and a new `LoadIssueGroups` page carries the groups. |
 | `dotnet_check` | When the new diagnostics do not fit, a counts line comes first: by diagnostic id, then by file, most first. The entries follow from `offset`. `format=hook` gets the same counts line. *filled* |
@@ -700,8 +721,7 @@ surface snapshot shows each change:
 | | 1. A symbol that matches today's location form `path.cs\|vb:line[:column]` is a location, as in 0.5.0. |
 | | 2. Otherwise, a `.cs` or `.vb` path followed by `:` makes the rest the text of a text position. |
 | | 3. A markup path (`.aspx`, `.xaml`, `.cshtml` and the like) followed by `:` and text is refused, with the reason. |
-| `Farol:CachedLoad` | Default `true`. `false` neither reads nor writes cached loads. |
-| Structured output | Each change above appears in the tool's `outputSchema`: groups, counts, `nextOffset`, the cached-load state, and whether the answer is unverified. Only fields are added. |
+| Structured output | Each change above appears in the tool's `outputSchema`: groups, counts, `nextOffset`. Only fields are added. |
 
 ### 0.7.0
 
@@ -777,7 +797,7 @@ Errors use the existing codes.
 - **Writes.** Unchanged: `apply=true` of every new tool and of `dotnet_convert_project kind=target` is refused under
   `--read-only`. Paths stay inside the root and `Farol:TrustedPaths`. The annotations of the existing tools do not
   change.
-- **Cached loads.** A cached load names only files inside the trust, as the load that recorded it did. A cache that
+- **Cached loads.** *Deferred on 2026-12-22: the gate said no-go.* A cached load names only files inside the trust, as the load that recorded it did. A cache that
   names a file outside the trust as it is now is not used. *filled*
 - **HTTP.** Checks run in this order, and the first one that fails answers:
   1. A request whose `Host` is not `localhost`, `127.0.0.1` or `[::1]` with Farol's port gets 403. This guards against
@@ -793,7 +813,7 @@ Errors use the existing codes.
 
 ## Edge Cases & Failure Modes
 
-- **The cache and its stamps.**
+- **The cache and its stamps.** *Deferred on 2026-12-22: the gate said no-go.*
   - **A stamp changed.** The cache is not used, and the load is the MSBuild load as today.
   - **A source file added or deleted** since the cache, with the project files unchanged (globbing). The verification
     load differs, and replaces the cache.
@@ -808,7 +828,7 @@ Errors use the existing codes.
     is left. When the verification load differed, the next `apply=true` of that preview is refused. The reason says
     the workspace was verified with differences and the preview must be made again, which is not the "file changed"
     reason. *Review 2*
-- **`dotnet_check` across a replacement.** When the verification load replaces the cached solution, the new baseline
+- **`dotnet_check` across a replacement.** *Deferred on 2026-12-22: the gate said no-go.* When the verification load replaces the cached solution, the new baseline
   follows the rule a load follows today.
   - Every file written since the cached load started counts as changed during the load (`WrittenSince`,
     `ChangedDuringLoad`).
@@ -914,7 +934,8 @@ Errors use the existing codes.
 
 ## Non-Functional Requirements
 
-- **Cached load, on both benchmark corpora** (Umbraco CMS, DNN Platform).
+- **Speed, on both benchmark corpora** (Umbraco CMS, DNN Platform). The two start targets and the memory one were the
+  cached load's, and are deferred with it.
   - **Measured against 0.5.0.** The targets are relative to 0.5.0, which slice 0 measures on the same machine. The
     process log had no measurement of a cache, and the compiles of the warm-up stay. *Review 2*
 
@@ -936,7 +957,7 @@ Errors use the existing codes.
 
 ## Integrations
 
-- **The cached load's gate.** Slice 0 says go when two things hold:
+- **The cached load's gate.** *It said no-go on 2026-12-22 (process log).* Slice 0 says go when two things hold:
   - one of the two mechanisms rebuilds the MSBuild solution on both fixtures and both corpora:
     - the same projects, documents, references, options and analyzers;
     - no reference that matches more than one project or none;
@@ -950,7 +971,7 @@ Errors use the existing codes.
   Otherwise it says no-go. The cached load then moves to Deferred Decisions with the spike's numbers, AC-123 – AC-127
   and the cache's part of AC-128 leave 0.6.0, and the rest of 0.6.0 ships. The spike stops at whichever comes first:
   both mechanisms tried, or three working days. *Review 2*
-- **Benchmarks.** They gain the cached-load measures and a `dotnet_rename` preview, warm and from start. In 0.8.0 the
+- **Benchmarks.** They gain a `dotnet_rename` preview, warm and from start. In 0.8.0 the
   same calls run over HTTP.
 - **Evals (0.7.0).** One task per new tool or kind:
   - inline method;
@@ -1018,17 +1039,17 @@ Errors use the existing codes.
 
 ### Speed (0.6.0)
 
-- **AC-123** — Given an MSBuild load whose index was written, and a new server on unchanged input stamps, then every
+- **AC-123** — *Deferred.* Given an MSBuild load whose index was written, and a new server on unchanged input stamps, then every
   tool answers from the cached load before the MSBuild load ends, `dotnet_check` and the refactorings' previews
   included.
   - Each of those answers says it is unverified.
   - `dotnet_workspace` says the load is cached and being verified.
   - The fixture has an analyzer and a source generator: `dotnet_check analyzers=true` and the generated code answer
     as after an MSBuild load. An edit to the generator's input changes the generated code.
-- **AC-124** — Given a changed input stamp, then the cache is not used and the load is MSBuild's. The changed stamp
+- **AC-124** — *Deferred.* Given a changed input stamp, then the cache is not used and the load is MSBuild's. The changed stamp
   may be a project file, a `Directory.Build.props`, a `project.assets.json`, an `.editorconfig`, Farol's or Roslyn's
   version, the SDK version or the global properties.
-- **AC-125** — Given a verification load that agrees, then the cached solution stays, `dotnet_workspace` says it was
+- **AC-125** — *Deferred.* Given a verification load that agrees, then the cached solution stays, `dotnet_workspace` says it was
   verified, and answers stop saying they are unverified.
 
   The structured output's verification state is `agreed`.
@@ -1038,10 +1059,10 @@ Errors use the existing codes.
   - in a session, the first answer of each tool after the replacement says so, and that tool's later answers do not;
   - `dotnet_check` reports no diagnostic as new that existed before the edit;
   - an error introduced by an edit made while the cache answered is still reported as new.
-- **AC-126** — Given `apply=true` while the verification runs, then it is refused at once with `workspace_not_ready`,
+- **AC-126** — *Deferred.* Given `apply=true` while the verification runs, then it is refused at once with `workspace_not_ready`,
   saying how long is left. Given a verification that differed, then the next `apply=true` of an earlier preview is
   refused with the reason that the workspace was verified with differences.
-- **AC-127** — Given the cases below, then the load answers as an MSBuild load does, and no cache is used:
+- **AC-127** — *Deferred.* Given the cases below, then the load answers as an MSBuild load does, and no cache is used:
   - a cache that cannot be read: it is deleted;
   - a cache that names a file outside the trust as it is now;
   - `Farol:CachedLoad=false`;
@@ -1052,12 +1073,10 @@ Errors use the existing codes.
   Given a verification load that fails, then the cached solution stays, the state is `failed`, and `dotnet_workspace`
   reports the failure.
 - **AC-128** — Given the benchmarks of 0.6.0, then on both corpora:
-  - the cached-load targets are met against slice 0's measures of 0.5.0, with the verification load running;
-  - the warm rename preview meets the target slice 0 logged;
-  - the memory sum is within the NFR;
+  - the warm rename preview meets the target logged before slice 3;
   - every earlier target still holds.
 
-  If the gate said no-go, only the warm rename preview and the earlier targets apply.
+  The cached load's targets left with it, as its gate said no-go.
 
 ### VS Code (0.6.0)
 
@@ -1202,6 +1221,7 @@ Errors use the existing codes.
 | Replacing a type's uses with an extracted interface | The interface only | A task or a user needs it |
 | Inline a method called from other types | Refused, naming the call | A task or a user needs it |
 | Pull members up in Visual Basic | Refused | Roslyn ships a VB provider |
+| The cached load, with AC-123 – AC-127 | Every start waits for the MSBuild load, and the index answers navigation meanwhile | The compiles after a load get cheaper: the prototype is then measured against the same targets |
 | Caching heuristic and binary-log loads | Only MSBuild loads | A heuristic load on a large solution is measured over 10 s |
 | ASP.NET Core application rewrite, and the MVC to ASP.NET Core map | Obsoletions with a same-meaning replacement only | A project already rebuilt on ASP.NET Core is in an eval task |
 

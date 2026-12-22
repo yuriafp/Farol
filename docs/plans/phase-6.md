@@ -6,20 +6,21 @@ logged in the spec. The phase ships in three releases, one per group, each after
 
 | # | Slice | Acceptance criteria | Release | Status |
 |---|---|---|---|---|
-| 0 | Spikes, logged in the spec (list below), with the cached load's go/no-go gate and 0.5.0's measures on both corpora | — | — | in progress: options services, the SDK over HTTP, candidate A on the fixtures and VS Code done; the corpora wait for a quiet machine |
-| 1 | Leaner answers: grouped load issues and `offset` in `dotnet_workspace`; counts first in `dotnet_check` and `dotnet_find_references`; summary-first previews with `offset` for the tools that share `ChangeResponse`; the structured output to match | AC-115 – AC-119 | 0.6.0 | done (2026-12-21), local commit; CI not run yet |
-| 2 | Text selection: `text` in `dotnet_code_actions`; `path:text` in the symbol arguments | AC-120 – AC-122 | 0.6.0 | done (2026-12-21), local commit; CI not run yet |
-| 3 | **Blocked until slice 0's corpus half has run.** Cached load, if the gate said go: the mechanism slice 0 chose, the solution built on unchanged stamps with live analyzers and generators, the verification load in the background, unverified answers, `apply` refused until verified, the `dotnet_check` baseline across a replacement. Either way, the refactorings' first-call cost that slice 0 found is cut | AC-123 – AC-127 | 0.6.0 | not started |
-| 4 | Exit and release 0.6.0: benchmarks with the cached load and the rename preview; VS Code smoke tests; version, CHANGELOG, READMEs, wiki, `server.json`, surface snapshot | AC-128 – AC-130 | 0.6.0 | not started |
-| 5 | `dotnet_inline_method` and `dotnet_introduce` (variable, parameter), C# and VB | AC-131, AC-132, AC-134, AC-136 | 0.7.0 | done (2026-12-21), local commit; CI not run yet |
-| 6 | `dotnet_extract_interface` (C# and VB) and `dotnet_pull_members_up` (C#), new files in classic projects | AC-133, AC-135, AC-136 | 0.7.0 | done (2026-12-21), local commit; CI not run yet |
-| 7 | Retarget (`dotnet_convert_project kind=target`) and `dotnet_appsettings` | AC-137, AC-138 | 0.7.0 | done (2026-12-22), local commit; CI not run yet |
-| 8 | `dotnet_upgrade_package`, and `dotnet_replace_api` with its first catalog (obsoletions confirmed against `net462`, `net48` and `net10.0`); the skills, server instructions and `upgrade_package` prompt follow | AC-139, AC-140 | 0.7.0 | done (2026-12-22), local commit; CI not run yet |
+| 0 | Spikes, logged in the spec (list below), with the cached load's go/no-go gate and 0.5.0's measures on both corpora | — | — | done (2026-12-22): the cached load is a no-go |
+| 1 | Leaner answers: grouped load issues and `offset` in `dotnet_workspace`; counts first in `dotnet_check` and `dotnet_find_references`; summary-first previews with `offset` for the tools that share `ChangeResponse`; the structured output to match | AC-115 – AC-119 | 0.6.0 | done (2026-12-21); CI green on Windows and Linux |
+| 2 | Text selection: `text` in `dotnet_code_actions`; `path:text` in the symbol arguments | AC-120 – AC-122 | 0.6.0 | done (2026-12-21); CI green on Windows and Linux |
+| 3 | The refactorings' first-call cost, found by profile, is cut. The cached load left this slice: its gate said no-go on 2026-12-22 (spec, process log) | AC-123 – AC-127 deferred | 0.6.0 | in progress |
+| 4 | Exit and release 0.6.0: benchmarks with the rename preview; VS Code smoke tests; version, CHANGELOG, READMEs, wiki, `server.json`, surface snapshot | AC-128 – AC-130 | 0.6.0 | not started |
+| 5 | `dotnet_inline_method` and `dotnet_introduce` (variable, parameter), C# and VB | AC-131, AC-132, AC-134, AC-136 | 0.7.0 | done (2026-12-21); CI green on Windows and Linux |
+| 6 | `dotnet_extract_interface` (C# and VB) and `dotnet_pull_members_up` (C#), new files in classic projects | AC-133, AC-135, AC-136 | 0.7.0 | done (2026-12-21); CI green on Windows and Linux |
+| 7 | Retarget (`dotnet_convert_project kind=target`) and `dotnet_appsettings` | AC-137, AC-138 | 0.7.0 | done (2026-12-22); CI green on Windows and Linux |
+| 8 | `dotnet_upgrade_package`, and `dotnet_replace_api` with its first catalog (obsoletions confirmed against `net462`, `net48` and `net10.0`); the skills, server instructions and `upgrade_package` prompt follow | AC-139, AC-140 | 0.7.0 | done (2026-12-22); CI green on Windows and Linux |
 | 9 | Exit and release 0.7.0: nine eval tasks, validated, 3 runs per arm on Haiku 5.5; V1–V6 by a person; version and docs | AC-141, AC-142 | 0.7.0 | not started |
 | 10 | HTTP transport: `--http`, loopback, port `0` and its URL file, the token and its file, the `Host`, `Origin` and token checks in that order, tasks per session | AC-143 – AC-147 | 0.8.0 | not started |
 | 11 | Exit and release 0.8.0: tasks end to end over HTTP in CI, the HTTP benchmark, smoke tests with a client over HTTP, version and docs | AC-148, AC-149 | 0.8.0 | not started |
 
-The eval round of slice 9, publishing each release and pushing the branch wait for the maintainer.
+On 2026-12-22 I cleared the pushes, the releases and the eval round of this phase in advance. V1–V6, the VS Code checks
+and the push to NuGet are still done by a person.
 
 ## Slice 0, the spikes
 
@@ -62,6 +63,6 @@ The eval round of slice 9, publishing each release and pushing the branch wait f
 
 The spikes come first, because they decide slice 3's mechanism and targets, slice 6's approach and slice 10's SDK
 version. Leaner answers (1) and text selection (2) are small and independent, and do not wait on the cache's gate.
-The cached load (3) is the largest change of 0.6.0, and a no-go leaves 0.6.0 without it. The refactorings (5, 6)
+The cached load was the largest change of 0.6.0, and its no-go leaves 0.6.0 without it. The refactorings (5, 6)
 come before modernization (7, 8), whose tools reuse their preview and apply path. The eval round (9) needs every 0.7.0
 tool. HTTP (10, 11) is last, as its own release.
