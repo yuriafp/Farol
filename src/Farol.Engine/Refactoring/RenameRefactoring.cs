@@ -64,8 +64,20 @@ public static partial class RenameRefactoring
         var options = new SymbolRenameOptions(RenameOverloads: false, RenameInStrings: false, RenameInComments: false, RenameFile: false);
 
         // The check below needs the references as they were, which do not wait for the rename.
-        var references = Task.Run(() => SymbolFinder.FindReferencesAsync(symbol, solution, cancellationToken), cancellationToken);
-        var renamed = await Renamer.RenameSymbolAsync(solution, symbol, options, newName, cancellationToken);
+        using var searching = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var references = Task.Run(() => SymbolFinder.FindReferencesAsync(symbol, solution, searching.Token), searching.Token);
+        Solution renamed;
+        try
+        {
+            renamed = await Renamer.RenameSymbolAsync(solution, symbol, options, newName, cancellationToken);
+        }
+        catch
+        {
+            await searching.CancelAsync();
+            await ((Task)references).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            throw;
+        }
+
         var broken = await RebindingProblemsAsync(solution, renamed, symbol, await references, oldName, newName, root, cancellationToken);
         if (broken.Count > 0)
         {

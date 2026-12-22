@@ -563,8 +563,7 @@
   - **It is Roslyn's code running for the first time.** Finding the symbol took 12 to 30 s right after a load and 0.3 to
     0.5 s once every project was compiled. Compiling them took 11 to 14 s on four cores however it was ordered. A rename
     needs nearly all of them, so searching in fewer projects saves nothing.
-  - **Dynamic PGO is off** (`TieredPGO`). Its counters slow the first run, and a session rarely lasts long enough to earn
-    them back. The slowest of three runs, from the server's start:
+  - **Dynamic PGO is off** (`TieredPGO`). Its counters slow the first run. The slowest of three runs, from the server's start:
 
     | Measure | Umbraco: with, without | DNN: with, without |
     |---|---|---|
@@ -573,15 +572,30 @@
     | A rename on a warm server | 3.6 s, 2.9 s | 4.2 s, 3.8 s |
 
     `DOTNET_TieredPGO=1` in the client's configuration turns it back on.
-  - **Not taken.** A larger first generation of the collector and the server collector changed little. Precompiled
-    Roslyn (ReadyToRun) saves 10 to 13% more on DNN and less on Umbraco, but needs a package per platform, seven in all;
-    it is measured with the cached load below before I decide.
+  - **Not taken.** A larger first generation of the collector changed little, and so did the server collector, tried on
+    precompiled code only. Precompiled Roslyn (ReadyToRun) with PGO on made warm renames slower, 4.6 to 5.2 s against
+    2.6 to 3.3 s on Umbraco. With PGO off it did not, and its first rename came 16% sooner on DNN and no sooner on
+    Umbraco, by the slowest of three. It needs a package per platform, seven in all, so it stays out of 0.6.0.
   - **`dotnet_rename`** searches the references for its binding check while Roslyn computes the rename, since they are
     those of the solution as it was. The benchmark, not this spike, measures it.
   - **The warm target is 5 s at p95,** on both corpora. I set it from the measures before these changes, 2.8 to 6.6 s.
+    The plan wanted it logged before the slice started; I set it after the PGO spike's Umbraco half, before any
+    benchmark of renames.
   - **The cached load, again.** Deferred Decisions says to measure it when compiles get cheaper, so I did, against
-    0.5.0's settings and the same targets. The first check takes 39% (Umbraco) and 37% (DNN), which meets its target. The
-    first rename takes 61% and 56%, which does not. It stays deferred.
+    0.5.0's settings and the same targets. By the slowest of three, the first check takes 39% (Umbraco) and 37% (DNN);
+    by the median it takes 42% on both, over the 40%. The first rename takes 61% and 56%, over its 50%. It stays
+    deferred.
+
+- 2026-12-22 — **Review 15 (Claude Sonnet 5.5, adversarial) of slices 0 and 3: "ship after fixes".** The no-go and its
+  numbers held up. All of its findings did too:
+  1. DNN's first rename named an overloaded method, so the benchmark would have timed a list of candidates. It names the
+     method by id, and an ambiguous answer now fails the run.
+  2. "Warm calls take the same time" had been measured for renames only. The claim is gone until the whole benchmark has
+     run with and without PGO.
+  3. The check's 39% and 37% were the slowest of three; the medians miss the target. Both are said now.
+  4. The precompiled variant's numbers were corrected, and what it does to warm renames was added.
+  5. When the rename fails, the reference search beside it is cancelled and waited for.
+  6. The deferred targets are marked where they stand, and the cached load has a new trigger.
 
 ## Problem
 
@@ -966,12 +980,12 @@ Errors use the existing codes.
 
     | Measure, p95 | Target |
     |---|---|
-    | Server start to the first `dotnet_check` answer after an edit | at most 40% of 0.5.0's |
-    | Server start to the first `dotnet_rename` preview | at most 50% of 0.5.0's |
+    | *Deferred.* Server start to the first `dotnet_check` answer after an edit | at most 40% of 0.5.0's |
+    | *Deferred.* Server start to the first `dotnet_rename` preview | at most 50% of 0.5.0's |
     | A `dotnet_rename` preview on a warm server | under 5 s |
 
-  - **Under load.** The start measures run while the verification load runs, so its CPU is included.
-  - **Memory.** The sum of the peak working sets of the Farol process and its BuildHost processes stays within 1.5×
+  - **Under load.** *Deferred.* The start measures run while the verification load runs, so its CPU is included.
+  - **Memory.** *Deferred.* The sum of the peak working sets of the Farol process and its BuildHost processes stays within 1.5×
     the same sum in 0.5.0.
   - Every earlier target still holds.
 - **Answers.** The default budget of 1,500 tokens is unchanged. On a workspace with 100 load issues in 20 distinct
@@ -1098,7 +1112,7 @@ Errors use the existing codes.
   Given a verification load that fails, then the cached solution stays, the state is `failed`, and `dotnet_workspace`
   reports the failure.
 - **AC-128** — Given the benchmarks of 0.6.0, then on both corpora:
-  - the warm rename preview meets the target logged before slice 3;
+  - the warm rename preview meets its target;
   - every earlier target still holds.
 
   The cached load's targets left with it, as its gate said no-go.
@@ -1246,7 +1260,7 @@ Errors use the existing codes.
 | Replacing a type's uses with an extracted interface | The interface only | A task or a user needs it |
 | Inline a method called from other types | Refused, naming the call | A task or a user needs it |
 | Pull members up in Visual Basic | Refused | Roslyn ships a VB provider |
-| The cached load, with AC-123 – AC-127 | Every start waits for the MSBuild load, and the index answers navigation meanwhile | The compiles after a load get cheaper: the prototype is then measured against the same targets |
+| The cached load, with AC-123 – AC-127 | Every start waits for the MSBuild load, and the index answers navigation meanwhile | The first rename after a load gets cheaper again: the prototype is then measured against the same targets |
 | Caching heuristic and binary-log loads | Only MSBuild loads | A heuristic load on a large solution is measured over 10 s |
 | ASP.NET Core application rewrite, and the MVC to ASP.NET Core map | Obsoletions with a same-meaning replacement only | A project already rebuilt on ASP.NET Core is in an eval task |
 

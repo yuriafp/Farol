@@ -69,7 +69,7 @@
   ],
   // Previewed, never applied: the first from a server's start, the others on a warm one.
   "renames": [
-    "IPortalController.GetPortal",
+    "M:DotNetNuke.Entities.Portals.IPortalController.GetPortal(System.Int32)",
     "IFolderInfo",
     "IPortalAliasService",
     "INavigationManager",
