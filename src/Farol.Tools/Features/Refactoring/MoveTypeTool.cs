@@ -27,6 +27,7 @@ public sealed partial class MoveTypeTool(WorkspaceManager workspaces, ServerPerm
         [Description("Write the change and return a fresh check. Refused when Farol runs with --read-only, or when a file changed since the diff was shown.")] bool apply = false,
         [McpHeader(ToolParameters.WorkspaceHeader), Description(ToolParameters.WorkspaceDescription)] string? workspace = null,
         [Description(ToolParameters.MaxTokensDescription)] int maxTokens = TokenBudget.DefaultTokens,
+        [Description(ToolParameters.PreviewOffsetDescription)] int offset = 0,
         CancellationToken cancellationToken = default) =>
         ToolGuard.RunAsync(async () =>
         {
@@ -57,7 +58,7 @@ public sealed partial class MoveTypeTool(WorkspaceManager workspaces, ServerPerm
             var result = await MoveTypeRefactoring.ComputeAsync(snapshot, candidate.Symbol, file, toNamespace, workspaces.RootDirectory, cancellationToken);
             var key = $"dotnet_move_type|{candidate.Id}|{toNamespace?.Trim()}|{file}";
             var text = new ResponseBuilder(maxTokens);
-            var output = await ChangeResponse.RespondAsync(ChangeRequest.For("dotnet_move_type", key, result, apply), session, workspaces, text, cancellationToken);
+            var output = await ChangeResponse.RespondAsync(ChangeRequest.For("dotnet_move_type", key, result, apply, offset), session, workspaces, text, cancellationToken);
             if (apply && output.Data.Mode == "applied")
             {
                 LogApplied(logger, result.Title, result.Changes.Files.Count, caller.User, caller.Origin);

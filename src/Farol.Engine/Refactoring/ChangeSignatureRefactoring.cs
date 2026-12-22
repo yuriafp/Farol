@@ -35,6 +35,7 @@ public static partial class ChangeSignatureRefactoring
 
         var solution = snapshot.Solution;
         var method = Target(symbol);
+        GeneratedUses.RefuseIfDeclaredByGenerator(solution, method);
         var display = method.ToDisplayString(SymbolFormatter.Signature);
         var comparison = method.Language == LanguageNames.VisualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var slots = await PlanAsync(solution, method, display, parameters, comparison, cancellationToken);
@@ -56,7 +57,7 @@ public static partial class ChangeSignatureRefactoring
             foreach (var reference in Declarations(member))
             {
                 var document = solution.GetDocument(reference.SyntaxTree);
-                if (document is null || await document.GetSemanticModelAsync(cancellationToken) is not { } model)
+                if (document is null or SourceGeneratedDocument || await document.GetSemanticModelAsync(cancellationToken) is not { } model)
                 {
                     continue;
                 }
@@ -570,6 +571,7 @@ public static partial class ChangeSignatureRefactoring
         // By id: a call in another project binds to that project's view of the method, which is another symbol instance.
         var ids = family.Select(m => SymbolFormatter.Id(m)).ToHashSet(StringComparer.Ordinal);
         var seen = new HashSet<(DocumentId, int)>();
+        var generatedUses = new GeneratedUses();
         foreach (var group in await SymbolFinder.FindReferencesAsync(method, solution, cancellationToken))
         {
             if (group.Definition is not IMethodSymbol definition || !ids.Contains(SymbolFormatter.Id(definition.OriginalDefinition)))
@@ -580,6 +582,11 @@ public static partial class ChangeSignatureRefactoring
             foreach (var reference in group.Locations.Where(l => !l.IsCandidateLocation))
             {
                 var document = reference.Document;
+                if (generatedUses.Take(document, reference.Location.SourceSpan.Start))
+                {
+                    continue;
+                }
+
                 var where = DisplayPath.Location(root, document.FilePath ?? document.Name, reference.Location.GetLineSpan().StartLinePosition.Line + 1);
                 if (reference.IsImplicit)
                 {
@@ -627,6 +634,8 @@ public static partial class ChangeSignatureRefactoring
                 }
             }
         }
+
+        generatedUses.AddNoteTo(notes);
     }
 
     /// <summary>

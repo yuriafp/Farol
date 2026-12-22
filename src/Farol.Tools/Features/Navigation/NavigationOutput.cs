@@ -31,7 +31,14 @@ public sealed record FindReferencesOutput(
 {
     /// <summary>Set when the answer comes from the persistent index while the workspace loads.</summary>
     public IndexNote? Index { get; init; }
+
+    /// <summary>Set when the references do not fit the budget (spec 006, AC-118).</summary>
+    [System.ComponentModel.Description("Set when the references do not fit the budget: their counts by project and by file, most first, as the text leads with them.")]
+    public ReferenceCounts? Counts { get; init; }
 }
+
+/// <summary>References counted by project and by file: those with the most, and how many projects and files there are.</summary>
+public sealed record ReferenceCounts(Farol.Tools.Infrastructure.Tally ByProject, Farol.Tools.Infrastructure.Tally ByFile);
 
 public sealed record ThroughItem(SymbolItem Member, string Via, int References);
 

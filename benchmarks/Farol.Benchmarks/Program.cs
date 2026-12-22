@@ -2,10 +2,10 @@ using System.Diagnostics;
 using Farol.Benchmarks;
 
 // Times Farol on a pinned open-source solution against the performance targets of spec 001 (AC-35) and spec 002
-// (AC-53 startup from the index, AC-59 dotnet_check with analyzers).
+// (AC-53 startup from the index, AC-59 dotnet_check with analyzers), and spec 006 (AC-128 dotnet_rename previews).
 // Usage: Farol.Benchmarks --corpus benchmarks/corpora/<name>.json --repo <checkout of its commit, restored>
 //        [--host <Farol.Host.dll>] [--out <directory>] [--rounds <n>]
-// Exit code: 0 every target met, 1 a target missed or a call failed, 2 bad arguments or setup.
+// Exit code: 0 every target met or a known miss within its limit, 1 another target missed or a call failed, 2 bad arguments or setup.
 
 var options = Options.Parse(args);
 if (options is null)
@@ -56,6 +56,9 @@ finally
 await run.MeasureStartupAsync(
     attempt => FarolServer.StartAsync(options.Host, options.Repository, corpus.Workspace, Path.Combine(options.Output, $"server-start-{attempt}.log"), cancel.Token),
     starts: 5,
+    cancel.Token);
+await run.MeasureFirstRenameAsync(
+    () => FarolServer.StartAsync(options.Host, options.Repository, corpus.Workspace, Path.Combine(options.Output, "server-first-rename.log"), cancel.Token),
     cancel.Token);
 
 var markdown = Report.Markdown(corpus, size, version, server, run);

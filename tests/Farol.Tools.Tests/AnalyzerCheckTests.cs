@@ -6,6 +6,9 @@ namespace Farol.Tools.Tests;
 /// <summary>Spec 002, AC-58 – AC-59: project analyzers in dotnet_check, opt-in per call or for the server (the hook's included).</summary>
 public sealed class AnalyzerCheckTests
 {
+    // Seconds. These tests are about findings: with the rest of the suite beside them, the default 10 can run out.
+    private const int PatientLimit = 120;
+
     private const string Calculator = "src/Modern.Core/Pricing/PriceCalculator.cs";
 
     // Modern.Core's .editorconfig raises CA1507 (use nameof) to an error; this guard breaks it.
@@ -23,7 +26,7 @@ public sealed class AnalyzerCheckTests
         var ct = TestContext.Current.CancellationToken;
         using var copy = FixtureCopy.Create(TestPaths.ModernDirectory);
         await FixtureRestore.EnsureRestoredAsync(copy.PathOf("Modern.slnx"), ct);
-        await using var harness = await McpHarness.StartAsync(copy.Root, ct);
+        await using var harness = await McpHarness.StartAsync(copy.Root, ct, o => o.AnalyzerTimeoutSeconds = PatientLimit);
         await harness.CallAsync("dotnet_workspace", new() { ["action"] = "load" }, ct);
 
         await EditAsync(copy, ct);
@@ -43,7 +46,7 @@ public sealed class AnalyzerCheckTests
         var ct = TestContext.Current.CancellationToken;
         using var copy = FixtureCopy.Create(TestPaths.ModernDirectory);
         await FixtureRestore.EnsureRestoredAsync(copy.PathOf("Modern.slnx"), ct);
-        await using var harness = await McpHarness.StartAsync(copy.Root, ct, o => o.CheckAnalyzers = true);
+        await using var harness = await McpHarness.StartAsync(copy.Root, ct, o => (o.CheckAnalyzers, o.AnalyzerTimeoutSeconds) = (true, PatientLimit));
         await harness.CallAsync("dotnet_workspace", new() { ["action"] = "load" }, ct);
 
         await EditAsync(copy, ct);
@@ -62,7 +65,7 @@ public sealed class AnalyzerCheckTests
         using var copy = FixtureCopy.Create(TestPaths.ModernDirectory);
         await EditAsync(copy, ct); // before the load: the violation is part of the baseline
         await FixtureRestore.EnsureRestoredAsync(copy.PathOf("Modern.slnx"), ct);
-        await using var harness = await McpHarness.StartAsync(copy.Root, ct);
+        await using var harness = await McpHarness.StartAsync(copy.Root, ct, o => o.AnalyzerTimeoutSeconds = PatientLimit);
         await harness.CallAsync("dotnet_workspace", new() { ["action"] = "load" }, ct);
 
         var file = copy.PathOf("src", "Modern.Core", "Pricing", "PriceCalculator.cs");
@@ -70,6 +73,6 @@ public sealed class AnalyzerCheckTests
         var text = await Eventually.MatchesAsync(() => harness.CallAsync("dotnet_check", new() { ["analyzers"] = true, ["includeExisting"] = true }, ct), r => r.Text.Contains("changed: 1 file(s)", StringComparison.Ordinal), ct);
 
         Assert.Contains("new since load: none", text.Text, StringComparison.Ordinal);
-        Assert.Contains("CA1507", text.Text, StringComparison.Ordinal);
+        Assert.True(text.Text.Contains("CA1507", StringComparison.Ordinal), text.Text);
     }
 }

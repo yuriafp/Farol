@@ -28,9 +28,12 @@ internal sealed record ChangeRequest(
     /// <summary>New source files of classic projects, with the project file the change makes list them.</summary>
     public IReadOnlyList<(string Path, string ProjectFile)> Added { get; init; } = [];
 
+    /// <summary>The first file whose diff a preview shows. Not part of the preview key: every page is the same change.</summary>
+    public int Offset { get; init; }
+
     /// <summary>A request for a refactoring computed by the engine.</summary>
-    public static ChangeRequest For(string tool, string previewKey, Farol.Engine.Refactoring.RefactoringResult result, bool apply) =>
-        new(tool, result.Title, previewKey, result.Changes, result.Moves, result.Notes, apply) { Added = result.Added };
+    public static ChangeRequest For(string tool, string previewKey, Farol.Engine.Refactoring.RefactoringResult result, bool apply, int offset) =>
+        new(tool, result.Title, previewKey, result.Changes, result.Moves, result.Notes, apply) { Added = result.Added, Offset = offset };
 }
 
 /// <summary>
@@ -40,6 +43,7 @@ internal sealed record ChangeRequest(
 internal static class ChangeResponse
 {
     private const int MaxPreviews = 64;
+    private const int MaxSummaryProjects = 8;
 
     // The files each preview showed, by tool and arguments, as hashes of their content then: an apply of the same call
     // refuses when one of them has changed since, instead of writing a change the agent never saw. The oldest preview
@@ -65,13 +69,13 @@ internal static class ChangeResponse
         var key = PreviewKey(session, request.PreviewKey);
         if (!request.Apply)
         {
-            Remember(key, changes);
+            RememberPage(key, changes, request.Offset, request.Tool, root);
             text.Line($"preview of {request.Title}: {changes.Files.Count} file(s), diff only — no file was changed");
             Moved(text, moves);
             Notes(text, request.Notes, changes.NotApplied);
-            var preview = Diff(text, changes, root);
+            var preview = Preview(text, changes, root, request.Offset);
             text.Line("to write it: call again with the same arguments and apply=true.");
-            return ToolOutput.Of(text.ToString(), new ChangeOutput(request.Title, "preview", files, moves, request.Notes, changes.NotApplied, preview, null));
+            return ToolOutput.Of(text.ToString(), new ChangeOutput(request.Title, "preview", files, moves, request.Notes, changes.NotApplied, preview.Diff, null) { Summary = preview.Summary, DiffFiles = preview.Files });
         }
 
         if (changes.NotApplied.Count > 0)
@@ -127,6 +131,32 @@ internal static class ChangeResponse
 
     public static string PreviewKey(WorkspaceSession session, string previewKey) => $"{session.Target.Path}|{previewKey}";
 
+    /// <summary>
+    /// Records a page of a preview. A later page is refused when a file changed since the first one: it would be a page of
+    /// another change, and recording it would let an apply write what the first page never showed.
+    /// </summary>
+    public static void RememberPage(string key, CodeActionChanges changes, int offset, string tool, string root)
+    {
+        IReadOnlyDictionary<string, string>? previewed = null;
+        if (offset > 0)
+        {
+            lock (PreviewsGate)
+            {
+                Previews.TryGetValue(key, out previewed);
+            }
+        }
+
+        if (previewed is not null && Changed(previewed, Fingerprint(changes)) is { Count: > 0 } changed)
+        {
+            throw new FarolException(
+                ErrorCodes.Conflict,
+                $"{string.Join(", ", changed.Select(p => DisplayPath.From(root, p)))} changed since the first page of the diff, so this page would be of another change.",
+                $"Call {tool} again without offset to see the change on the current content.");
+        }
+
+        Remember(key, changes);
+    }
+
     /// <summary>Records the files a preview showed, for the apply of the same call to compare with.</summary>
     public static void Remember(string key, CodeActionChanges changes)
     {
@@ -170,6 +200,75 @@ internal static class ChangeResponse
                 $"{string.Join(", ", changed.Select(p => DisplayPath.From(root, p)))} changed since the diff was shown, so the change would not be the one previewed. Nothing was written.",
                 $"Call {tool} again without apply to see the change on the current content.");
         }
+    }
+
+    /// <summary>
+    /// Writes a preview's diff: all of it when it fits; otherwise the files and changed lines by project, then whole files
+    /// from <paramref name="offset"/> while they fit, and the offset of the next one (spec 006, AC-117).
+    /// </summary>
+    public static PreviewPage Preview(ResponseBuilder text, CodeActionChanges changes, string root, int offset)
+    {
+        var files = changes.Files
+            .Select(f => (Path: DisplayPath.From(root, f.FilePath), f.Project, Lines: UnifiedDiff.Create(DisplayPath.From(root, f.FilePath), f.OldText, f.NewText).Split('\n')))
+            .ToList();
+        var whole = text.Fits([.. files.SelectMany(f => f.Lines)]);
+        if (whole && offset <= 0)
+        {
+            return new PreviewPage(Diff(text, changes, root), null, null);
+        }
+
+        PreviewSummary? summary = null;
+        if (!whole)
+        {
+            summary = Summarize(files.Select(f => (f.Project, f.Lines)));
+            var projects = string.Join(", ", summary.ByProject.Select(p => $"{p.Project} {p.Files} file(s) +{p.AddedLines} −{p.RemovedLines}"));
+            var others = summary.Projects > summary.ByProject.Count ? $" and {summary.Projects - summary.ByProject.Count} more project(s)" : string.Empty;
+            text.Line($"changed lines: +{summary.AddedLines} −{summary.RemovedLines} · by project: {projects}{others}");
+        }
+
+        var start = Math.Clamp(offset, 0, files.Count);
+        if (start == files.Count)
+        {
+            text.Line($"no files from offset={offset}: the diff has {files.Count}.");
+        }
+
+        var written = new List<string>();
+        var index = start;
+        while (index < files.Count && text.Fits(files[index].Lines))
+        {
+            foreach (var line in files[index].Lines)
+            {
+                text.Line(line);
+                written.Add(line);
+            }
+
+            index++;
+        }
+
+        if (index == start && index < files.Count)
+        {
+            // One file larger than the budget: what fits of it, so that every page moves on.
+            var lines = files[index].Lines;
+            written.AddRange(lines.TakeWhile(text.TryLine));
+            text.MoreOf(lines.Length - written.Count, $"diff lines of {files[index].Path}", "raise maxTokens to see all");
+            index++;
+        }
+
+        text.MoreOf(files.Count - index, "file(s)", ResponseBuilder.OffsetHint(index));
+        var window = new ListWindow(start, index, files.Count);
+        return new PreviewPage(string.Join('\n', written), summary, Page.From(files, window, f => f.Path));
+    }
+
+    private static PreviewSummary Summarize(IEnumerable<(string Project, string[] Lines)> files)
+    {
+        var projects = files
+            .Select(f => (f.Project, Lines: f.Lines.SkipWhile(l => !l.StartsWith("@@", StringComparison.Ordinal)).ToList()))
+            .GroupBy(f => f.Project, StringComparer.Ordinal)
+            .Select(g => new ProjectChangeItem(g.Key, g.Count(), g.Sum(f => f.Lines.Count(l => l.StartsWith('+'))), g.Sum(f => f.Lines.Count(l => l.StartsWith('-')))))
+            .OrderByDescending(p => p.Files)
+            .ThenBy(p => p.Project, StringComparer.Ordinal)
+            .ToList();
+        return new PreviewSummary(projects.Sum(p => p.AddedLines), projects.Sum(p => p.RemovedLines), projects.Count, [.. projects.Take(MaxSummaryProjects)]);
     }
 
     /// <summary>Writes the diff as far as the budget allows; returns the lines written, joined.</summary>
@@ -267,7 +366,23 @@ public sealed record ChangeOutput(
     IReadOnlyList<string> Notes,
     IReadOnlyList<string> NotApplied,
     string? Diff,
-    CheckOutput? Check);
+    CheckOutput? Check)
+{
+    /// <summary>Set when a preview's diff does not fit the budget (spec 006, AC-117).</summary>
+    [Description("Set when the preview's diff does not fit the budget: its changed lines and files by project, as the text leads with them.")]
+    public PreviewSummary? Summary { get; init; }
+
+    [Description("Set when the preview is paged: the files whose diff this page shows. Pass nextOffset as offset for the rest.")]
+    public Page<string>? DiffFiles { get; init; }
+}
+
+/// <summary>One page of a preview: its diff and, when the whole does not fit, the summary and the files shown.</summary>
+internal sealed record PreviewPage(string Diff, PreviewSummary? Summary, Page<string>? Files);
+
+/// <summary>What a preview changes: lines, how many projects, and the projects with the most changed files.</summary>
+public sealed record PreviewSummary(int AddedLines, int RemovedLines, int Projects, IReadOnlyList<ProjectChangeItem> ByProject);
+
+public sealed record ProjectChangeItem(string Project, int Files, int AddedLines, int RemovedLines);
 
 public sealed record ChangedFileItem(string Path, [property: Description("edited, created or deleted.")] string Change, string Project);
 

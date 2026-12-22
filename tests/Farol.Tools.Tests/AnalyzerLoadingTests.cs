@@ -16,7 +16,7 @@ public sealed class AnalyzerLoadingTests
     public async Task AC47_the_solution_builds_its_own_generator_while_Farol_holds_it()
     {
         using var copy = FixtureCopy.Create(TestPaths.GeneratorsDirectory);
-        var build = await DotnetAsync(copy.Root, "build", copy.PathOf("Generators.slnx"));
+        var build = await DotnetAsync(copy.Root, "build", copy.PathOf("Generators.slnx"), "-p:UseSharedCompilation=false");
         Assert.True(build.ExitCode == 0, build.StandardOutput);
         await using var harness = await McpHarness.StartAsync(copy.Root, Ct);
 
@@ -24,7 +24,7 @@ public sealed class AnalyzerLoadingTests
         var before = await harness.CallAsync("dotnet_symbol", new() { ["symbol"] = "Greeting.Generated.Text", ["include"] = "source" }, Ct);
         var words = copy.PathOf("src", "Greeting.Words", "Words.cs");
         await File.WriteAllTextAsync(words, (await File.ReadAllTextAsync(words, Ct)).Replace("\"Hello\"", "\"Hi\"", StringComparison.Ordinal), Ct);
-        var rebuild = await DotnetAsync(copy.Root, "build", copy.PathOf("src", "Greeting.Generator", "Greeting.Generator.csproj"), "--no-restore");
+        var rebuild = await DotnetAsync(copy.Root, "build", copy.PathOf("src", "Greeting.Generator", "Greeting.Generator.csproj"), "--no-restore", "-p:UseSharedCompilation=false");
         var reload = await harness.CallAsync("dotnet_workspace", new() { ["action"] = "reload" }, Ct);
         var after = await harness.CallAsync("dotnet_symbol", new() { ["symbol"] = "Greeting.Generated.Text", ["include"] = "source" }, Ct);
 

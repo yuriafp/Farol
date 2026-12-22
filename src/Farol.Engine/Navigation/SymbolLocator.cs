@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Farol.Core;
 using Farol.Core.Paths;
+using Farol.Engine.Refactoring;
 using Farol.Engine.Workspaces;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.FindSymbols;
@@ -18,7 +19,7 @@ public sealed record SymbolCandidate(string Id, IReadOnlyList<SymbolVariant> Var
 
 /// <summary>
 /// Resolves how agents refer to symbols — a name, a dotted name, a documentation comment ID or
-/// "path:line[:column]" — into candidates. Several candidates are an answer, not an error.
+/// "path:line[:column]" or "path:text" — into candidates. Several candidates are an answer, not an error.
 /// </summary>
 public static partial class SymbolLocator
 {
@@ -48,6 +49,18 @@ public static partial class SymbolLocator
         {
             symbols = await FromLocationAsync(snapshot, resolvePath(path), path, line, column, cancellationToken);
         }
+        else if (TextPosition().Match(text) is { Success: true } position)
+        {
+            path = position.Groups["path"].Value;
+            symbols = await FromTextAsync(snapshot, resolvePath(path), path, position.Groups["text"].Value, cancellationToken);
+        }
+        else if (MarkupText().Match(text) is { Success: true } markup)
+        {
+            throw new FarolException(
+                ErrorCodes.InvalidArgument,
+                $"'{markup.Groups["path"].Value}' is markup: a symbol is found by its text only in .cs and .vb files.",
+                "Pass the symbol's name, or a position in its code-behind (path/Page.aspx.cs:42).");
+        }
         else
         {
             symbols = await FromNameAsync(snapshot.Solution, text, cancellationToken);
@@ -56,9 +69,19 @@ public static partial class SymbolLocator
         return await GroupAsync(snapshot, symbols, cancellationToken);
     }
 
-    /// <summary>The file of a "path:line[:column]" reference, as given; null for any other form.</summary>
-    public static string? LocationPath(string? reference) =>
-        reference is not null && !DocumentationId().IsMatch(reference.Trim()) && TryParseLocation(reference.Trim(), out var path, out _, out _) ? path : null;
+    /// <summary>The file of a "path:line[:column]" or "path:text" reference, as given; null for any other form.</summary>
+    public static string? LocationPath(string? reference)
+    {
+        var text = reference?.Trim();
+        return text is null || DocumentationId().IsMatch(text) ? null
+            : TryParseLocation(text, out var path, out _, out _) ? path
+            : TextPosition().Match(text) is { Success: true } match ? match.Groups["path"].Value
+            : null;
+    }
+
+    /// <summary>Whether a reference is "path:text", which only the loaded sources can resolve: the index has no syntax.</summary>
+    public static bool IsTextPosition(string reference) =>
+        LocationPath(reference) is not null && !Location().IsMatch(reference.Trim());
 
     /// <summary>Recognizes the "path:line[:column]" form.</summary>
     private static bool TryParseLocation(string reference, out string path, out int line, out int? column)
@@ -118,7 +141,36 @@ public static partial class SymbolLocator
             found = [.. (await SymbolFinder.FindSourceDeclarationsAsync(solution, name, ignoreCase: true, SymbolFilter.TypeAndMember, cancellationToken)).Where(Matches)];
         }
 
-        return found.Count > 0 ? found : await FromReferencesAsync(solution, name, qualifier, cancellationToken);
+        if (found.Count > 0)
+        {
+            return found;
+        }
+
+        // References first: finding a name in generated code compiles every project that has a generator.
+        var referenced = await FromReferencesAsync(solution, name, qualifier, cancellationToken);
+        if (referenced.Any(s => s.Name.Equals(name, StringComparison.Ordinal)))
+        {
+            return referenced;
+        }
+
+        var generated = await FromGeneratedCodeAsync(solution, name, Matches, cancellationToken);
+        return referenced.Count == 0 || generated.Any(s => s.Name.Equals(name, StringComparison.Ordinal)) ? generated : referenced;
+    }
+
+    /// <summary>
+    /// Declarations that only a source generator's output has, exact case first: the declaration index covers the files of
+    /// a project, and what a generator writes from its compilation is not one.
+    /// </summary>
+    private static async Task<IReadOnlyList<ISymbol>> FromGeneratedCodeAsync(Solution solution, string name, Func<ISymbol, bool> matches, CancellationToken cancellationToken)
+    {
+        var perProject = await Task.WhenAll(solution.Projects.Select(project => Task.Run(
+            async () => (await project.GetSourceGeneratedDocumentsAsync(cancellationToken)).Any() && await project.GetCompilationAsync(cancellationToken) is { } compilation
+                ? compilation.GetSymbolsWithName(n => n.Equals(name, StringComparison.OrdinalIgnoreCase), SymbolFilter.TypeAndMember, cancellationToken).Where(matches).ToList()
+                : [],
+            cancellationToken)));
+        var found = perProject.SelectMany(s => s).ToList();
+        var exact = found.Where(s => s.Name.Equals(name, StringComparison.Ordinal)).ToList();
+        return exact.Count > 0 ? exact : found;
     }
 
     /// <summary>
@@ -252,6 +304,45 @@ public static partial class SymbolLocator
         return [];
     }
 
+    /// <summary>The symbol of the identifier the one match of a text starts on, as "path:line:column" there would give.</summary>
+    private static async Task<IReadOnlyList<ISymbol>> FromTextAsync(
+        WorkspaceSnapshot snapshot, string fullPath, string path, string text, CancellationToken cancellationToken)
+    {
+        string? refusal = null;
+        var unbound = false;
+
+        // One document per target framework: code that #if leaves out of one is code in another.
+        foreach (var id in SourceDocuments.Find(snapshot, fullPath, path))
+        {
+            var document = snapshot.Solution.GetDocument(id)!;
+            var span = TextSelection.Find(await document.GetTextAsync(cancellationToken), text, startLine: null, document.Project.Language, path, TextSelectionHints.Symbol);
+            var root = await document.GetSyntaxRootAsync(cancellationToken);
+            if (TextSelection.NoIdentifierAt(root!, span) is { } reason)
+            {
+                // Where the code is compiled, the reason is the text's own.
+                refusal = refusal is null or TextSelection.LeftOut ? reason : refusal;
+                continue;
+            }
+
+            if (await SymbolFinder.FindSymbolAtPositionAsync(document, span.Start, cancellationToken) is { } symbol)
+            {
+                return [symbol];
+            }
+
+            unbound = true;
+        }
+
+        if (unbound)
+        {
+            return [];
+        }
+
+        throw new FarolException(
+            ErrorCodes.InvalidArgument,
+            $"The text `{TextSelection.Excerpt(text)}` in {path} {refusal}, so it names no symbol.",
+            "Start the text with the name of the symbol, as the file writes it, or pass path:line:column.");
+    }
+
     private static async Task AddSiblingVariantsAsync(WorkspaceSnapshot snapshot, string id, List<SymbolVariant> variants, CancellationToken cancellationToken)
     {
         var solution = snapshot.Solution;
@@ -288,4 +379,11 @@ public static partial class SymbolLocator
 
     [GeneratedRegex(@"^(?<path>.+?\.(cs|vb)):(?<line>\d+)(:(?<column>\d+))?$", RegexOptions.IgnoreCase)]
     private static partial Regex Location();
+
+    [GeneratedRegex(@"^(?<path>[^\r\n]+?\.(cs|vb)):(?<text>.+)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex TextPosition();
+
+    // "Default.aspx:12" is left to fail as a name, as before: only a text is told apart from a line here.
+    [GeneratedRegex(@"^(?<path>[^\r\n]+?\.(aspx|ascx|master|asmx|svc|ashx|asax|xaml|cshtml|vbhtml|razor)):(?!\d+(:\d+)?$).+$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex MarkupText();
 }

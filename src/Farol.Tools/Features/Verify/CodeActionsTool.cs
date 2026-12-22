@@ -4,6 +4,7 @@ using Farol.Core.Paths;
 using Farol.Core.Text;
 using Farol.Engine.CodeActions;
 using Farol.Engine.Diagnostics;
+using Farol.Engine.Refactoring;
 using Farol.Engine.Workspaces;
 using Farol.Tools.Infrastructure;
 using Microsoft.CodeAnalysis;
@@ -23,8 +24,10 @@ public sealed partial class CodeActionsTool(WorkspaceManager workspaces, ServerP
         "and changes no file; with apply=true it also writes the files and returns a fresh dotnet_check.")]
     public Task<CallToolResult> Run(
         [Description("Source file, relative to the root as responses write paths (e.g. src/App/Orders/OrderService.cs).")] string path,
-        [Description("1-based line of the diagnostic or code.")] int line,
+        [Description("1-based line of the diagnostic or code. Required without 'text'.")] int? line = null,
         [Description("Optional 1-based column: refactorings for the code at that position instead of the whole line.")] int? column = null,
+        [Description("Instead of line and column: the code, as the file writes it (whitespace may differ). It must occur once, or pass startLine.")] string? text = null,
+        [Description("With 'text': the line its occurrence starts on, when it occurs several times.")] int? startLine = null,
         [Description("Only fixes for this diagnostic id, e.g. CS0246 or BC30451.")] string? diagnosticId = null,
         [Description("The number or exact title of an action from the list, to preview it as a diff (or apply it).")] string? action = null,
         [Description("Write the action's change to disk and return a fresh check. Needs 'action'; refused when Farol runs with --read-only.")] bool apply = false,
@@ -47,21 +50,31 @@ public sealed partial class CodeActionsTool(WorkspaceManager workspaces, ServerP
                 throw new FarolException(ErrorCodes.InvalidArgument, "'path' is empty.", "Pass the source file, relative to the root as responses write paths (e.g. src/App/Orders/OrderService.cs).");
             }
 
+            if (text is null ? line is null || startLine is not null : line is not null || column is not null)
+            {
+                throw new FarolException(
+                    ErrorCodes.InvalidArgument,
+                    text is not null ? "'text' and 'line' or 'column' are two ways to say where."
+                        : line is null ? "There is no 'line' and no 'text'." : "'startLine' goes with 'text'.",
+                    "Pass line (and column), or text (and startLine when it occurs several times).");
+            }
+
             var root = workspaces.RootDirectory;
             var session = workspaces.GetSession(workspace, path);
             var fullPath = workspaces.Paths.Resolve(path, session.Target.Directory);
             var snapshot = await session.GetSnapshotAsync(wait: true, cancellationToken);
             var document = snapshot.Solution.GetDocument(SourceDocuments.Find(snapshot, fullPath, path.Trim())[0])!;
-            var list = await CodeActionFinder.ListAsync(document, line, column, diagnosticId, cancellationToken);
-            var where = DisplayPath.Location(root, fullPath, line);
-            var text = new ResponseBuilder(maxTokens);
+            var (atLine, atColumn) = await PositionAsync(document, line, column, text, startLine, DisplayPath.From(root, fullPath), cancellationToken);
+            var list = await CodeActionFinder.ListAsync(document, atLine, atColumn, diagnosticId, cancellationToken);
+            var where = DisplayPath.Location(root, fullPath, atLine);
+            var response = new ResponseBuilder(maxTokens);
             var diagnostics = list.Diagnostics
                 .Select(d => new CodeActionDiagnosticItem(d.Severity == DiagnosticSeverity.Error ? "error" : d.Severity.ToString().ToLowerInvariant(), d.Id, d.Message))
                 .ToList();
             if (string.IsNullOrWhiteSpace(action))
             {
-                var actions = RenderList(text, list, where);
-                return ToolOutput.Of(text.ToString(), new CodeActionsOutput(where, "list", diagnostics, actions, null, [], [], null, null));
+                var actions = RenderList(response, list, where);
+                return ToolOutput.Of(response.ToString(), new CodeActionsOutput(where, "list", diagnostics, actions, null, [], [], null, null));
             }
 
             var item = CodeActionFinder.Select(list, action);
@@ -69,18 +82,18 @@ public sealed partial class CodeActionsTool(WorkspaceManager workspaces, ServerP
             var changes = await CodeActionEditor.ComputeAsync(snapshot, item.Action, document, cancellationToken);
             if (changes.Files.Count == 0)
             {
-                text.Line($"'{item.Title}' at {where} {string.Join("; ", changes.NotApplied)}: nothing to show or apply.");
-                return ToolOutput.Of(text.ToString(), new CodeActionsOutput(where, "nothing", diagnostics, null, chosen, [], changes.NotApplied, null, null));
+                response.Line($"'{item.Title}' at {where} {string.Join("; ", changes.NotApplied)}: nothing to show or apply.");
+                return ToolOutput.Of(response.ToString(), new CodeActionsOutput(where, "nothing", diagnostics, null, chosen, [], changes.NotApplied, null, null));
             }
 
             var files = changes.Files.Select(f => DisplayPath.From(root, f.FilePath)).ToList();
             if (!apply)
             {
-                text.Line($"preview of {Describe(item)} at {where}: {changes.Files.Count} file(s), diff only — no file was changed");
-                Notes(text, changes);
-                var preview = Diff(text, changes, root);
-                text.Line("to write it: call again with the same arguments and apply=true.");
-                return ToolOutput.Of(text.ToString(), new CodeActionsOutput(where, "preview", diagnostics, null, chosen, files, changes.NotApplied, preview, null));
+                response.Line($"preview of {Describe(item)} at {where}: {changes.Files.Count} file(s), diff only — no file was changed");
+                Notes(response, changes);
+                var preview = Diff(response, changes, root);
+                response.Line("to write it: call again with the same arguments and apply=true.");
+                return ToolOutput.Of(response.ToString(), new CodeActionsOutput(where, "preview", diagnostics, null, chosen, files, changes.NotApplied, preview, null));
             }
 
             if (changes.NotApplied.Count > 0)
@@ -97,14 +110,29 @@ public sealed partial class CodeActionsTool(WorkspaceManager workspaces, ServerP
             var updated = await session.GetSnapshotAsync(wait: true, cancellationToken);
             var check = await DiagnosticCheck.RunAsync(updated, new CheckRequest(CheckScope.Changed), cancellationToken);
 
-            text.Line($"applied {Describe(item)} at {where}: wrote {string.Join(", ", written.Select(p => DisplayPath.From(root, p)))}");
-            text.Line("check after applying:");
-            var checkOutput = CheckRenderer.Render(text, check, updated, root, CheckScope.Changed, offset: 0);
-            text.Line("diff written:");
-            var diff = Diff(text, changes, root);
-            return ToolOutput.Of(text.ToString(), new CodeActionsOutput(
+            response.Line($"applied {Describe(item)} at {where}: wrote {string.Join(", ", written.Select(p => DisplayPath.From(root, p)))}");
+            response.Line("check after applying:");
+            var checkOutput = CheckRenderer.Render(response, check, updated, root, CheckScope.Changed, offset: 0);
+            response.Line("diff written:");
+            var diff = Diff(response, changes, root);
+            return ToolOutput.Of(response.ToString(), new CodeActionsOutput(
                 where, "applied", diagnostics, null, chosen, [.. written.Select(p => DisplayPath.From(root, p))], [], diff, checkOutput));
         });
+
+    // The line and column given, or those where the text starts (spec 006, AC-120).
+    private static async Task<(int Line, int? Column)> PositionAsync(
+        Document document, int? line, int? column, string? text, int? startLine, string displayPath, CancellationToken cancellationToken)
+    {
+        if (text is null)
+        {
+            return (line!.Value, column);
+        }
+
+        var source = await document.GetTextAsync(cancellationToken);
+        var span = TextSelection.Find(source, text, startLine, document.Project.Language, displayPath, TextSelectionHints.CodeActions);
+        var position = source.Lines.GetLinePosition(span.Start);
+        return (position.Line + 1, position.Character + 1);
+    }
 
     private static CodeActionItemOutput Item(CodeActionItem item) =>
         new(item.Number, item.Title, item.DiagnosticId is null ? "refactoring" : "fix", item.DiagnosticId, item.Provider);

@@ -12,6 +12,8 @@ namespace Farol.Tools.Features.Verify;
 internal static class CheckRenderer
 {
     private const int MaxMessageLength = 300;
+    private const int MaxCountedIds = 8;
+    private const int MaxCountedFiles = 5;
 
     public static CheckOutput Render(ResponseBuilder text, CheckResult result, WorkspaceSnapshot snapshot, string root, CheckScope scope, int offset)
     {
@@ -74,6 +76,16 @@ internal static class CheckRenderer
                 "and warnings are listed as new; some may be older.");
         }
 
+        // New diagnostics that do not fit lead with their counts, so a cut answer still says where they are (AC-116).
+        DiagnosticCounts? counts = null;
+        if (result.New.Count > 0 && !text.Fits([.. Lines(result.New, root)]))
+        {
+            counts = new DiagnosticCounts(
+                Tally.Of(result.New, e => e.Id, MaxCountedIds),
+                Tally.Of(result.New, e => e.FilePath is null ? $"{e.Project} (project)" : DisplayPath.From(root, e.FilePath), MaxCountedFiles));
+            text.Line($"counts: by id {counts.ById} · by file {counts.ByFile}");
+        }
+
         var found = Page.From(result.New, Entries(text, result.New, root, offset), e => Item(e, root));
         Page<DiagnosticItem>? existing = null;
         if (result.Existing.Count > 0)
@@ -82,7 +94,7 @@ internal static class CheckRenderer
             existing = Page.From(result.Existing, Entries(text, result.Existing, root, 0), e => Item(e, root));
         }
 
-        return Output(found, existing);
+        return Output(found, existing) with { NewCounts = counts };
     }
 
     private static DiagnosticItem Item(DiagnosticEntry entry, string root) => new(
@@ -126,7 +138,7 @@ internal static class CheckRenderer
             var entry = entries[index];
             if (!string.Equals(project, entry.Project, StringComparison.Ordinal))
             {
-                if (!text.TryLine($"{entry.Project}:"))
+                if (index > start && !text.TryLine($"{entry.Project}:"))
                 {
                     break;
                 }
@@ -134,7 +146,12 @@ internal static class CheckRenderer
                 project = entry.Project;
             }
 
-            if (!text.TryLine(Line(entry, root)))
+            // The first entry of a page is written whatever the budget, so the next offset always moves on.
+            if (index == start)
+            {
+                text.Line($"{entry.Project}:").Line(Line(entry, root));
+            }
+            else if (!text.TryLine(Line(entry, root)))
             {
                 break;
             }
@@ -142,6 +159,22 @@ internal static class CheckRenderer
 
         text.More(entries.Count - index, ResponseBuilder.OffsetHint(index));
         return new ListWindow(start, index, entries.Count);
+    }
+
+    // Every line Entries would write for the whole list, project headers included.
+    private static IEnumerable<string> Lines(IReadOnlyList<DiagnosticEntry> entries, string root)
+    {
+        string? project = null;
+        foreach (var entry in entries)
+        {
+            if (!string.Equals(project, entry.Project, StringComparison.Ordinal))
+            {
+                project = entry.Project;
+                yield return $"{entry.Project}:";
+            }
+
+            yield return Line(entry, root);
+        }
     }
 
     private static string Line(DiagnosticEntry entry, string root)
@@ -195,11 +228,18 @@ public sealed record CheckOutput(
     /// <summary>The analyzer run, when analyzers were asked for.</summary>
     public AnalyzersOutput? Analyzers { get; init; }
 
+    /// <summary>Set when the new diagnostics do not fit the budget (spec 006, AC-116).</summary>
+    [System.ComponentModel.Description("Set when the new diagnostics do not fit the budget: their counts by id and by file, most first, as the text leads with them.")]
+    public DiagnosticCounts? NewCounts { get; init; }
+
     /// <summary>A hook answer given before anything was checked: an empty result that carries the hook's JSON.</summary>
     public static CheckOutput ForHook(string json) => new("changed", 0, 0, null, [], [], [], [], new Page<DiagnosticItem>(0, 0, null, []), null, json, Checked: false);
 }
 
 /// <summary>How the analyzers ran: seconds, files, analyzers, the ones that threw, and the assemblies that did not finish in time.</summary>
 public sealed record AnalyzersOutput(double Seconds, int Files, int Analyzers, IReadOnlyList<string> Failures, IReadOnlyList<string> Unfinished);
+
+/// <summary>Diagnostics counted by id and by file: the most frequent ones, and how many ids and files there are.</summary>
+public sealed record DiagnosticCounts(Tally ById, Tally ByFile);
 
 public sealed record DiagnosticItem(string? Location, string Severity, string Id, string Message, string Project, IReadOnlyList<string> TargetFrameworks);

@@ -47,8 +47,16 @@ public static class DiagnosticCheck
         await Parallel.ForEachAsync(plan.Projects, options, async (id, token) =>
         {
             var atLoad = baseline.ProjectAsync(id, token);
-            var current = CompilerDiagnostics.ForCompilation(await compilations.GetAsync(id, token), token);
-            var (fresh, existing) = WithUnseenAsNew((await atLoad).Split(current, rewrites), unseen);
+            var regenerated = plan.Generated.Contains(id);
+            var current = CompilerDiagnostics.ForCompilation(regenerated ? await RegeneratedAsync(id, token) : await compilations.GetAsync(id, token), token);
+            var split = (await atLoad).Split(current, rewrites);
+            if (!regenerated && !compilations.IsEdited(id) && split.New.Any(d => loaded.GetDocument(d.Location.SourceTree) is SourceGeneratedDocument))
+            {
+                // What the load's generators wrote no longer fits the changed references: what they write now is what counts.
+                split = (await atLoad).Split(CompilerDiagnostics.ForCompilation(await RegeneratedAsync(id, token), token), rewrites);
+            }
+
+            var (fresh, existing) = WithUnseenAsNew(split, unseen);
             found.Add((id, fresh, existing));
         });
 
@@ -60,11 +68,28 @@ public static class DiagnosticCheck
         await Parallel.ForEachAsync(plan.Documents, perFile, async (id, token) =>
         {
             var atLoad = beside ? baseline.DocumentAsync(id, token) : null;
-            var current = compilations.IsEdited(id.ProjectId)
+            var current = compilations.IsEdited(id.ProjectId) || plan.Generated.Contains(id.ProjectId)
                 ? await CompilerDiagnostics.ForDocumentAsync(solution.GetDocument(id)!, token)
                 : CompilerDiagnostics.ForTree(await compilations.GetAsync(id.ProjectId, token), await loaded.GetDocument(id)!.GetSyntaxTreeAsync(token), token);
             var (fresh, existing) = current.IsEmpty ? ([], []) : WithUnseenAsNew((await (atLoad ?? baseline.DocumentAsync(id, token))).Split(current, rewrites), unseen);
             found.Add((id.ProjectId, fresh, existing));
+        });
+
+        // What the source generators write now, in the projects whose generated code used what changed.
+        var written = new List<Document>();
+        foreach (var id in plan.Generated.Except(plan.Projects))
+        {
+            written.AddRange(await solution.GetProject(id)!.GetSourceGeneratedDocumentsAsync(cancellationToken));
+        }
+
+        await Parallel.ForEachAsync(written, perFile, async (document, token) =>
+        {
+            var current = await CompilerDiagnostics.ForDocumentAsync(document, token);
+            if (!current.IsEmpty)
+            {
+                var (fresh, existing) = (await baseline.DocumentAsync(document.Id, token)).Split(current, rewrites);
+                found.Add((document.Project.Id, fresh, existing));
+            }
         });
 
         AnalyzerRun? analyzerRun = null;
@@ -143,6 +168,9 @@ public static class DiagnosticCheck
         {
             Analyzers = analyzerRun,
         };
+
+        async Task<Compilation?> RegeneratedAsync(ProjectId id, CancellationToken token) =>
+            solution.GetProject(id) is { } project ? await project.GetCompilationAsync(token) : null;
     }
 
     /// <summary>The time analyzers get on one check, unless Farol:AnalyzerTimeoutSeconds says otherwise.</summary>
@@ -220,6 +248,7 @@ public static class DiagnosticCheck
         var documents = new HashSet<DocumentId>();
         var wholeProjects = new HashSet<ProjectId>();
         var withDependents = new HashSet<ProjectId>();
+        var generated = new HashSet<ProjectId>();
 
         // Changed while the workspace loaded, a file can equal its load text: it is checked as an edited file all the same.
         foreach (var path in snapshot.Load.ChangedDuringLoad)
@@ -261,6 +290,7 @@ public static class DiagnosticCheck
                 {
                     case ImpactReach.Files:
                         documents.UnionWith(impact.Documents);
+                        generated.UnionWith(impact.Generated);
                         break;
                     case ImpactReach.Project:
                         wholeProjects.Add(project.ProjectId);
@@ -280,10 +310,23 @@ public static class DiagnosticCheck
             projects.UnionWith(graph.GetProjectsThatTransitivelyDependOnThisProject(id));
         }
 
+        // Generated declarations that changed (a member named after a field, say) can break files that name nothing that was
+        // edited: their project is checked whole, and so are the ones that see it, all on what the generators write now.
+        foreach (var id in generated.ToList())
+        {
+            if (await GeneratedDeclarationsChangedAsync(loaded.GetProject(id), current.GetProject(id)!, cancellationToken))
+            {
+                var affected = graph.GetProjectsThatTransitivelyDependOnThisProject(id).Append(id).ToList();
+                generated.UnionWith(affected);
+                projects.UnionWith(affected);
+            }
+        }
+
         // Existing diagnostics are listed per project, so every project with a file to check is checked whole too.
         if (includeExisting)
         {
             projects.UnionWith(documents.Select(d => d.ProjectId));
+            projects.UnionWith(generated);
         }
 
         // Past a share of a project's files, one compilation of the project is cheaper than file by file.
@@ -295,7 +338,27 @@ public static class DiagnosticCheck
             }
         }
 
-        return new CheckPlan([.. projects], [.. documents.Where(d => !projects.Contains(d.ProjectId))], [.. changedFiles]) { Bound = [.. documents] };
+        return new CheckPlan([.. projects], [.. documents.Where(d => !projects.Contains(d.ProjectId))], [.. changedFiles]) { Bound = [.. documents], Generated = generated };
+    }
+
+    private static async Task<bool> GeneratedDeclarationsChangedAsync(Project? before, Project after, CancellationToken cancellationToken)
+    {
+        var old = before is null ? [] : (await before.GetSourceGeneratedDocumentsAsync(cancellationToken)).ToDictionary(d => d.Id);
+        var updated = (await after.GetSourceGeneratedDocumentsAsync(cancellationToken)).ToList();
+        if (old.Count != updated.Count)
+        {
+            return true;
+        }
+
+        foreach (var document in updated)
+        {
+            if (!old.TryGetValue(document.Id, out var atLoad) || !await SameDeclarationsAsync(atLoad, document, cancellationToken))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Edits inside bodies cannot change what other files or projects bind to; const initializers count as declarations.
@@ -383,5 +446,8 @@ public static class DiagnosticCheck
     {
         /// <summary>The files a change binds, before those of wholly checked projects are folded into them; analyzers run on these.</summary>
         public IReadOnlyList<DocumentId> Bound { get; init; } = Documents;
+
+        /// <summary>The projects whose generated code used what changed: their generators run again, and what they write is checked.</summary>
+        public HashSet<ProjectId> Generated { get; init; } = new HashSet<ProjectId>();
     }
 }

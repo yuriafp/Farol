@@ -67,6 +67,17 @@
     "IModuleController",
     "ModuleActionCollection"
   ],
+  // Previewed, never applied: the first from a server's start, the others on a warm one.
+  "renames": [
+    "M:DotNetNuke.Entities.Portals.IPortalController.GetPortal(System.Int32)",
+    "IFolderInfo",
+    "IPortalAliasService",
+    "INavigationManager",
+    "Globals.ApplicationPath",
+    "FolderManager",
+    "T:DotNetNuke.Security.Roles.RoleInfo",
+    "T:DotNetNuke.Entities.Portals.PortalSettings"
+  ],
   "edits": [
     {
       "kind": "body",
