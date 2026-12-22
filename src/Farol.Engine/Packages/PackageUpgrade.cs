@@ -238,7 +238,7 @@ public static partial class PackageUpgrade
             config.Set(entry.Attribute("version")!, version.ToNormalizedString());
             var framework = NuGetFramework.Parse((string?)entry.Attribute("targetFramework") ?? (project.Frameworks.Count > 0 ? project.Frameworks[0] : null) ?? "net48");
             var set = PackageApi.SelectAssemblies(folder, framework);
-            ProjectPaths(open(project.FilePath), project, id, written, version, folder, set, assemblies, notes);
+            ProjectPaths(open(project.FilePath), framework, id, written, version, folder, set, assemblies, notes);
             Missing(folder, framework, project, entries, id, notes);
         }
 
@@ -255,7 +255,7 @@ public static partial class PackageUpgrade
     }
 
     // HintPaths, imports and analyzers that point into the package's folder, and the version of its references.
-    private static void ProjectPaths(XmlTextEdit file, ProjectPackages project, string id, string written, NuGetVersion version, string folder, PackageAssemblies? set, Dictionary<string, string> assemblies, List<string> notes)
+    private static void ProjectPaths(XmlTextEdit file, NuGetFramework framework, string id, string written, NuGetVersion version, string folder, PackageAssemblies? set, Dictionary<string, string> assemblies, List<string> notes)
     {
         var inFolder = new Regex($@"(?<![^\\/]){Regex.Escape(id)}\.{Regex.Escape(written)}(?<rest>[\\/][^'""<>|;)]*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         string Move(string value) => inFolder.Replace(value, m =>
@@ -267,7 +267,7 @@ public static partial class PackageUpgrade
                 var name = relative[(relative.LastIndexOf('/') + 1)..];
                 var other = relative.StartsWith("lib/", StringComparison.OrdinalIgnoreCase) || relative.StartsWith("ref/", StringComparison.OrdinalIgnoreCase)
                     ? set?.Files.FirstOrDefault(f => Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase))
-                    : Same(folder, relative);
+                    : Same(folder, relative, framework);
                 if (other is null)
                 {
                     notes.Add($"{id} {version.ToNormalizedString()} has no {relative}, which {Path.GetFileName(file.Path)} uses: remove what names it");
@@ -317,11 +317,24 @@ public static partial class PackageUpgrade
         }
     }
 
-    // The same file for another framework's build folder: build/net45/X.props, now build/net462/X.props.
-    private static string? Same(string folder, string relative)
+    // The same file for another framework's build folder: build/net45/X.props, now build/net462/X.props. Of several, the
+    // one NuGet would take for the project's framework.
+    private static string? Same(string folder, string relative, NuGetFramework framework)
     {
         var parts = relative.Split('/');
         var top = Path.Combine(folder, parts[0]);
+        if (parts.Length > 2 && Directory.Exists(top))
+        {
+            var others = Directory.EnumerateDirectories(top)
+                .Select(d => (Framework: NuGetFramework.ParseFolder(Path.GetFileName(d)), File: Path.Combine([d, .. parts[2..]])))
+                .Where(o => o.Framework.IsSpecificFramework && File.Exists(o.File)).ToList();
+            if (others.Count > 0)
+            {
+                var nearest = new FrameworkReducer().GetNearest(framework, others.Select(o => o.Framework));
+                return nearest is null ? null : others.First(o => o.Framework.Equals(nearest)).File;
+            }
+        }
+
         return Directory.Exists(top) && Directory.EnumerateFiles(top, parts[^1], SearchOption.AllDirectories).Take(2).ToList() is [var only] ? only : null;
     }
 

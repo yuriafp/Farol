@@ -36,6 +36,8 @@ public sealed class PackageUpgradeTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(assembly)!);
         File.Copy(typeof(NuGetVersion).Assembly.Location, assembly, overwrite: true);
         Write("new/build/net462/Acme.Lib.targets", "<Project />");
+        Write("new/build/net6.0/Acme.Lib.targets", "<Project />"); // Several frameworks have it, as in MSTest.TestAdapter 3.
+        Write("new/build/uap10.0/Acme.Lib.targets", "<Project />");
         return PackageUpgrade.Compute([project], "acme.lib", new NuGetVersion("2.0.0"), _directory.PathOf("new"), _directory.PathOf("."), NuGetContext.Load(_directory.PathOf(".")));
     }
 

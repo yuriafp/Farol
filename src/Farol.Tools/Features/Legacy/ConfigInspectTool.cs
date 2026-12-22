@@ -206,7 +206,7 @@ public sealed class ConfigInspectTool(WorkspaceManager workspaces)
             text.TryLine($"other sections: {string.Join(", ", config.OtherSections)}");
         }
 
-        text.Line("appsettings.json (secrets stay masked):");
+        text.Line("appsettings.json (secrets stay masked; dotnet_appsettings writes the file):");
         text.Line("```json");
         foreach (var line in config.AppSettingsJson.Split('\n'))
         {
