@@ -743,12 +743,8 @@ public static class HierarchyRefactoring
         {
             var created = after.GetDocument(after.GetChanges(before).GetProjectChanges().SelectMany(p => p.GetAddedDocuments()).Single())!;
             var path = Path.Combine(Path.GetDirectoryName(source.FilePath)!, FileName(newType, source));
-            var text = await MoveTypeRefactoring.InStyleOfAsync(created, source, cancellationToken);
-            if (await NullableAsync(source, (await DeclarationAsync(solution, pull.Type, cancellationToken)).Declaration, cancellationToken) is { } annotated)
-            {
-                var lineBreak = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-                text = $"#nullable {(annotated ? "enable" : "disable")}{lineBreak}{lineBreak}{text}";
-            }
+            var annotated = await NullableAsync(source, (await DeclarationAsync(solution, pull.Type, cancellationToken)).Declaration, cancellationToken);
+            var text = await MoveTypeRefactoring.InStyleOfAsync(created, source, path, annotated is { } on ? $"#nullable {(on ? "enable" : "disable")}" : null, cancellationToken);
 
             var folders = Path.GetRelativePath(directory, Path.GetDirectoryName(path)!).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Where(f => f != ".").ToList();
             var compiling = solution.GetDocumentIdsWithFilePath(source.FilePath!).Select(d => d.ProjectId).Distinct().ToList();

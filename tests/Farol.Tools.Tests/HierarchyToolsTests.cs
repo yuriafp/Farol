@@ -202,6 +202,31 @@ public sealed class HierarchyToolsTests
         Assert.Contains("public class Till : TillBase\n{\n    public string Code", animals, StringComparison.Ordinal);
     }
 
+    private static void HasStart(string start, string text) => Assert.True(text.StartsWith(start, StringComparison.Ordinal), text);
+
+    [Fact]
+    public async Task AC135_a_new_file_is_written_as_the_file_the_type_comes_from()
+    {
+        using var copy = FixtureCopy.Create(TestPaths.ModernDirectory);
+        const string Top = "// <copyright file=\"Shed.cs\">\n// Licensed under the MIT license.\n// </copyright>\nnamespace Modern.Core.Yard\n{\n    using System;\n    using System.Text;\n\n    using Modern.Core.Pricing;\n\n";
+        await File.WriteAllTextAsync(
+            copy.PathOf("src", "Modern.Core", "Shed.cs"),
+            Top + "    public class Shed\n    {\n        /// <summary>The tools.</summary>\n        public StringBuilder Tools(PriceCalculator price) => new(price.ToString());\n\n        public DateTime Built() => DateTime.MinValue;\n    }\n\n    public class Rake\n    {\n        public StringBuilder Teeth() => new();\n    }\n}\n",
+            Ct);
+        await using var harness = await McpHarness.StartAsync(copy.Root, Ct);
+        await harness.CallAsync("dotnet_workspace", new() { ["action"] = "load" }, Ct);
+        async Task<string> WrittenAsync(string name) => (await File.ReadAllTextAsync(copy.PathOf("src", "Modern.Core", name), Ct)).ReplaceLineEndings("\n");
+
+        await DoneAsync(harness, "dotnet_move_type", new() { ["symbol"] = "Modern.Core.Yard.Rake", ["toFile"] = "src/Modern.Core/Rake.cs", ["apply"] = true }, "new since load: none");
+        Assert.Equal(Top.Replace("Shed.cs", "Rake.cs", StringComparison.Ordinal) + "    public class Rake\n    {\n        public StringBuilder Teeth() => new();\n    }\n}\n", await WrittenAsync("Rake.cs"));
+
+        await DoneAsync(harness, "dotnet_extract_interface", Extract("Modern.Core.Yard.Shed", "IShed", "Built", apply: true), "new since load: none");
+        HasStart("// <copyright file=\"IShed.cs\">\n// Licensed under the MIT license.\n// </copyright>\nnamespace Modern.Core.Yard\n{\n    public interface IShed\n    {\n        DateTime Built();", await WrittenAsync("IShed.cs"));
+
+        await DoneAsync(harness, "dotnet_pull_members_up", Pull("Modern.Core.Yard.Shed.Tools", newBaseClass: "ShedBase", apply: true), "new since load: none");
+        HasStart("// <copyright file=\"ShedBase.cs\">\n// Licensed under the MIT license.\n// </copyright>\nnamespace Modern.Core.Yard\n{\n    using System.Text;\n\n    using Modern.Core.Pricing;\n\n    public class ShedBase\n    {\n        /// <summary>The tools.</summary>\n        public StringBuilder Tools(", await WrittenAsync("ShedBase.cs"));
+    }
+
     [Fact]
     public async Task AC133_AC135_AC136_a_classic_project_lists_the_new_file_and_visual_basic_and_read_only_are_respected()
     {
