@@ -325,7 +325,39 @@ public static class IntroduceRefactoring
 
         notes.Add($"the expression now runs before the call{(request.Overload ? ", in the old signature" : ", in the caller")}: check that nothing it reads changes in between");
         var named = parameter.Name == name ? changed : await Renamer.RenameSymbolAsync(changed, parameter, new SymbolRenameOptions(), name, cancellationToken);
+        named = await WithTriviaAsync(document, expression, request.AllOccurrences, named, method.Parameters.Length + 1, name, cancellationToken);
         return await RefactoringGuards.WithTextsAsync(solution, alone, named, cancellationToken);
+    }
+
+    /// <summary>
+    /// Roslyn writes the parameter's name without what stood around the expression: the indentation of an argument on its
+    /// own line, a comment before it. Each use gets it back.
+    /// </summary>
+    private static async Task<Solution> WithTriviaAsync(Document original, SyntaxNode expression, bool all, Solution changed, int parameters, string name, CancellationToken cancellationToken)
+    {
+        List<SyntaxNode> replaced = all ? [.. MemberSyntax(expression).DescendantNodes().Where(n => n.RawKind == expression.RawKind && n.IsEquivalentTo(expression, topLevel: false))] : [expression];
+        var document = changed.GetDocument(original.Id)!;
+        var root = (await document.GetSyntaxRootAsync(cancellationToken))!;
+        var model = (await document.GetSemanticModelAsync(cancellationToken))!;
+        var uses = root.DescendantNodes().Where(n => n is CS.IdentifierNameSyntax or VB.IdentifierNameSyntax && n.GetFirstToken().ValueText == name)
+            .Where(n => model.GetSymbolInfo(n, cancellationToken).Symbol is IParameterSymbol { ContainingSymbol: IMethodSymbol owner } used && used.Name == name && owner.Parameters.Length == parameters)
+            .ToList();
+
+        // Not every use stands for an occurrence (a local whose value was the expression goes too): the tokens around tell.
+        var trivia = new Dictionary<SyntaxNode, SyntaxNode>();
+        foreach (var use in uses)
+        {
+            if (replaced.FirstOrDefault(r => Around(r) == Around(use)) is { } occurrence)
+            {
+                replaced.Remove(occurrence);
+                trivia[use] = occurrence;
+            }
+        }
+
+        return document.WithSyntaxRoot(root.ReplaceNodes(trivia.Keys, (use, _) =>
+            use.WithLeadingTrivia(trivia[use].GetLeadingTrivia()).WithTrailingTrivia(trivia[use].GetTrailingTrivia()))).Project.Solution;
+
+        static (string Before, string After) Around(SyntaxNode node) => (node.GetFirstToken().GetPreviousToken().Text, node.GetLastToken().GetNextToken().Text);
     }
 
     /// <summary>The documents that call the method. A use the new parameter would break refuses the change.</summary>

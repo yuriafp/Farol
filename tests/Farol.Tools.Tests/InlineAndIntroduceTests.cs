@@ -111,6 +111,16 @@ public abstract class MovedCodeTests
             public int CallLate() => Late(2);
 
             public bool Guarded(string? s) => s != null && s.Length > 6;
+
+            public int Spread(int n)
+            {
+                return Math.Max(
+                    n,
+                    // seven of them
+                    n * 7);
+            }
+
+            public int CallSpread() => Spread(2);
         }
 
         public class OtherLane
@@ -274,6 +284,8 @@ public sealed class IntroduceTests : MovedCodeTests
 
         await RefusedAsync(harness, "dotnet_introduce", Variable("s.Length", "length"), "only when the code before it");
 
+        Has((await DoneAsync(harness, "dotnet_introduce", Variable("n * 7", "seven"))).ReplaceLineEndings("\n"), "            // seven of them\n-            n * 7);\n+            seven);");
+
         var all = new Dictionary<string, object?>(Variable("first + (items * 3)", "cost")) { ["apply"] = true };
         Has(await DoneAsync(harness, "dotnet_introduce", all), "new since load: none");
         Has(await File.ReadAllTextAsync(copy.PathOf("src", "Modern.Core", "Till.cs"), Ct), "int cost = first + (items * 3);");
@@ -300,6 +312,9 @@ public sealed class IntroduceTests : MovedCodeTests
         Has(kept, "return Share(sum, sum / 4);");
         Has(kept, "decimal share");
         Assert.Equal(Code, await File.ReadAllTextAsync(copy.PathOf("src", "Modern.Core", "Till.cs"), Ct));
+
+        // The parameter stands where the expression did, with its indentation and the comment before it.
+        Has((await DoneAsync(harness, "dotnet_introduce", Parameter("n * 7", "seven"))).ReplaceLineEndings("\n"), "            // seven of them\n-            n * 7);\n+            seven);");
 
         Has(await DoneAsync(harness, "dotnet_introduce", new(Parameter("items * 3", "cost")) { ["startLine"] = Line("items * 3;"), ["allOccurrences"] = true, ["apply"] = true }), "new since load: none");
         var code = await File.ReadAllTextAsync(copy.PathOf("src", "Modern.Core", "Till.cs"), Ct);
