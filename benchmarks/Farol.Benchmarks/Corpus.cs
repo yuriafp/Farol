@@ -16,6 +16,7 @@ internal sealed record Corpus(
     IReadOnlyList<string> Prepare,
     IReadOnlyList<ToolCall> SymbolQueries,
     IReadOnlyList<string> References,
+    IReadOnlyList<string> Renames,
     IReadOnlyList<SourceEdit> Edits)
 {
     public static Corpus Load(string path)

@@ -10,6 +10,13 @@ All notable changes to Farol are recorded in this file. The format follows
 - `dotnet_change_signature` takes a `doc` for a new parameter and writes it as its `<param>` line wherever the
   declaration, its overrides and implementations document their parameters. Without it, the response says it is missing.
 
+### Changed
+
+- The first answers of a session come sooner. Farol runs without .NET's dynamic PGO, whose counters slowed Roslyn's
+  first run: on Umbraco and DNN Platform the first `dotnet_rename` preview comes 20 to 35% sooner after the server
+  starts. Calls on a warm server take the same time.
+- `dotnet_rename` looks its references up while the rename is computed, not after it.
+
 ### Fixed
 
 - `dotnet_change_signature` drops the `<param>` of a removed parameter and reorders the others with the parameters.
