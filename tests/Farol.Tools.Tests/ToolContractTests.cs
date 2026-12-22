@@ -42,11 +42,11 @@ public sealed class ToolContractTests
         Assert.False(convert?.ReadOnlyHint);
         Assert.True(convert?.DestructiveHint);
         Assert.True(convert?.OpenWorldHint);
-        Assert.Equal(28, tools.Count);
+        Assert.Equal(30, tools.Count);
 
         // Spec 006, AC-136: a new refactoring tool's description is no longer than dotnet_rename's.
         var rename = tools.Single(t => t.Name == "dotnet_rename").Description.Length;
-        Assert.All(tools.Where(t => t.Name is "dotnet_inline_method" or "dotnet_introduce" or "dotnet_extract_interface" or "dotnet_pull_members_up" or "dotnet_appsettings"), t => Assert.True(t.Description.Length <= rename, $"{t.Name}: {t.Description.Length} > {rename}"));
+        Assert.All(tools.Where(t => t.Name is "dotnet_inline_method" or "dotnet_introduce" or "dotnet_extract_interface" or "dotnet_pull_members_up" or "dotnet_appsettings" or "dotnet_upgrade_package" or "dotnet_replace_api"), t => Assert.True(t.Description.Length <= rename, $"{t.Name}: {t.Description.Length} > {rename}"));
         Assert.All(tools, tool =>
         {
             Assert.StartsWith("dotnet_", tool.Name, StringComparison.Ordinal);

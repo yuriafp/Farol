@@ -32,8 +32,8 @@ Classic .NET Framework projects need Windows with Visual Studio 2022+ or Build T
 - **Navigation:** `dotnet_find_symbols`, `dotnet_symbol`, `dotnet_find_references`, `dotnet_hierarchy`, `dotnet_call_hierarchy`, `dotnet_outline`, across C#, VB and every target framework, including WebForms, .asmx/.svc and XAML references.
 - **Verify:** `dotnet_check` (only the errors your edits introduced, in about a second) and `dotnet_code_actions` (the compiler's fixes and refactorings, as diffs).
 - **Build and test:** `dotnet_build` (the toolchain that works, errors from the binary log) and `dotnet_test` (only the tests your edits reach).
-- **Packages:** `dotnet_packages` (resolved versions, vulnerable and deprecated packages) and `dotnet_package_api` (the exact API of a package version).
-- **Modernization:** `dotnet_legacy_inventory`, `dotnet_portability`, `dotnet_config_inspect`, `dotnet_migration_plan` and `dotnet_appsettings`.
+- **Packages:** `dotnet_packages` (resolved versions, vulnerable and deprecated packages), `dotnet_package_api` (the exact API of a package version) and `dotnet_upgrade_package` (a version change, with the API it breaks).
+- **Modernization:** `dotnet_legacy_inventory`, `dotnet_portability`, `dotnet_config_inspect`, `dotnet_migration_plan`, `dotnet_appsettings` and `dotnet_replace_api`.
 
 Options, which go after `--` in the `dnx` arguments: `--read-only` refuses writing files, building and running tests; `--offline` never touches the network; `--workspace <path>` picks the solution; `--usage-log` keeps a usage log on the machine, which `--usage-report` sums up; `--help` lists them all.
 

@@ -490,6 +490,50 @@
   7. Projects that reference the retargeted one and could not any more are named before the change is written. Their
      compiler errors alone pointed elsewhere.
   8. VB's `MyType` stays on .NET Framework, which removed the four errors on the fixture's library.
+- 2026-12-22 — **Slice 8: decisions.**
+  - The catalog has 15 entries, all of `SYSLIB0021` and `SYSLIB0023`, checked by a test against the reference
+    assemblies of .NET Framework 4.6.2 and 4.8 and of .NET 10. An entry's id is the old type's name. None needs a
+    package.
+  - A new object used only as the receiver of a call (`new SHA256Managed().ComputeHash(x)`) is replaced too: it is the
+    `var` shape without the variable.
+  - VB's `Dim hash As New SHA256Managed()` becomes `Dim hash As SHA256 = SHA256.Create()`, for a local.
+  - `dotnet_upgrade_package` runs as an MCP task, as `dotnet_convert_project` does: it restores and reloads.
+  - A property that sets the version is changed where it is defined, with a note of the other packages that use it.
+  - `packages.config` gains no package. What the new version needs and the file lacks is a note.
+  - A folder feed's package was never extracted, so `dotnet_package_api` could not read one. It is now.
+- 2026-12-22 — **Review 13 (Claude Sonnet 5.5, adversarial) of slice 8: "do not ship".** All of its findings held up.
+  As fixed:
+  1. **An object that goes on as another type** can be cast back or tested anywhere, and it was: an
+     `InvalidCastException` at run time after "no errors introduced". Such a use is now left when the solution asks
+     for a type of the same family: a cast, a test, a type argument, an alias, or `GetType()` and `ToString()` on it.
+     The family counts because `Create()` returns one of the old types on .NET Framework. What Farol cannot see, such
+     as a log of type names, is a note. A conversion to `dynamic` is always left.
+  2. **XML edits** broke an element with `>` in an attribute or a comment inside, and wrote `&` unescaped. Mixed content
+     is refused, values are escaped, and the result is parsed before it is offered.
+  3. **Only files the project reads** are changed: the nearest of each `Directory.*` file and what they import by a path
+     Farol can tell. A `VersionOverride` changes alone.
+  4. CDATA in a config file is hidden in the diff, as attributes and text were.
+  5. **API changes**: a type forwarded to a dependency and a member moved to a base are not breaks. A constant's, enum
+     member's or optional argument's new value is one, and so is a changed constructor.
+  6. Versions set per target framework become one with a note. The default never goes below what is installed. A
+     transitive package pinned centrally can be changed. Lock files are named, and put back on cancel.
+  7. A comment inside the replaced expression, and an alias, leave the use as it is.
+- 2026-12-22 — **Review 14 (Claude Sonnet 5.5, adversarial) of those fixes: "not ready".** Its findings held up. One of
+  its proposals did not:
+  1. **Where an object may go.** `object`, `IDisposable` and other types outside the family hid every later question
+     about its type. A use that goes on as one of them is now left. `GetType()` on the family's types, `ICryptoTransform`
+     included, is looked for in every file.
+  2. **Text made from the object** (`ToString()`, interpolation, `TypeName`) is not looked for outside the variable
+     itself. The review asked for it. I decided against it: the list of ways to print a type name has no end, and the
+     search bound every `ToString()` of the solution. The note says what was not looked for. On 3,000 files made to be
+     the worst case, a repeated call went from 11.8 s to 5.6 s on a busy machine.
+  3. **A shared property** also sets packages in projects that do not use the upgraded one. Those are now named, and
+     compared after the apply.
+  4. **An import with a condition** is not followed, unless the condition only asks whether the file exists.
+  5. **The API comparison** missed what a new version asks of the code's own types: a member to implement, a base now
+     sealed. It also missed generic constraints, indexers and operators. An extension method that changed class is
+     "moved", and a field that became a property is "changed".
+  6. A creation inside an expression tree is left.
 
 ## Problem
 
@@ -847,11 +891,17 @@ Errors use the existing codes.
 - **Package upgrade.**
   - Under `--offline`, only versions in the local caches are offered.
   - A version that breaks the build is still written when asked. The new errors are the answer.
-  - A downgrade is allowed, and said.
+  - A downgrade is allowed when asked for, and said. The default version is never below the installed one. *Review 13*
+  - A version Farol cannot change alone is refused: in one item with other packages, from an expression, or in an
+    element with a comment. *Slice 8*
+  - An import with a condition is not followed, unless it only asks whether the file exists. *Review 14*
 - **API replacement.**
   - A use outside the two shapes the Domain Model allows is left as it is and listed: a declared variable or field of
     the old type, an argument that picks an overload taking the old type, a type test. So is a use whose rewritten
     file would have a new diagnostic.
+  - A use whose object goes on as a base type is left when anything in the solution asks for a type of its family: a
+    cast, a type test, `GetType()`. One that goes on as `object`, `dynamic` or an interface other than
+    `ICryptoTransform` is always left. *Reviews 13 and 14*
   - `RijndaelManaged` has no entry, since `Aes` allows only 128-bit blocks.
   - Under the .NET Framework's FIPS policy, the `*Managed` hash types throw, and their `Create()` replacements may
     not. The replacement removes a failure and changes no working result, which I accept.

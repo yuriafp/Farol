@@ -67,7 +67,7 @@ internal static partial class ShownText
 
     private static string Lines(string text) => string.Concat(LineBreak().Matches(text).Select(m => m.Value));
 
-    [GeneratedRegex(@"(?<binding><assemblyBinding\b.*?</assemblyBinding\s*>)|(?<comment><!--.*?-->)|(?<value>=\s*(?:""[^""]+""|'[^']+'))|(?<=>)(?<text>[^<]*[^<\s][^<]*)(?=<)", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<binding><assemblyBinding\b[^>]*(?<!/)>.*?</assemblyBinding\s*>)|(?<comment><!--.*?-->)|(?<data><!\[CDATA\[.*?\]\]>)|(?<value>=\s*(?:""[^""]+""|'[^']+'))|(?<=>)(?<text>[^<]*[^<\s][^<]*)(?=<)", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex Hidden();
 
     [GeneratedRegex(@"\r?\n", RegexOptions.CultureInvariant)]

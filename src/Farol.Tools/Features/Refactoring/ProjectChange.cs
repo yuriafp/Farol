@@ -29,6 +29,7 @@ internal static class ProjectChange
     /// <param name="capture">Reads the reloaded workspace.</param>
     /// <param name="reporter">Progress.</param>
     /// <param name="cancellationToken">Undoes the change.</param>
+    /// <param name="restored">Files the restore may write, put back with the change's.</param>
     public static async Task<ProjectChangeResult<T>> ApplyAsync<T>(
         WorkspaceManager workspaces,
         BuildRunner builds,
@@ -40,23 +41,25 @@ internal static class ProjectChange
         bool useSdk,
         Func<WorkspaceSnapshot, Task<T>> capture,
         ToolProgress reporter,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? restored = null)
     {
         // The bytes as they are now, so a cancelled change puts back exactly these, whatever their encoding.
-        var originals = files.Where(f => f.OldText is not null).ToDictionary(f => f.FilePath, f => File.ReadAllBytes(f.FilePath), StringComparer.OrdinalIgnoreCase);
+        var originals = files.Where(f => f.OldText is not null).Select(f => f.FilePath).Union(restored ?? [], StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(f => f, File.ReadAllBytes, StringComparer.OrdinalIgnoreCase);
 
         // The workspace reloads once, after the restore, rather than when the watcher sees the files change.
         session.ExpectProjectWrites(files.Select(f => (f.FilePath, f.NewText ?? string.Empty)));
         IReadOnlyList<string> written;
         var reloading = Task.CompletedTask;
-        bool restored;
+        bool succeeded;
         string? restoreOutput;
         try
         {
             try
             {
                 written = await CodeActionEditor.ApplyAsync(files, workspaces.Paths, tool, cancellationToken);
-                (restored, restoreOutput) = await builds.RestoreAsync(session.Target, restore, reporter, cancellationToken, owner, useSdk);
+                (succeeded, restoreOutput) = await builds.RestoreAsync(session.Target, restore, reporter, cancellationToken, owner, useSdk);
             }
             finally
             {
@@ -67,7 +70,7 @@ internal static class ProjectChange
 
             await reloading.WaitAsync(cancellationToken);
             var after = await capture(await session.GetSnapshotAsync(wait: true, cancellationToken));
-            return new ProjectChangeResult<T>(written, restored, restoreOutput, after);
+            return new ProjectChangeResult<T>(written, succeeded, restoreOutput, after);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

@@ -203,7 +203,7 @@ public static partial class AppSettingsWriter
         // Without the SDK's default items nothing includes the files, so there is no item to update. Where something may
         // turn them off, the pair of items holds either way.
         var unsure = DefaultItems().IsMatch(text) || root.Elements().Any(e => e.Name.LocalName == "Import")
-            || SharedBuildFiles.Above(projectFile, top).Any(f => DefaultItems().IsMatch(File.ReadAllText(f)));
+            || SharedBuildFiles.For(projectFile, top).Any(f => DefaultItems().IsMatch(File.ReadAllText(f)));
         var items = string.Concat(missing.Select(n => unsure
             ? $"    <None Remove=\"{n}\" />{newLine}    <None Include=\"{n}\" CopyToOutputDirectory=\"PreserveNewest\" />{newLine}"
             : $"    <None Update=\"{n}\" CopyToOutputDirectory=\"PreserveNewest\" />{newLine}"));

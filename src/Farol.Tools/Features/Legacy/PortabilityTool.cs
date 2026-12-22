@@ -100,7 +100,7 @@ public sealed class PortabilityTool(WorkspaceManager workspaces)
                 var status = issue.Availability.Status == ApiStatus.Missing
                     ? "missing"
                     : $"obsolete{(issue.Availability.DiagnosticId is { } id ? $" ({id})" : string.Empty)}{(issue.Availability.Message is { } message && messages.Add(message) ? $": {message}" : string.Empty)}";
-                if (!text.TryLine($"- {issue.Api.Display} · {status} · {LegacyText.Places(issue.Api.Locations, root)}"))
+                if (!text.TryLine($"- {issue.Api.Display} · {status} · {LegacyText.Places(issue.Api.Locations, root)}{(issue.Api.Replacement is { } entry ? $" · dotnet_replace_api entries={entry.Id}" : string.Empty)}"))
                 {
                     text.More(report.Issues.Count - shown, "pass project, or raise maxTokens");
                     return Result();
@@ -114,7 +114,7 @@ public sealed class PortabilityTool(WorkspaceManager workspaces)
                     issue.Availability.DiagnosticId,
                     issue.Availability.Message,
                     issue.Api.Locations.Count,
-                    LegacyText.Located(issue.Api.Locations, root)));
+                    LegacyText.Located(issue.Api.Locations, root)) { Entry = issue.Api.Replacement?.Id });
                 shown++;
             }
         }
@@ -143,4 +143,8 @@ public sealed record PortabilityProjectItem(string Name, string? From, string? T
 public sealed record PortabilityGroupItem(string Technology, string? Area, string? Replacement, IReadOnlyList<PortabilityApiItem> Apis);
 
 public sealed record PortabilityApiItem(
-    string Api, string Id, string Project, string Status, string? DiagnosticId, string? Message, int LocationCount, IReadOnlyList<string> Locations);
+    string Api, string Id, string Project, string Status, string? DiagnosticId, string? Message, int LocationCount, IReadOnlyList<string> Locations)
+{
+    [Description("Set when dotnet_replace_api covers the API: the entry id to pass it.")]
+    public string? Entry { get; init; }
+}

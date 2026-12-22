@@ -8,7 +8,7 @@ namespace Farol.Tools.Tests.Tasks;
 /// <summary>Spec 003, slice 1: the task protocol itself (AC-72, AC-78, AC-80), on calls that end at once.</summary>
 public sealed class TaskProtocolTests
 {
-    private static readonly string[] TaskTools = ["dotnet_build", "dotnet_convert_project", "dotnet_test", "dotnet_workspace"];
+    private static readonly string[] TaskTools = ["dotnet_build", "dotnet_convert_project", "dotnet_test", "dotnet_upgrade_package", "dotnet_workspace"];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

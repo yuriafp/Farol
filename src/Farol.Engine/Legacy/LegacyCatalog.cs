@@ -109,6 +109,8 @@ public static class LegacyCatalog
             "Cooperative cancellation with CancellationToken."),
         new("WebRequest and WebClient", "Runtime", ["System.Net.WebClient", "System.Net.WebRequest", "System.Net.HttpWebRequest"],
             "HttpClient, created through IHttpClientFactory."),
+        new("Obsolete cryptography types", "Runtime", [.. ApiReplacements.All.Select(e => e.OldType)],
+            "The algorithm's Create() method, which .NET Framework has too: dotnet_replace_api writes it where the meaning stays."),
         new("Event Log", "Runtime", ["System.Diagnostics.EventLog"],
             "The System.Diagnostics.EventLog package (Windows only), or ILogger with an event log provider."),
         new("Directory Services", "Runtime", ["System.DirectoryServices"],

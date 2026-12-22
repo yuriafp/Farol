@@ -50,7 +50,7 @@ internal static class TaskFilters
     /// <summary>The tools that run as tasks when asked; every other tool declares no task support.</summary>
     public static IReadOnlySet<string> Supported { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "dotnet_build", "dotnet_test", "dotnet_workspace", "dotnet_convert_project",
+        "dotnet_build", "dotnet_test", "dotnet_workspace", "dotnet_convert_project", "dotnet_upgrade_package",
     };
 
     public static IMcpServerBuilder WithFarolTasks(this IMcpServerBuilder builder)

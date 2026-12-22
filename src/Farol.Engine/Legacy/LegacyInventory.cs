@@ -10,7 +10,11 @@ public sealed record InventoryCount(int Count, string Unit)
 }
 
 /// <summary>One technology in one project: how much of it there is and where (files, or file and line for code uses).</summary>
-public sealed record InventoryItem(string Technology, string Area, string Project, IReadOnlyList<InventoryCount> Counts, IReadOnlyList<string> Locations);
+public sealed record InventoryItem(string Technology, string Area, string Project, IReadOnlyList<InventoryCount> Counts, IReadOnlyList<string> Locations)
+{
+    /// <summary>The dotnet_replace_api entries that cover some of its uses.</summary>
+    public IReadOnlyList<string> Entries { get; init; } = [];
+}
 
 /// <summary>A file with the most uses of legacy APIs in its project: where migration work concentrates.</summary>
 public sealed record Hotspot(string FilePath, int Uses, IReadOnlyList<string> Technologies);
@@ -155,9 +159,13 @@ public static class LegacyInventory
         // Code: uses of legacy APIs, by technology, with their lines. WinForms and WPF code runs on .NET (-windows):
         // their forms and XAML files are counted instead of every API call.
         var hotspots = new List<Hotspot>();
+        var entries = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         if (roslyn is not null)
         {
-            var uses = (await ApiUsageScanner.ScanAsync(roslyn, cancellationToken))
+            var apis = await ApiUsageScanner.ScanAsync(roslyn, cancellationToken);
+            entries = apis.Where(u => u.Replacement is not null && u.Technology is not null).GroupBy(u => u.Technology!.Name)
+                .ToDictionary(g => g.Key, g => g.Select(u => u.Replacement!.Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
+            var uses = apis
                 .Where(u => u.Technology is { RunsOnWindowsDesktop: false })
                 .SelectMany(u => u.Locations.Select(l => (Technology: u.Technology!.Name, Area: u.Technology.Area, Location: l)))
                 .ToList();
@@ -178,7 +186,7 @@ public static class LegacyInventory
         var packagesConfig = project.HasPackagesConfig ? CountPackages(Path.Combine(directory, "packages.config")) : 0;
         var sourceFiles = roslyn?.Documents.Count(d => d.FilePath is not null && !ApiUsageScanner.IsGenerated(d.FilePath)) ?? project.DocumentCount;
         var inventory = new ProjectInventory(project, sourceFiles, packagesConfig, configs, hotspots);
-        return (inventory, [.. items.Select(kv => new InventoryItem(kv.Key, kv.Value.Area, project.Name, kv.Value.Counts, [.. kv.Value.Locations.Distinct(StringComparer.OrdinalIgnoreCase)]))]);
+        return (inventory, [.. items.Select(kv => new InventoryItem(kv.Key, kv.Value.Area, project.Name, kv.Value.Counts, [.. kv.Value.Locations.Distinct(StringComparer.OrdinalIgnoreCase)]) { Entries = entries.GetValueOrDefault(kv.Key) ?? [] })]);
     }
 
     private static (string Technology, string Unit)? Classify(string file, ProjectOverview project)

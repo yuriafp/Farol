@@ -14,7 +14,7 @@ logged in the spec. The phase ships in three releases, one per group, each after
 | 5 | `dotnet_inline_method` and `dotnet_introduce` (variable, parameter), C# and VB | AC-131, AC-132, AC-134, AC-136 | 0.7.0 | done (2026-12-21), local commit; CI not run yet |
 | 6 | `dotnet_extract_interface` (C# and VB) and `dotnet_pull_members_up` (C#), new files in classic projects | AC-133, AC-135, AC-136 | 0.7.0 | done (2026-12-21), local commit; CI not run yet |
 | 7 | Retarget (`dotnet_convert_project kind=target`) and `dotnet_appsettings` | AC-137, AC-138 | 0.7.0 | done (2026-12-22), local commit; CI not run yet |
-| 8 | `dotnet_upgrade_package`, and `dotnet_replace_api` with its first catalog (obsoletions confirmed against `net462`, `net48` and `net10.0`); the skills, server instructions and `upgrade_package` prompt follow | AC-139, AC-140 | 0.7.0 | not started |
+| 8 | `dotnet_upgrade_package`, and `dotnet_replace_api` with its first catalog (obsoletions confirmed against `net462`, `net48` and `net10.0`); the skills, server instructions and `upgrade_package` prompt follow | AC-139, AC-140 | 0.7.0 | done (2026-12-22), local commit; CI not run yet |
 | 9 | Exit and release 0.7.0: nine eval tasks, validated, 3 runs per arm on Haiku 5.5; V1–V6 by a person; version and docs | AC-141, AC-142 | 0.7.0 | not started |
 | 10 | HTTP transport: `--http`, loopback, port `0` and its URL file, the token and its file, the `Host`, `Origin` and token checks in that order, tasks per session | AC-143 – AC-147 | 0.8.0 | not started |
 | 11 | Exit and release 0.8.0: tasks end to end over HTTP in CI, the HTTP benchmark, smoke tests with a client over HTTP, version and docs | AC-148, AC-149 | 0.8.0 | not started |
