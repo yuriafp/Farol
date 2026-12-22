@@ -14,7 +14,7 @@ All notable changes to Farol are recorded in this file. The format follows
 
 - The first answers of a session come sooner. Farol runs without .NET's dynamic PGO, whose counters slowed Roslyn's
   first run: on Umbraco and DNN Platform the first `dotnet_rename` preview comes 20 to 35% sooner after the server
-  starts. Calls on a warm server take the same time.
+  starts. `DOTNET_TieredPGO=1` in the client's configuration turns it back on.
 - `dotnet_rename` looks its references up while the rename is computed, not after it.
 
 ### Fixed

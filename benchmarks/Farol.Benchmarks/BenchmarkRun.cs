@@ -232,14 +232,21 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
         await using var restarted = await start();
         var answer = await restarted.CallAsync("dotnet_rename", Rename(corpus.Renames[0]), cancellationToken);
         FirstRename = restarted.SinceStart;
-        if (answer.IsError)
+        if (answer.IsError || IsAmbiguous(answer.Text))
         {
             Failures.Add($"First rename of {corpus.Renames[0]}: {FirstLine(answer.Text)}");
         }
     }
 
-    private static Dictionary<string, object?> Rename(string symbol) =>
-        Arguments(("symbol", symbol), ("newName", symbol[(symbol.LastIndexOf('.') + 1)..] + "Renamed"));
+    private static Dictionary<string, object?> Rename(string symbol)
+    {
+        // An id may end with its parameters: M:Namespace.Type.Member(System.Int32).
+        var name = symbol.Split('(')[0];
+        return Arguments(("symbol", symbol), ("newName", name[(name.LastIndexOf('.') + 1)..] + "Renamed"));
+    }
+
+    // An ambiguous name answers with candidates instead of the call meant to be timed: fast, and not an error.
+    private static bool IsAmbiguous(string text) => text.Contains("Call again with the id", StringComparison.Ordinal);
 
     /// <summary>
     /// Waits until dotnet_workspace reports the background warm-up done: the targets are for a warm server, and on a
@@ -328,8 +335,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
             return;
         }
 
-        // An ambiguous name answers with candidates instead of searching: fast, but not the call meant to be timed.
-        if (answer.Text.Contains("Call again with the id", StringComparison.Ordinal))
+        if (IsAmbiguous(answer.Text))
         {
             Failures.Add($"{label}: the name is ambiguous; name the symbol by its id in the corpus file.");
             return;
