@@ -311,6 +311,10 @@ public sealed class RefactoringToolsTests
         await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "from", type = "int", value = "0", doc = "/// <param name='from'>\n/// Where to start.\n/// </param>" })) { ["symbol"] = "Documented.Count", ["apply"] = true });
         Assert.Contains("/// <summary>Counts.</summary>\n            /// <param name=\"from\">Where to start.</param>\n            public static int Count(int from)".Replace("            ", "        "), await Core(), StringComparison.Ordinal);
 
+        var empty = await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "from" }, new { name = "until", type = "int", value = "0", doc = "<param name=\"until\"/>" })) { ["symbol"] = "Documented.Count", ["apply"] = true });
+        Has(empty, "pass doc for until to write the <param> too");
+        Assert.DoesNotContain("name=\"until\"", await Core(), StringComparison.Ordinal);
+
         var odd = await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "b" }, new { name = "a" })) { ["symbol"] = "Documented.Odd", ["apply"] = true });
         Has(odd, "in a layout Farol does not rewrite");
         Assert.Contains("/// <param name=\"a\">First.</param><param name=\"b\">Second.</param>", await Core(), StringComparison.Ordinal);

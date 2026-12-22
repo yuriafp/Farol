@@ -154,7 +154,12 @@ internal static class Suite
                 // The checks see the run's changes in a workspace of their own: the agent's restores and builds, often with
                 // another toolset than the checks', would otherwise decide whether a correct change builds.
                 graded = await repositories.CreateAsync(task.Definition.Repo, cancellationToken);
-                await Git.CopyChangesAsync(workspace.Directory, start, graded.Directory, Path.Combine(directory, "changes.patch"), cancellationToken);
+                var changed = await Git.CopyChangesAsync(workspace.Directory, start, graded.Directory, Path.Combine(directory, "changes.patch"), cancellationToken);
+                if (changed.Any(Repositories.AffectsRestore))
+                {
+                    await Repositories.PrepareAgainAsync(graded, cancellationToken);
+                }
+
                 checks = await Grader.GradeAsync(task, graded, outcome.Answer, Path.Combine(directory, "grading.txt"), cancellationToken);
             }
 
