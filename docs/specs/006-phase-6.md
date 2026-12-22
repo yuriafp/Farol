@@ -608,11 +608,20 @@
   - **A defect in three tools.** DNN's `RoleInfo` and `PortalSettings` were refused, because the output of a source
     generator uses them. `dotnet_rename` counted those uses as broken, `dotnet_move_type` looked for their file, and
     `dotnet_change_signature` rewrote them. All three now leave them to the generator, which writes them again from the
-    changed code, and say so. A generator with the old name written in it then breaks, and the check after the apply
-    says that.
+    changed code, and say so.
   - **A symbol only generated code declares** was not found by name, since the declaration index covers a project's
-    files. It is looked for in the generators' output before the referenced assemblies. The parked cached load had
-    failed a test on this; the defect was never the cache's.
+    files. It is looked for in the generators' output, after the referenced assemblies: that search compiles every
+    project that has a generator, which a framework type's name should not cost. The parked cached load failed a test
+    with the same message, so its cause was probably this and not the cache.
+- 2026-12-22 — **Review 16 (Sonnet), of that fix: rejected, rightly.** My first version said the check after the apply
+  covers the generated uses. It did not: `dotnet_check` dropped generated files from what it binds, so a generator with
+  the old name written in it broke without a word.
+  - `dotnet_check` now runs the generators again in the projects whose generated code used what changed, and checks what
+    they write. A project checked whole gets the same when the load's generated code no longer fits.
+  - Rename, change signature and move type refuse a symbol only generated code declares, which the new search by name
+    had made reachable. `dotnet_inline_method` refuses to remove a method generated code calls, where it would have
+    failed. `dotnet_introduce` notes the generated callers it leaves.
+  - Left as it is: a binary log's load keeps the generators' output as files and never runs them again.
 
 ## Problem
 

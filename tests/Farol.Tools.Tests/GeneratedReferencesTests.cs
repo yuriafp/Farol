@@ -63,4 +63,79 @@ public sealed class GeneratedReferencesTests
         var call = await harness.CallAsync("dotnet_symbol", new() { ["symbol"] = "Calls.Call", ["include"] = "source" }, Ct);
         Assert.Contains("global::Greeting.People.Host.Welcome(\"x\", default)", call.Text, StringComparison.Ordinal);
     }
+
+    // Writes Shop.Open whatever the method is called, and Bell's method by the name it has.
+    private const string Stubborn = """
+        using System.Linq;
+        using Microsoft.CodeAnalysis;
+
+        namespace Greeting.Generator;
+
+        [Generator]
+        public sealed class GreetingGenerator : IIncrementalGenerator
+        {
+            public void Initialize(IncrementalGeneratorInitializationContext context)
+            {
+                context.RegisterPostInitializationOutput(output => output.AddSource("Generated.g.cs", $"namespace Greeting;\n\npublic static class Generated\n{{\n    public const string Text = \"{Words.Words.Hello()}\";\n}}\n"));
+                context.RegisterSourceOutput(context.CompilationProvider, (output, compilation) =>
+                {
+                    if (compilation.GetTypeByMetadataName("Shops.Bell") is { } bell)
+                    {
+                        var ring = bell.GetMembers().OfType<IMethodSymbol>().First(m => m.MethodKind == MethodKind.Ordinary).Name;
+                        output.AddSource("Fixed.g.cs", "public static class Fixed\n{\n    public static int It() => Shops.Shop.Open();\n}\n");
+                        output.AddSource("Follows.g.cs", $"public static class Follows\n{{\n    public static int It() => Shops.Bell.{ring}();\n}}\n");
+                    }
+                });
+            }
+        }
+        """;
+
+    [Fact]
+    public async Task The_check_runs_the_generators_again_and_what_only_they_declare_is_refused()
+    {
+        using var copy = FixtureCopy.Create(TestPaths.GeneratorsDirectory);
+        await File.WriteAllTextAsync(copy.PathOf("src", "Greeting.Generator", "GreetingGenerator.cs"), Stubborn, Ct);
+        Directory.CreateDirectory(copy.PathOf("src", "Shops"));
+        await File.WriteAllTextAsync(copy.PathOf("src", "Shops", "Shops.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n", Ct);
+        await File.WriteAllTextAsync(copy.PathOf("src", "Shops", "Shop.cs"), "namespace Shops;\n\npublic static class Shop\n{\n    public static int Open() => 1 + 2;\n}\n", Ct);
+        await File.WriteAllTextAsync(copy.PathOf("src", "Shops", "Bell.cs"), "namespace Shops;\n\npublic static class Bell\n{\n    public static int Ring() => 1;\n}\n", Ct);
+        var app = copy.PathOf("src", "Greeting.App", "Greeting.App.csproj");
+        await File.WriteAllTextAsync(app, (await File.ReadAllTextAsync(app, Ct)).Replace("</Project>", "  <ItemGroup>\n    <ProjectReference Include=\"..\\Shops\\Shops.csproj\" />\n  </ItemGroup>\n\n</Project>", StringComparison.Ordinal), Ct);
+        var solution = copy.PathOf("Generators.slnx");
+        await File.WriteAllTextAsync(solution, (await File.ReadAllTextAsync(solution, Ct)).Replace("</Solution>", "  <Project Path=\"src/Shops/Shops.csproj\" />\n</Solution>", StringComparison.Ordinal), Ct);
+        var build = await new LocalProcessRunner().RunAsync(
+            new ProcessSpec("dotnet", ["build", solution, "-nodeReuse:false", "-v:q", "-nologo"], copy.Root, TimeSpan.FromMinutes(5)), Ct);
+        Assert.True(build.ExitCode == 0, build.StandardOutput);
+        await using var harness = await McpHarness.StartAsync(copy.Root, Ct);
+
+        foreach (var (tool, arguments, reason) in new (string, Dictionary<string, object?>, string)[]
+        {
+            ("dotnet_rename", new() { ["symbol"] = "Fixed.It", ["newName"] = "That" }, "is declared only in code a source generator writes (Fixed.g.cs)"),
+            ("dotnet_change_signature", new() { ["symbol"] = "Fixed.It", ["parameters"] = new object[] { new { name = "n", type = "int", value = "1" } } }, "is declared only in code a source generator writes (Fixed.g.cs)"),
+            ("dotnet_move_type", new() { ["symbol"] = "Fixed", ["toNamespace"] = "Elsewhere" }, "is declared only in code a source generator writes (Fixed.g.cs)"),
+            ("dotnet_inline_method", new() { ["symbol"] = "Shop.Open" }, "in code a source generator writes, so it cannot be removed"),
+        })
+        {
+            var refused = await harness.CallAsync(tool, arguments, Ct);
+            Assert.True(refused.IsError, $"{tool}: {refused.Text}");
+            Assert.Contains(reason, refused.Text, StringComparison.Ordinal);
+        }
+
+        var introduced = await harness.CallAsync("dotnet_introduce", new() { ["kind"] = "parameter", ["path"] = "src/Shops/Shop.cs", ["text"] = "1 + 2", ["name"] = "count" }, Ct);
+        Assert.False(introduced.IsError, introduced.Text);
+        Assert.Contains("code a source generator writes (Fixed.g.cs)", introduced.Text, StringComparison.Ordinal);
+
+        // The generator follows the new name: the load's output, which has the old one, is not what is checked.
+        var followed = await harness.CallAsync("dotnet_rename", new() { ["symbol"] = "Bell.Ring", ["newName"] = "Chime", ["apply"] = true }, Ct);
+        Assert.False(followed.IsError, followed.Text);
+        Assert.Contains("new since load: none", followed.Text, StringComparison.Ordinal);
+        var whole = await harness.CallAsync("dotnet_check", new() { ["scope"] = "project", ["project"] = "Greeting.App" }, Ct);
+        Assert.Contains("new since load: none", whole.Text, StringComparison.Ordinal);
+
+        // This one keeps the old name: the check after applying says so, though no file uses it.
+        var broken = await harness.CallAsync("dotnet_rename", new() { ["symbol"] = "Shop.Open", ["newName"] = "Unlock", ["apply"] = true }, Ct);
+        Assert.False(broken.IsError, broken.Text);
+        Assert.Contains("CS0117", broken.Text, StringComparison.Ordinal);
+        Assert.Contains("Fixed.g.cs", broken.Text, StringComparison.Ordinal);
+    }
 }

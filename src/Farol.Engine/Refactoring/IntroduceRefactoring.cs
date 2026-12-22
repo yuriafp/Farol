@@ -270,7 +270,7 @@ public static class IntroduceRefactoring
             throw Refused($"{what} uses {MovedCode.Name(inner)}, which exists only inside {display}.", "Pass an expression that uses only parameters and members, or introduce a variable (kind=variable).");
         }
 
-        var callers = request.Overload ? [] : await CallersAsync(snapshot, method, display, cancellationToken);
+        var callers = request.Overload ? [] : await CallersAsync(snapshot, method, display, notes, cancellationToken);
         var group = request.AllOccurrences ? "Introduce parameter for all occurrences of" : "Introduce parameter for '";
         var mode = request.Overload ? "into new overload" : "and update call sites directly";
         var alone = RefactoringGuards.WithoutSiblings(solution, document.Project);
@@ -329,7 +329,7 @@ public static class IntroduceRefactoring
     }
 
     /// <summary>The documents that call the method. A use the new parameter would break refuses the change.</summary>
-    private static async Task<List<DocumentId>> CallersAsync(WorkspaceSnapshot snapshot, IMethodSymbol method, string display, CancellationToken cancellationToken)
+    private static async Task<List<DocumentId>> CallersAsync(WorkspaceSnapshot snapshot, IMethodSymbol method, string display, List<string> notes, CancellationToken cancellationToken)
     {
         var solution = snapshot.Solution;
         var bound = method.ContainingType.TypeKind == TypeKind.Interface ? "is an interface member its types may implement"
@@ -348,7 +348,8 @@ public static class IntroduceRefactoring
         }
 
         var callers = new List<DocumentId>();
-        foreach (var location in (await SymbolFinder.FindReferencesAsync(method, solution, cancellationToken)).SelectMany(r => r.Locations).Where(l => l.Document is not SourceGeneratedDocument))
+        var generatedUses = new GeneratedUses();
+        foreach (var location in (await SymbolFinder.FindReferencesAsync(method, solution, cancellationToken)).SelectMany(r => r.Locations).Where(l => !generatedUses.Take(l.Document, l.Location.SourceSpan.Start)))
         {
             if (location.Document.Project.Language != method.Language)
             {
@@ -360,6 +361,7 @@ public static class IntroduceRefactoring
             callers.Add(location.Document.Id);
         }
 
+        generatedUses.AddNoteTo(notes);
         return [.. callers.Distinct()];
     }
 

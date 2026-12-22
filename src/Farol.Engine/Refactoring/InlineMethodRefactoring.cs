@@ -29,7 +29,7 @@ public static class InlineMethodRefactoring
     private const string Provider = "InlineMethodRefactoringProvider";
     private const int MaxCalls = 500;
 
-    private sealed record Use(DocumentId Document, TextSpan Span, string Path, int Line);
+    private sealed record Use(DocumentId Document, TextSpan Span, string Path, int Line, bool Generated);
 
     /// <param name="snapshot">The solution the change is computed on.</param>
     /// <param name="candidate">The method.</param>
@@ -201,7 +201,7 @@ public static class InlineMethodRefactoring
         {
             var span = location.Location.SourceSpan;
             var path = location.Document.FilePath ?? location.Document.Name;
-            var use = new Use(location.Document.Id, span, path, location.Location.GetLineSpan().StartLinePosition.Line + 1);
+            var use = new Use(location.Document.Id, span, path, location.Location.GetLineSpan().StartLinePosition.Line + 1, location.Document is SourceGeneratedDocument);
             if (!seen.Add((path.ToUpperInvariant(), span)))
             {
                 continue;
@@ -239,6 +239,11 @@ public static class InlineMethodRefactoring
         if (uses.Count == 0)
         {
             throw Refused($"Nothing in the solution calls {display}, so there is nothing to inline.", "If it is not used from outside, delete it.");
+        }
+
+        if (uses.FirstOrDefault(u => u.Generated) is { } written)
+        {
+            throw Refused($"{display} is called at {Location(written, root)}, in code a source generator writes, so it cannot be removed.", "Pass callSite to inline one call and keep the method.");
         }
 
         if (uses.Count > MaxCalls)
