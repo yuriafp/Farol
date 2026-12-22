@@ -81,7 +81,14 @@ public static partial class RenameRefactoring
             throw;
         }
 
-        var broken = await RebindingProblemsAsync(solution, renamed, symbol, await references, oldName, newName, root, generatedUses, cancellationToken);
+        var found = await references;
+        var broken = await RebindingProblemsAsync(solution, renamed, symbol, found, oldName, newName, root, generatedUses, new RenamedCompilations(solution, renamed), cancellationToken);
+        if (broken.Count > 0)
+        {
+            // The generated code there still has the old name, and could be what does not fit: before a refusal, the generators run again.
+            broken = await RebindingProblemsAsync(solution, renamed, symbol, found, oldName, newName, root, generatedUses, null, cancellationToken);
+        }
+
         if (broken.Count > 0)
         {
             throw new FarolException(
@@ -236,7 +243,7 @@ public static partial class RenameRefactoring
     /// Every reference found before the rename must, in the renamed solution, be spelled with the new name and bind to
     /// the renamed declaration (an overload or an inherited member of that name could capture it). Returns the ones that do not.
     /// </summary>
-    private static async Task<List<string>> RebindingProblemsAsync(Solution before, Solution after, ISymbol symbol, IEnumerable<ReferencedSymbol> references, string oldName, string newName, string root, GeneratedUses generatedUses, CancellationToken cancellationToken)
+    private static async Task<List<string>> RebindingProblemsAsync(Solution before, Solution after, ISymbol symbol, IEnumerable<ReferencedSymbol> references, string oldName, string newName, string root, GeneratedUses generatedUses, RenamedCompilations? compilations, CancellationToken cancellationToken)
     {
         var comparison = symbol.Language == LanguageNames.VisualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var maps = new Dictionary<DocumentId, IReadOnlyList<TextChange>>();
@@ -246,7 +253,7 @@ public static partial class RenameRefactoring
             // What the references must bind to: the renamed declaration, found where the old one was, in a file.
             var declaration = group.Definition.Locations.FirstOrDefault(l => l.IsInSource && before.GetDocument(l.SourceTree) is not SourceGeneratedDocument);
             if (declaration is null || before.GetDocument(declaration.SourceTree) is not { } declaringDocument
-                || await DeclaredAsync(after, declaringDocument, declaration.SourceSpan.Start, newName, comparison, maps, cancellationToken) is not { } renamedDeclaration)
+                || await DeclaredAsync(after, declaringDocument, declaration.SourceSpan.Start, newName, comparison, maps, compilations, cancellationToken) is not { } renamedDeclaration)
             {
                 continue;
             }
@@ -287,7 +294,7 @@ public static partial class RenameRefactoring
             }
 
             var where = DisplayPath.Location(root, oldDocument.FilePath ?? oldDocument.Name, reference.Location.GetLineSpan().StartLinePosition.Line + 1);
-            var (renamed, model) = await TokenAsync(after, oldDocument, start, newName, comparison, own, token);
+            var (renamed, model) = await TokenAsync(after, oldDocument, start, newName, comparison, own, compilations, token);
             if (model is null || !string.Equals(renamed.ValueText, newName, comparison))
             {
                 return $"{where} is not renamed";
@@ -301,9 +308,9 @@ public static partial class RenameRefactoring
         }
     }
 
-    private static async Task<ISymbol?> DeclaredAsync(Solution after, Document before, int position, string newName, StringComparison comparison, Dictionary<DocumentId, IReadOnlyList<TextChange>> maps, CancellationToken cancellationToken)
+    private static async Task<ISymbol?> DeclaredAsync(Solution after, Document before, int position, string newName, StringComparison comparison, Dictionary<DocumentId, IReadOnlyList<TextChange>> maps, RenamedCompilations? compilations, CancellationToken cancellationToken)
     {
-        var (token, model) = await TokenAsync(after, before, position, newName, comparison, maps, cancellationToken);
+        var (token, model) = await TokenAsync(after, before, position, newName, comparison, maps, compilations, cancellationToken);
         for (var node = token.Parent; model is not null && node is not null; node = node.Parent)
         {
             if (model.GetDeclaredSymbol(node, cancellationToken) is { } declared)
@@ -316,7 +323,7 @@ public static partial class RenameRefactoring
     }
 
     private static async Task<(SyntaxToken Token, SemanticModel? Model)> TokenAsync(
-        Solution after, Document before, int position, string newName, StringComparison comparison, Dictionary<DocumentId, IReadOnlyList<TextChange>> maps, CancellationToken cancellationToken)
+        Solution after, Document before, int position, string newName, StringComparison comparison, Dictionary<DocumentId, IReadOnlyList<TextChange>> maps, RenamedCompilations? compilations, CancellationToken cancellationToken)
     {
         if (after.GetDocument(before.Id) is not { } document || await document.GetSyntaxRootAsync(cancellationToken) is not { } newRoot)
         {
@@ -332,7 +339,7 @@ public static partial class RenameRefactoring
         // The position moves by what changed before it. A change at the position itself is this token's rename, which
         // Renamer may have written with a qualifier (this.New, Ns.New): the new name is the identifier inside it.
         var shifted = position + changes.Where(c => c.Span.End <= position && c.Span.Start < position).Sum(c => (c.NewText?.Length ?? 0) - c.Span.Length);
-        var model = await document.GetSemanticModelAsync(cancellationToken);
+        var model = compilations is null ? await document.GetSemanticModelAsync(cancellationToken) : await compilations.ModelAsync(document, cancellationToken);
         if (changes.FirstOrDefault(c => c.Span.Start <= position && position < Math.Max(c.Span.End, c.Span.Start + 1)) is { NewText: { Length: > 0 } written } covering)
         {
             var start = covering.Span.Start + changes.Where(c => c.Span.End <= covering.Span.Start && c.Span.Start < covering.Span.Start).Sum(c => (c.NewText?.Length ?? 0) - c.Span.Length);

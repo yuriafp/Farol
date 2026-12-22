@@ -100,9 +100,12 @@ public sealed class TaskProtocolTests
         var created = (JsonObject)(await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", Status, new JsonObject { ["ttl"] = 2000 }), Ct))["task"]!;
         var id = (string)created["taskId"]!;
         Assert.Equal(2000, (long?)created["ttl"]);
-        await client.WaitForEndAsync(id, Ct);
 
-        await Task.Delay(2500, Ct);
+        // Until it is gone, whether or not a poll saw it ended: a busy machine can take longer than the ttl between two.
+        while ((await client.RequestAsync("tasks/get", new JsonObject { ["taskId"] = id }, Ct))["error"] is null)
+        {
+            await Task.Delay(50, Ct);
+        }
 
         foreach (var method in new[] { "tasks/get", "tasks/result", "tasks/cancel" })
         {
