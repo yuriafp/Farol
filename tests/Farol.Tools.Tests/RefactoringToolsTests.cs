@@ -241,6 +241,135 @@ public sealed class RefactoringToolsTests
     }
 
     [Fact]
+    public async Task Change_signature_keeps_the_param_documentation_in_step()
+    {
+        await using var server = await LegacyServer.StartAsync(prepare: copy =>
+        {
+            File.WriteAllText(copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs"), """
+                namespace Legacy.Core.Orders
+                {
+                    public interface IOrderRepository
+                    {
+                        /// <summary>Finds an order.</summary>
+                        /// <param name="id">
+                        /// The order's id.
+                        /// </param>
+                        /// <returns>The order, or null.</returns>
+                        Order Find(int id);
+
+                        void Save(Order order);
+                    }
+
+                    public static class Documented
+                    {
+                        /// <summary>Joins.</summary>
+                        /// <param name="a">First.</param>
+                        /// <param name="b">Second.</param>
+                        [System.Obsolete]
+                        public static string Join(string a, string b) { return a; }
+
+                        /// <summary>Counts.</summary>
+                        public static int Count() { return 0; }
+
+                        /// <summary>Same line.</summary>
+                        /// <param name="a">First.</param><param name="b">Second.</param>
+                        public static string Odd(string a, string b) { return a; }
+                    }
+                }
+
+                """);
+            var vb = copy.PathOf("Legacy.VbLib", "ShippingCalculator.vb");
+            File.WriteAllText(vb, File.ReadAllText(vb).Replace("    Public Function TotalWithShipping(", "    ''' <summary>Adds shipping.</summary>\r\n    ''' <param name=\"orderIds\">The orders.</param>\r\n    ''' <param name=\"shipping\">Its cost.</param>\r\n    Public Function TotalWithShipping(", StringComparison.Ordinal));
+        });
+        Assert.SkipUnless(server.Available, "Needs Windows with Visual Studio Build Tools to load the legacy fixture.");
+        async Task<string> Core() => (await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs"), Ct)).ReplaceLineEndings("\n");
+
+        var parameters = Parameters(new { name = "tenant", type = "string", value = "null", doc = "The tenant, or <c>null</c> for all." }, new { name = "id" });
+        var find = await server.CallAsync("dotnet_change_signature", new(parameters) { ["symbol"] = "IOrderRepository.Find", ["apply"] = true });
+        Assert.Contains("""
+                    /// <summary>Finds an order.</summary>
+                    /// <param name="tenant">The tenant, or <c>null</c> for all.</param>
+                    /// <param name="id">
+                    /// The order's id.
+                    /// </param>
+                    /// <returns>The order, or null.</returns>
+                    Order Find(string tenant, int id);
+            """.ReplaceLineEndings("\n"), await Core(), StringComparison.Ordinal);
+        Assert.DoesNotContain("pass doc for", find, StringComparison.Ordinal);
+
+        // Removed and reordered; a doc that is not XML is escaped; without a doc, no line and a note.
+        var join = await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "max", type = "int", value = "0", doc = "Kept when length < max & not 0." }, new { name = "b" }, new { name = "c", type = "int", value = "0" })) { ["symbol"] = "Documented.Join", ["apply"] = true });
+        Assert.Contains("""
+                    /// <summary>Joins.</summary>
+                    /// <param name="max">Kept when length &lt; max &amp; not 0.</param>
+                    /// <param name="b">Second.</param>
+                    [System.Obsolete]
+            """.ReplaceLineEndings("\n"), await Core(), StringComparison.Ordinal);
+        Has(join, "pass doc for c to write the <param> too");
+
+        await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "from", type = "int", value = "0", doc = "Where to start." })) { ["symbol"] = "Documented.Count", ["apply"] = true });
+        Assert.Contains("/// <summary>Counts.</summary>\n            /// <param name=\"from\">Where to start.</param>\n            public static int Count(int from)".Replace("            ", "        "), await Core(), StringComparison.Ordinal);
+
+        var odd = await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "b" }, new { name = "a" })) { ["symbol"] = "Documented.Odd", ["apply"] = true });
+        Has(odd, "in a layout Farol does not rewrite");
+        Assert.Contains("/// <param name=\"a\">First.</param><param name=\"b\">Second.</param>", await Core(), StringComparison.Ordinal);
+
+        await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "shipping" }, new { name = "note", type = "String", value = "Nothing", doc = "A note." })) { ["symbol"] = "ShippingCalculator.TotalWithShipping", ["apply"] = true });
+        var visualBasic = (await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.VbLib", "ShippingCalculator.vb"), Ct)).ReplaceLineEndings("\n");
+        Assert.Contains("    ''' <summary>Adds shipping.</summary>\n    ''' <param name=\"shipping\">Its cost.</param>\n    ''' <param name=\"note\">A note.</param>\n    Public Function", visualBasic, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Change_signature_finds_param_documentation_apart_from_its_declaration_and_says_when_it_writes_none()
+    {
+        await using var server = await LegacyServer.StartAsync(prepare: copy => File.WriteAllText(copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs"), """
+            namespace Legacy.Core.Orders
+            {
+                public interface IOrderRepository
+                {
+                    Order Find(int id);
+
+                    void Save(Order order);
+                }
+
+                public partial class Apart
+                {
+                    /// <param name="a">First.</param>
+                    /// <param name="b">Second.</param>
+
+                    // A comment between them.
+                    public Apart(string a, string b) { }
+
+                    /// <param
+                    /// name="a">First.</param>
+                    /// <param name="b">Second.</param>
+                    public static string Broken(string a, string b) { return b; }
+
+                    partial void Part(int a, int b);
+
+                    /// <param name="x">First.</param>
+                    /// <param name="y">Second.</param>
+                    partial void Part(int x, int y) { }
+                }
+            }
+
+            """));
+        Assert.SkipUnless(server.Available, "Needs Windows with Visual Studio Build Tools to load the legacy fixture.");
+        async Task<string> Core() => (await File.ReadAllTextAsync(server.Copy.PathOf("Legacy.Core", "Orders", "IOrderRepository.cs"), Ct)).ReplaceLineEndings("\n");
+
+        var constructor = await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "b" }, new { name = "c", type = "int", value = "0" })) { ["symbol"] = "M:Legacy.Core.Orders.Apart.#ctor(System.String,System.String)", ["apply"] = true });
+        Has(constructor, "Apart's constructor documents its parameters: pass doc for c");
+        Assert.Contains("        {\n            /// <param name=\"b\">Second.</param>\n\n            // A comment between them.\n            public Apart(string b, int c)".Replace("            ", "        ").Replace("        {", "    {"), await Core(), StringComparison.Ordinal);
+
+        Has(await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "b" })) { ["symbol"] = "Apart.Broken" }), "documents the parameters of Broken in a layout Farol does not rewrite");
+        Has(await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "id" }, new { name = "x", type = "int", value = "0", doc = "A \u0001 doc." })) { ["symbol"] = "IOrderRepository.Find" }), "Find does not document its parameters: the doc given is not written");
+
+        await server.CallAsync("dotnet_change_signature", new(Parameters(new { name = "b" })) { ["symbol"] = "Apart.Part", ["apply"] = true });
+        Assert.DoesNotContain("<param name=\"x\">", await Core(), StringComparison.Ordinal);
+        Assert.Contains("<param name=\"y\">Second.</param>", await Core(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AC62_an_implementation_or_a_wrong_type_is_refused()
     {
         await using var server = await LegacyServer.StartAsync();

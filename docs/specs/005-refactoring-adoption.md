@@ -168,6 +168,10 @@
   to 63%) and none showed a better outcome. For edits this small, by hand is cheaper, so I no longer take adoption
   there as a goal. Numbers are in the second follow-up of the same results file.
 
+- **2026-12-22, `<param>` lines in `dotnet_change_signature`.** The hook rounds showed agents adding the new
+  parameter's documentation by hand after the tool. A new parameter now takes an optional `doc`, and the param lines
+  follow a removal and a reordering too. Farol does not make the text up: without a `doc` it says one is missing.
+
 ## Problem
 
 Farol has had compiler-backed refactorings since 0.2.0: rename, change signature, move type, extract method and project

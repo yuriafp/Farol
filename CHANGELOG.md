@@ -5,8 +5,14 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `dotnet_change_signature` takes a `doc` for a new parameter and writes it as its `<param>` line wherever the
+  declaration, its overrides and implementations document their parameters. Without it, the response says it is missing.
+
 ### Fixed
 
+- `dotnet_change_signature` drops the `<param>` of a removed parameter and reorders the others with the parameters.
 - `dotnet_move_type` gives a file only the usings (`Imports` in Visual Basic) the moved type uses there, instead of
   every using of its old file. They all stay when the moved code has errors or an `#if` part no target framework
   compiles, since what it needs is then unknown.
