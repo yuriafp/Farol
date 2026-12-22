@@ -5,6 +5,10 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `dotnet_change_signature` takes a whole `<param>` element as `doc` too, instead of nesting it in the one it writes.
+
 ## [0.6.0] - 2026-12-22
 
 The first release of [spec 006](docs/specs/006-phase-6.md): leaner answers, code and symbols given by their text, and
@@ -19,8 +23,7 @@ sooner first answers.
 - `offset` in `dotnet_workspace`, for the rest of the load issues, and for the rest of the diff in the
   refactoring tools and `dotnet_convert_project`.
 - `dotnet_change_signature` takes a `doc` for a new parameter and writes it as its `<param>` line wherever the
-  declaration, its overrides and implementations document their parameters. Without it, the response says it is missing. The
-  text or the whole `<param>` element does.
+  declaration, its overrides and implementations document their parameters. Without it, the response says it is missing.
 
 ### Changed
 
