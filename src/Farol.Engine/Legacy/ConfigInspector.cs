@@ -12,6 +12,18 @@ public sealed record ConfigSetting(string Key, string Value, bool Masked);
 
 public sealed record ConfigConnectionString(string Name, string? Provider, string Value, bool Masked);
 
+/// <summary>An app setting or connection string as the file has it. Never put <see cref="Value"/> of a secret in an answer or a file.</summary>
+public sealed record ConfigValue(string Name, string Value, bool IsConnectionString, bool Secret)
+{
+    /// <summary>The key IConfiguration reads it by.</summary>
+    public string Key => IsConnectionString ? $"ConnectionStrings:{Name}" : Name;
+
+    public bool IsKey(string name) => Name.Equals(name, StringComparison.OrdinalIgnoreCase);
+
+    // A record prints its members, and one of them may be a password.
+    public override string ToString() => $"{Key}{(Secret ? " (secret)" : string.Empty)}";
+}
+
 public sealed record ConfigBindingRedirect(string Assembly, string OldVersion, string NewVersion);
 
 /// <summary>The WCF configuration: services with their endpoints, client endpoints, bindings, behaviors and hosting flags.</summary>
@@ -69,21 +81,7 @@ public static partial class ConfigInspector
     public static ConfigReport Read(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        XElement root;
-        try
-        {
-            root = XDocument.Load(path).Root ?? throw new XmlException("The file has no root element.");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
-        {
-            throw new FarolException(ErrorCodes.InvalidArgument, $"'{Path.GetFileName(path)}' could not be read as XML: {ex.Message}", "Pass a web.config or app.config file.");
-        }
-
-        if (root.Name.LocalName != "configuration")
-        {
-            throw new FarolException(ErrorCodes.InvalidArgument, $"'{Path.GetFileName(path)}' is not a .NET configuration file (its root is <{root.Name.LocalName}>).", "Pass a web.config or app.config file.");
-        }
-
+        var root = Load(path);
         var appSettings = Child(root, "appSettings")?.Elements().Where(e => e.Name.LocalName == "add" && e.Attribute("key") is not null)
             .Select(e => Setting((string)e.Attribute("key")!, (string?)e.Attribute("value") ?? string.Empty))
             .ToList() ?? [];
@@ -116,6 +114,79 @@ public static partial class ConfigInspector
             Mapping(appSettings, connectionStrings, serviceModel, redirects, systemWeb, others, transforms));
     }
 
+    /// <summary>The configuration element of a config file, or an error that says what the file is.</summary>
+    /// <remarks>An XML error's message quotes the file, a password's characters included, so only its position is told.</remarks>
+    internal static XElement Load(string path)
+    {
+        XElement root;
+        try
+        {
+            root = XDocument.Load(path).Root ?? throw new XmlException("The file has no root element.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
+        {
+            throw new FarolException(ErrorCodes.InvalidArgument, $"'{Path.GetFileName(path)}' could not be read{(ex is XmlException xml ? $" as XML: line {xml.LineNumber}, position {xml.LinePosition}" : $": {ex.Message}")}", "Pass a web.config or app.config file.");
+        }
+
+        if (root.Name.LocalName != "configuration")
+        {
+            throw new FarolException(ErrorCodes.InvalidArgument, $"'{Path.GetFileName(path)}' is not a .NET configuration file (its root is <{root.Name.LocalName}>).", "Pass a web.config or app.config file.");
+        }
+
+        return root;
+    }
+
+    /// <summary>The app settings and connection strings a config file sets, unmasked, each marked when it holds a secret.</summary>
+    public static IReadOnlyList<ConfigValue> ReadValues(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var root = Load(path);
+        return
+        [
+            .. Child(root, "appSettings") is { } settings ? Values(settings, connection: false) : [],
+            .. Child(root, "connectionStrings") is { } connections ? Values(connections, connection: true) : [],
+        ];
+    }
+
+    /// <summary>The files a config file takes app settings or connection strings from (file= and configSource=), as written.</summary>
+    public static IReadOnlyList<string> OutsideFiles(string path)
+    {
+        var root = Load(path);
+        return [.. root.Elements().Where(e => e.Name.LocalName is "appSettings" or "connectionStrings")
+            .SelectMany(s => new[] { (string?)s.Attribute("file"), (string?)s.Attribute("configSource") }).OfType<string>()];
+    }
+
+    /// <summary>A section's entries, as the configuration system reads them: the last one of a name wins, after any remove or clear.</summary>
+    internal static List<ConfigValue> Values(XElement section, bool connection)
+    {
+        var key = connection ? "name" : "key";
+        var values = new List<ConfigValue>();
+        foreach (var entry in section.Elements())
+        {
+            var name = (string?)entry.Attribute(key);
+            if (entry.Name.LocalName == "clear")
+            {
+                values.Clear();
+            }
+            else if (name is not null && entry.Name.LocalName is "add" or "remove")
+            {
+                values.RemoveAll(v => v.IsKey(name!));
+                if (entry.Name.LocalName == "add")
+                {
+                    values.Add(Value(name!, (string?)entry.Attribute(connection ? "connectionString" : "value") ?? string.Empty, connection));
+                }
+            }
+        }
+
+        return values;
+    }
+
+    internal static ConfigValue Value(string name, string value, bool connection)
+    {
+        var masked = connection ? ConnectionString(name, null, value).Masked : Setting(name, value).Masked;
+        return new ConfigValue(name, value, connection, masked);
+    }
+
     /// <summary>True for setting names that usually hold credentials: passwords, secrets, tokens, keys.</summary>
     public static bool IsSecretName(string name)
     {
@@ -123,7 +194,7 @@ public static partial class ConfigInspector
         return SecretName().IsMatch(name) || name.EndsWith("key", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Masks the values of password, key and token entries inside a connection string, keeping the rest readable.</summary>
+    /// <summary>Masks the values of password, key and token entries inside a connection string, and the user information of a URL, keeping the rest readable.</summary>
     public static string MaskConnectionString(string value, out bool masked)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -132,6 +203,16 @@ public static partial class ConfigInspector
         {
             any = true;
             return $"{m.Groups["key"].Value}{m.Groups["separator"].Value}{Mask}";
+        });
+        result = Credential().Replace(result, m =>
+        {
+            any = true;
+            return $"{m.Groups["before"].Value}{Mask}";
+        });
+        result = UserInformation().Replace(result, m =>
+        {
+            any = true;
+            return $"{m.Groups["scheme"].Value}{Mask}@";
         });
         masked = any;
         return result;
@@ -216,7 +297,8 @@ public static partial class ConfigInspector
         return entries;
     }
 
-    private static List<string> Transforms(string path)
+    /// <summary>The names of a config file's transforms: Web.Staging.config beside Web.config.</summary>
+    internal static List<string> Transforms(string path)
     {
         var directory = Path.GetDirectoryName(path)!;
         var stem = Path.GetFileNameWithoutExtension(path);
@@ -344,6 +426,14 @@ public static partial class ConfigInspector
 
     [GeneratedRegex(@"password|passwd|pwd|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|credential|signature|connection[-_]?string", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SecretName();
+
+    // A shared access signature in a URL's query, and the credentials of an Authorization header.
+    [GeneratedRegex(@"(?<before>[?&]sig=|^\s*(?:Bearer|Basic)\s+)[^&\s;""']+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Credential();
+
+    // https://user:password@host, amqp://user:password@host. The password may hold an '@', so it ends at the last one before the path.
+    [GeneratedRegex(@"(?<scheme>\b[a-z][a-z0-9+.\-]*://)[^\s/?#""';]+@", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UserInformation();
 
     [GeneratedRegex(@"(?<key>\b(?:password|pwd|user\s+password|account\s*key|shared\s*access\s*key|shared\s*access\s*signature|access\s*key|client\s*secret|api\s*key|token))(?<separator>\s*=\s*)(?<value>""[^""]*""|'[^']*'|[^;]*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SecretPair();

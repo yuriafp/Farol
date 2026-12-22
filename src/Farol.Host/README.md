@@ -33,7 +33,7 @@ Classic .NET Framework projects need Windows with Visual Studio 2022+ or Build T
 - **Verify:** `dotnet_check` (only the errors your edits introduced, in about a second) and `dotnet_code_actions` (the compiler's fixes and refactorings, as diffs).
 - **Build and test:** `dotnet_build` (the toolchain that works, errors from the binary log) and `dotnet_test` (only the tests your edits reach).
 - **Packages:** `dotnet_packages` (resolved versions, vulnerable and deprecated packages) and `dotnet_package_api` (the exact API of a package version).
-- **Modernization:** `dotnet_legacy_inventory`, `dotnet_portability`, `dotnet_config_inspect` and `dotnet_migration_plan`.
+- **Modernization:** `dotnet_legacy_inventory`, `dotnet_portability`, `dotnet_config_inspect`, `dotnet_migration_plan` and `dotnet_appsettings`.
 
 Options, which go after `--` in the `dnx` arguments: `--read-only` refuses writing files, building and running tests; `--offline` never touches the network; `--workspace <path>` picks the solution; `--usage-log` keeps a usage log on the machine, which `--usage-report` sums up; `--help` lists them all.
 

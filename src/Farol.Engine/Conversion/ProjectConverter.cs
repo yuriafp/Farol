@@ -17,6 +17,9 @@ public enum ConversionKind
 
     /// <summary>packages.config becomes PackageReference items in the project file.</summary>
     PackageReference,
+
+    /// <summary>An SDK-style project's target frameworks change (<see cref="ProjectRetarget"/>).</summary>
+    Target,
 }
 
 /// <summary>

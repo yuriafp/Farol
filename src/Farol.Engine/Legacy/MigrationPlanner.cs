@@ -120,6 +120,28 @@ public static class MigrationPlanner
         return executable ? "application" : "library";
     }
 
+    /// <summary>
+    /// The target frameworks the plan gives a project, or null for a web application, which moves to a new project. A
+    /// library keeps the ones it has, .NET Framework or not.
+    /// </summary>
+    public static string? TargetsOf(ProjectOverview project, NuGetFramework target)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(target);
+        var name = target.GetShortFolderName();
+        return KindOf(project) switch
+        {
+            "library" or "test project" when target.Framework == FrameworkConstants.FrameworkIdentifiers.NetStandard => name,
+            "library" or "test project" => string.Join(';', project.TargetFrameworks.Append(name).Distinct(StringComparer.OrdinalIgnoreCase)),
+            "desktop library" or "desktop application" => Windows(target),
+            "web application" => null,
+            _ => name,
+        };
+    }
+
+    private static string Windows(NuGetFramework target) =>
+        string.Equals(target.Platform, "windows", StringComparison.OrdinalIgnoreCase) ? target.GetShortFolderName() : $"{target.GetShortFolderName()}-windows";
+
     private static int Rank(string kind) => kind switch
     {
         "library" or "desktop library" => 0,
@@ -137,7 +159,7 @@ public static class MigrationPlanner
         var from = string.Join(";", overview.TargetFrameworks.Where(TargetFrameworkNames.IsNetFramework).DefaultIfEmpty("net4x"));
         var targetName = target.GetShortFolderName();
         var netStandard = target.Framework == FrameworkConstants.FrameworkIdentifiers.NetStandard;
-        var windows = string.Equals(target.Platform, "windows", StringComparison.OrdinalIgnoreCase) ? targetName : $"{targetName}-windows";
+        var windows = Windows(target);
         var (to, approach) = kind switch
         {
             "library" or "test project" when netStandard => (targetName, $"Convert to SDK-style and target {targetName}, which .NET Framework and .NET both load."),
@@ -163,7 +185,7 @@ public static class MigrationPlanner
         tasks.Add(kind switch
         {
             "library" or "test project" when netStandard => $"Set `<TargetFramework>{targetName}</TargetFramework>`.",
-            "library" or "test project" => $"Set `<TargetFrameworks>{from};{targetName}</TargetFrameworks>`.",
+            "library" or "test project" => $"Set `<TargetFrameworks>{from};{targetName}</TargetFrameworks>` (dotnet_convert_project with kind=target).",
             "desktop library" or "desktop application" => $"Set `<TargetFramework>{windows}</TargetFramework>` with {(overview.AppModels.Contains("WPF") ? "`<UseWPF>true</UseWPF>`" : "`<UseWindowsForms>true</UseWindowsForms>`")}.",
             "web application" => $"Create an ASP.NET Core project on {targetName} and put YARP in front of both applications, so requests move endpoint by endpoint; Microsoft.AspNetCore.SystemWebAdapters shares session and authentication between them.",
             _ => $"Set `<TargetFramework>{targetName}</TargetFramework>`.",
@@ -253,7 +275,7 @@ public static class MigrationPlanner
             if (config.AppSettings.Count + config.ConnectionStrings.Count > 0)
             {
                 var secrets = config.MaskedCount > 0 ? $", keeping its {config.MaskedCount} secret(s) in user secrets or environment variables instead" : string.Empty;
-                tasks.Add($"Move {config.AppSettings.Count} app setting(s) and {config.ConnectionStrings.Count} connection string(s) from {path} to appsettings.json (dotnet_config_inspect path={path} prints the mapping){secrets}.");
+                tasks.Add($"Move {config.AppSettings.Count} app setting(s) and {config.ConnectionStrings.Count} connection string(s) from {path} to appsettings.json (dotnet_appsettings config={path} writes it, into the new project with project=){secrets}.");
             }
 
             if (config.BindingRedirects.Count > 0)

@@ -99,6 +99,7 @@ public sealed class StructuredOutputTests
         { "dotnet_change_signature", """{"symbol":"OrderCalculator.GetTotal","parameters":[{"name":"discount","type":"decimal","value":"0"},{"name":"orderId"}]}""" },
         { "dotnet_move_type", """{"symbol":"OrderLine","toFile":"Legacy.Core/Orders/OrderLine.cs"}""" },
         { "dotnet_convert_project", """{"project":"Legacy.Core","kind":"sdk_style"}""" },
+        { "dotnet_appsettings", """{"config":"Legacy.Web/Web.config"}""" },
         { "dotnet_extract_method", """{"path":"Legacy.Core/Orders/OrderCalculator.cs","startLine":17,"endLine":21,"name":"LoadOrder"}""" },
         { "dotnet_introduce", """{"kind":"variable","path":"Legacy.Core/Orders/OrderCalculator.cs","text":"1 + TaxRate()","name":"factor"}""" },
         { "dotnet_extract_interface", """{"type":"ShippingCalculator","name":"IShipping"}""" },

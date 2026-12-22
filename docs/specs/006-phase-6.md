@@ -461,8 +461,35 @@
   6. `IRepository` does not clash with `IRepository<T>`; a `None` item is not a `Compile` item; `abstract=true` on a
      virtual member is refused with its reason; `Type.this[]` finds the indexer.
   7. A file that does not change is compared only where it writes a pulled name, whole words only. The reviewer
-     measured 10 to 16 s for a member called `Name` that 400 files write. The files are now compared in parallel, half the cores and at most
-     eight at a time: 1.4 s on my machine, from 10.3 s.
+     measured 10 to 16 s for a member called `Name` that 400 files write. The files are now compared in parallel,
+     half the cores and at most eight at a time: 1.4 s on my machine, from 10.3 s.
+- 2026-12-22 — **Slice 7: decisions.**
+  - A transform's `SetAttributes` with `Match(key)` or `Match(name)` is applied like `Replace`: it is the form Visual
+    Studio's own templates use to change one value.
+  - Secrets of a transform are named as environment variables (`ConnectionStrings__X`), with the user-secrets command
+    for development only, since .NET reads user secrets in Development alone.
+  - A transform called `Debug` or `Release` gets a note: .NET reads the file by environment, not build configuration.
+  - `Microsoft.NET.Sdk.Worker` copies appsettings files as `Microsoft.NET.Sdk.Web` does, so it gains no items.
+  - The config file and its transforms are inputs of the change: an apply is refused when one changed since the preview.
+  - `kind=target` restores with the SDK even when Visual Studio is there, as only the SDK's version was checked. The
+    restore's `NU` warnings are shown, since one says a package fell back to .NET Framework's assemblies.
+  - What only .NET Framework has is conditioned to it: assembly references by name, `DisableImplicitFrameworkReferences`,
+    the shared output folder `sdk_style` keeps (two targets would overwrite each other) and VB's `MyType`.
+- 2026-12-22 — **Review 12 (Claude Sonnet 5.5, adversarial) of slice 7: "not ready".** All of its findings held up. As
+  fixed:
+  1. The diff showed secrets that an existing appsettings file already had, on the lines around a change. A diff now
+     shows every string value and comment that was there as `***`. No name says for sure that a value is not a secret.
+  2. An XML error's message quotes the file, a password included. Only the line and position are told now, and only the
+     kind of a transform's locator.
+  3. A shared access signature in a URL and a `Bearer` or `Basic` header value are secrets, for
+     `dotnet_config_inspect` too. Webhook addresses and `auth` keys join the values to check by hand.
+  4. When something may turn the SDK's default items off, the project gets `None Remove` and `None Include`, which hold
+     either way.
+  5. A transform's `Match` compares keys by case, as XDT does.
+  6. `net10`, which NuGet reads as .NET Framework 1.0, is refused, naming `net10.0`.
+  7. Projects that reference the retargeted one and could not any more are named before the change is written. Their
+     compiler errors alone pointed elsewhere.
+  8. VB's `MyType` stays on .NET Framework, which removed the four errors on the fixture's library.
 
 ## Problem
 
@@ -643,11 +670,11 @@ surface snapshot shows each change:
 | `dotnet_convert_project` | New `kind=target`, with `targetFramework?` (default: the migration plan's target for the project) | Sets `TargetFramework(s)` of an SDK-style project. On apply it restores, reloads, compares, and lists the new errors by target framework. A classic project is refused, naming `kind=sdk_style` as the step before. |
 | `dotnet_appsettings` | `config` (a `web.config` or `app.config`), `project` (where the file goes, default the config's own project), `apply`, … | Writes `appsettings.json` into `project`. From transforms, it also writes `appsettings.<Name>.json`: `Web.Staging.config` gives `appsettings.Staging.json`. The usual target is the new ASP.NET Core or console project of a migration. Rules: |
 | | 1. Values come from the same reading `dotnet_config_inspect` makes. |
-| | 2. A value Farol takes for a secret is written as `""`. These are: a key `dotnet_config_inspect` masks by its name; a connection string with a password; a URL with user information. A connection string without a password (integrated security) is written as it is. The rule is best effort, so the preview names every value it writes whose key or value contains `pass`, `pwd`, `secret`, `token` or `key`, for the person to check. |
+| | 2. A value Farol takes for a secret is written as `""`. These are: a key `dotnet_config_inspect` masks by its name; a connection string with a password; a URL with user information. A connection string without a password (integrated security) is written as it is. The rule is best effort, so the preview names every value it writes whose key or value looks like one (`pass`, `pwd`, `secret`, `token`, `key`, `auth`, a webhook, an `@` in a URL), for the person to check. |
 | | 3. Each such key is listed as `dotnet user-secrets set "<key>"`, without a value. An app setting's key is its name; a connection string's is `ConnectionStrings:<name>`. |
 | | 4. An existing appsettings file only gains missing keys. |
 | | 5. The config files are never changed. |
-| | 6. A project whose SDK does not copy appsettings files to the output (any SDK but `Microsoft.NET.Sdk.Web`) gains a `CopyToOutputDirectory` item for each file. |
+| | 6. A project whose SDK does not copy appsettings files to the output (any SDK but `Microsoft.NET.Sdk.Web` and `Microsoft.NET.Sdk.Worker`) gains a `CopyToOutputDirectory` item for each file. |
 | | 7. The answer lists the code that reads each key through `ConfigurationManager`, with file and line, and what it becomes (`IConfiguration["Key"]`, `GetConnectionString("name")`). |
 | | `dotnet_config_inspect` stays read-only. *A tool of its own since review 2.* `dotnet_convert_project` only changes a project's format, and this adds files to the build. Review 1 had moved it off `dotnet_config_inspect`, which is annotated read-only. |
 | `dotnet_upgrade_package` | `package`, `version?` (default: the newest stable version on the feeds that every target framework accepts), `project?`, `apply`, … | Changes the version where it is set: `PackageReference`, `Directory.Packages.props`, or `packages.config` with the classic project's `HintPath`s and existing binding redirects. On apply it restores, reloads and checks. The answer lists the new errors and the public API the code uses that changed between the two versions. |
@@ -808,12 +835,15 @@ Errors use the existing codes.
   are unaffected. Tests named after it fail first, before a release. Action titles are English in the published tool
   too, as `SatelliteResourceLanguages=en` is set in `Directory.Build.props`. *Review 4*
 - **Retarget.**
-  - A target the SDK in use cannot build (for example `net11.0` on SDK 10) is refused, naming the SDK.
+  - A target the SDK in use cannot build (for example `net11.0` on SDK 10) is refused, naming the SDK. So is `net10`,
+    which means .NET Framework 1.0. *Review 12*
+  - Projects that reference it and could not any more are named, before anything is written. *Review 12*
   - Package conflicts after the restore are reported, not fixed.
 - **appsettings.json (`dotnet_appsettings`).**
   - A key that exists with another value is kept and listed.
-  - A transform that is not plain XDT `Replace` or `Insert` of `appSettings` or `connectionStrings` is listed, not
-    applied.
+  - A transform that is not plain XDT `Replace`, `Insert` or `SetAttributes` by key of `appSettings` or
+    `connectionStrings` is listed, not applied. *Slice 7*
+  - The diff hides the values an existing appsettings file already had. *Review 12*
 - **Package upgrade.**
   - Under `--offline`, only versions in the local caches are offered.
   - A version that breaks the build is still written when asked. The new errors are the answer.

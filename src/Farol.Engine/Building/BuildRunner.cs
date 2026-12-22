@@ -368,16 +368,17 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
 
     /// <summary>
     /// Restores one project file and what it references, as a build would before compiling: Visual Studio's MSBuild when
-    /// there is one (it restores classic and SDK-style projects alike), else <c>dotnet restore</c>.
+    /// there is one (it restores classic and SDK-style projects alike), else <c>dotnet restore</c>. With <paramref name="useSdk"/>,
+    /// always the latter: an older Visual Studio does not know the newest target frameworks.
     /// </summary>
-    public async Task<(bool Succeeded, string? Output)> RestoreAsync(WorkspaceTarget target, string projectFile, IProgress<string>? progress, CancellationToken cancellationToken, string? task = null)
+    public async Task<(bool Succeeded, string? Output)> RestoreAsync(WorkspaceTarget target, string projectFile, IProgress<string>? progress, CancellationToken cancellationToken, string? task = null, bool useSdk = false)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectFile);
         using var turn = await AcquireAsync(target, progress, cancellationToken, task);
         var directory = Path.GetDirectoryName(projectFile)!;
         ProcessSpec spec;
-        if ((await toolchain.ProbeAsync(target.Directory, cancellationToken)).PreferredVisualStudio is { MSBuildPath: { } msbuild })
+        if (!useSdk && (await toolchain.ProbeAsync(target.Directory, cancellationToken)).PreferredVisualStudio is { MSBuildPath: { } msbuild })
         {
             List<string> arguments = [projectFile, "-t:Restore", "-p:RestorePackagesConfig=true", "-nologo", "-v:m", "-nodeReuse:false", "-p:PreferredUILang=en-US"];
             if (target.Kind is WorkspaceTargetKind.Solution or WorkspaceTargetKind.SolutionFilter)
@@ -395,7 +396,7 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
         progress?.Report($"restoring {Path.GetFileName(projectFile)}");
         var run = await runner.RunAsync(spec, cancellationToken);
         var succeeded = run.ExitCode == 0 && !run.TimedOut;
-        return (succeeded, succeeded ? null : Tail(run.StandardOutput + run.StandardError));
+        return (succeeded, succeeded ? Warnings(run.StandardOutput) : Tail(run.StandardOutput + run.StandardError));
     }
 
     // The projects a build touches: everything, or the project and what it references.
@@ -410,6 +411,15 @@ public sealed partial class BuildRunner(IProcessRunner runner, ToolchainProbe to
         var graph = solution.GetProjectDependencyGraph();
         var roots = solution.Projects.Where(p => string.Equals(p.FilePath, projectFile, StringComparison.OrdinalIgnoreCase)).Select(p => p.Id).ToList();
         return [.. roots.Concat(roots.SelectMany(graph.GetProjectsThatThisProjectTransitivelyDependsOn)).Distinct().Select(snapshot.Projects.Get).OfType<ProjectEntry>()];
+    }
+
+    // NuGet's own warnings: a downgrade, a version conflict, a package restored for another framework.
+    private static string? Warnings(string output)
+    {
+        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(l => l.IndexOf("warning NU", StringComparison.Ordinal) is >= 0 and var at ? l[at..] : null)
+            .OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        return lines.Count == 0 ? null : string.Join('\n', lines);
     }
 
     private static string Tail(string output)
