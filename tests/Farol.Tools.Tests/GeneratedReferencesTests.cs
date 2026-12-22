@@ -30,6 +30,7 @@ public sealed class GeneratedReferencesTests
         }
         """;
 
+    // Without the shared compiler server in each build: it can keep a generator of this name from another, deleted copy.
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -39,7 +40,7 @@ public sealed class GeneratedReferencesTests
         await File.WriteAllTextAsync(copy.PathOf("src", "Greeting.Generator", "GreetingGenerator.cs"), Generator, Ct);
         await File.WriteAllTextAsync(copy.PathOf("src", "Greeting.App", "Use.cs"), "namespace Greeting;\n\npublic static class Use\n{\n    public static string It() => Greeter.Greet(\"it\");\n}\n", Ct);
         var build = await new LocalProcessRunner().RunAsync(
-            new ProcessSpec("dotnet", ["build", copy.PathOf("Generators.slnx"), "-nodeReuse:false", "-v:q", "-nologo"], copy.Root, TimeSpan.FromMinutes(5)), Ct);
+            new ProcessSpec("dotnet", ["build", copy.PathOf("Generators.slnx"), "-nodeReuse:false", "-p:UseSharedCompilation=false", "-v:q", "-nologo"], copy.Root, TimeSpan.FromMinutes(5)), Ct);
         Assert.True(build.ExitCode == 0, build.StandardOutput);
         await using var harness = await McpHarness.StartAsync(copy.Root, Ct);
         var references = await harness.CallAsync("dotnet_find_references", new() { ["symbol"] = "Greeter.Greet" }, Ct);
@@ -105,7 +106,7 @@ public sealed class GeneratedReferencesTests
         var solution = copy.PathOf("Generators.slnx");
         await File.WriteAllTextAsync(solution, (await File.ReadAllTextAsync(solution, Ct)).Replace("</Solution>", "  <Project Path=\"src/Shops/Shops.csproj\" />\n</Solution>", StringComparison.Ordinal), Ct);
         var build = await new LocalProcessRunner().RunAsync(
-            new ProcessSpec("dotnet", ["build", solution, "-nodeReuse:false", "-v:q", "-nologo"], copy.Root, TimeSpan.FromMinutes(5)), Ct);
+            new ProcessSpec("dotnet", ["build", solution, "-nodeReuse:false", "-p:UseSharedCompilation=false", "-v:q", "-nologo"], copy.Root, TimeSpan.FromMinutes(5)), Ct);
         Assert.True(build.ExitCode == 0, build.StandardOutput);
         await using var harness = await McpHarness.StartAsync(copy.Root, Ct);
 
