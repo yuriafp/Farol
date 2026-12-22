@@ -68,7 +68,7 @@ public static class IntroduceRefactoring
         var encoding = source.Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         var changes = await CodeActionEditor.ComputeAsync(snapshot, changed, encoding, cancellationToken);
         var kind = request.Parameter ? request.Overload ? "parameter (in a new overload)" : "parameter" : "variable";
-        return new RefactoringResult($"introduce {kind} {name} for {(request.AllOccurrences ? "every " : string.Empty)}{what}", changes, [], notes);
+        return new RefactoringResult($"introduce {kind} {name} for {what}{(request.AllOccurrences ? " (allOccurrences)" : string.Empty)}", changes, [], notes);
     }
 
     private static FarolException Refused(string message, string hint) => new(ErrorCodes.InvalidArgument, message, hint);
@@ -179,6 +179,14 @@ public static class IntroduceRefactoring
         if (MovedCode.BodyOf(declarator, model, cancellationToken) is { } body)
         {
             CheckMove(moved, body, declarator.Span.End, uses, MovedCode.DecidesALoop(expression), what, "the statement", request.AllOccurrences ? "Introduce one occurrence, without allOccurrences." : "Change the code by hand.", local.Name, name, notes);
+        }
+
+        // Roslyn declares the local in the innermost block with the expression, and replaces that block's occurrences only.
+        var member = MemberSyntax(expression);
+        var all = member.DescendantNodes().Count(n => n.RawKind == expression.RawKind && n.IsEquivalentTo(expression, topLevel: false));
+        if (request.AllOccurrences && all > uses.Count)
+        {
+            notes.Add($"{uses.Count} of the member's {all} occurrences {(uses.Count == 1 ? "is" : "are")} replaced: the others are outside the block where {name} is declared. To cover them, write the declaration by hand in the block that holds them all");
         }
 
         return local.Name == name ? changed : await Renamer.RenameSymbolAsync(changed, local, new SymbolRenameOptions(), name, cancellationToken);

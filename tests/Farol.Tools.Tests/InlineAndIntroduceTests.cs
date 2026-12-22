@@ -121,6 +121,16 @@ public abstract class MovedCodeTests
             }
 
             public int CallSpread() => Spread(2);
+
+            public int Apart(int n)
+            {
+                if (n > 0)
+                {
+                    return n * 11;
+                }
+
+                return -(n * 11);
+            }
         }
 
         public class OtherLane
@@ -285,6 +295,8 @@ public sealed class IntroduceTests : MovedCodeTests
         await RefusedAsync(harness, "dotnet_introduce", Variable("s.Length", "length"), "only when the code before it");
 
         Has((await DoneAsync(harness, "dotnet_introduce", Variable("n * 7", "seven"))).ReplaceLineEndings("\n"), "            // seven of them\n-            n * 7);\n+            seven);");
+
+        Has(await DoneAsync(harness, "dotnet_introduce", new(Variable("n * 11", "eleven")) { ["startLine"] = Line("n * 11;"), ["allOccurrences"] = true }), "1 of the member's 2 occurrences is replaced");
 
         var all = new Dictionary<string, object?>(Variable("first + (items * 3)", "cost")) { ["apply"] = true };
         Has(await DoneAsync(harness, "dotnet_introduce", all), "new since load: none");
