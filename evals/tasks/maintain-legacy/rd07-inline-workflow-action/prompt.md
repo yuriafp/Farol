@@ -1,0 +1,1 @@
+In `WorkflowEngine` (DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs), the private method `GetWorkflowActionInstance` only passes the call on to the workflow action manager. Remove it, and make each of its callers do what it did. `IWorkflowActionManager` and its implementation stay as they are. DotNetNuke.Library must build.

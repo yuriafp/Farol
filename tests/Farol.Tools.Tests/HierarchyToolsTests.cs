@@ -213,6 +213,8 @@ public sealed class HierarchyToolsTests
             copy.PathOf("src", "Modern.Core", "Shed.cs"),
             Top + "    public class Shed\n    {\n        /// <summary>The tools.</summary>\n        public StringBuilder Tools(PriceCalculator price) => new(price.ToString());\n\n        public DateTime Built() => DateTime.MinValue;\n    }\n\n    public class Rake\n    {\n        public StringBuilder Teeth() => new();\n    }\n}\n",
             Ct);
+        await File.WriteAllTextAsync(copy.PathOf("src", "Modern.Core", "Global.cs"), "// Copyright Acme.\n\nusing System.Text;\n\npublic class Loose\n{\n    public int One() => 1;\n    public StringBuilder Two() => new();\n}\n", Ct);
+        await File.WriteAllTextAsync(copy.PathOf("src", "Modern.Core", "Plain.cs"), "// Text stays until the API moves.\nusing System.Text;\n\nnamespace Modern.Core.Yard;\n\npublic class Plain\n{\n    public StringBuilder Two() => new();\n}\n", Ct);
         await using var harness = await McpHarness.StartAsync(copy.Root, Ct);
         await harness.CallAsync("dotnet_workspace", new() { ["action"] = "load" }, Ct);
         async Task<string> WrittenAsync(string name) => (await File.ReadAllTextAsync(copy.PathOf("src", "Modern.Core", name), Ct)).ReplaceLineEndings("\n");
@@ -222,6 +224,12 @@ public sealed class HierarchyToolsTests
 
         await DoneAsync(harness, "dotnet_extract_interface", Extract("Modern.Core.Yard.Shed", "IShed", "Built", apply: true), "new since load: none");
         HasStart("// <copyright file=\"IShed.cs\">\n// Licensed under the MIT license.\n// </copyright>\nnamespace Modern.Core.Yard\n{\n    public interface IShed\n    {\n        DateTime Built();", await WrittenAsync("IShed.cs"));
+
+        // The blank line below the header stays, the header is there once, and a comment about a using is not one.
+        await DoneAsync(harness, "dotnet_extract_interface", Extract("Loose", "ILoose", "One", apply: true), "new since load: none");
+        HasStart("// Copyright Acme.\n\npublic interface ILoose\n{", await WrittenAsync("ILoose.cs"));
+        await DoneAsync(harness, "dotnet_extract_interface", Extract("Modern.Core.Yard.Plain", "IPlain", "Two", apply: true), "new since load: none");
+        HasStart("using System.Text;\n\nnamespace Modern.Core.Yard;\n\npublic interface IPlain\n{", await WrittenAsync("IPlain.cs"));
 
         await DoneAsync(harness, "dotnet_pull_members_up", Pull("Modern.Core.Yard.Shed.Tools", newBaseClass: "ShedBase", apply: true), "new since load: none");
         HasStart("// <copyright file=\"ShedBase.cs\">\n// Licensed under the MIT license.\n// </copyright>\nnamespace Modern.Core.Yard\n{\n    using System.Text;\n\n    using Modern.Core.Pricing;\n\n    public class ShedBase\n    {\n        /// <summary>The tools.</summary>\n        public StringBuilder Tools(", await WrittenAsync("ShedBase.cs"));

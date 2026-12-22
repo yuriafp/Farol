@@ -296,7 +296,7 @@ public sealed class IntroduceTests : MovedCodeTests
 
         Has((await DoneAsync(harness, "dotnet_introduce", Variable("n * 7", "seven"))).ReplaceLineEndings("\n"), "            // seven of them\n-            n * 7);\n+            seven);");
 
-        Has(await DoneAsync(harness, "dotnet_introduce", new(Variable("n * 11", "eleven")) { ["startLine"] = Line("n * 11;"), ["allOccurrences"] = true }), "1 of the member's 2 occurrences is replaced");
+        Has(await DoneAsync(harness, "dotnet_introduce", new(Variable("n * 11", "eleven")) { ["startLine"] = Line("n * 11;"), ["allOccurrences"] = true }), "1 of the 2 expressions written this way in the member is replaced");
 
         var all = new Dictionary<string, object?>(Variable("first + (items * 3)", "cost")) { ["apply"] = true };
         Has(await DoneAsync(harness, "dotnet_introduce", all), "new since load: none");

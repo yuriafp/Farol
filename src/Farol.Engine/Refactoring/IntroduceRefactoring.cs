@@ -186,7 +186,7 @@ public static class IntroduceRefactoring
         var all = member.DescendantNodes().Count(n => n.RawKind == expression.RawKind && n.IsEquivalentTo(expression, topLevel: false));
         if (request.AllOccurrences && all > uses.Count)
         {
-            notes.Add($"{uses.Count} of the member's {all} occurrences {(uses.Count == 1 ? "is" : "are")} replaced: the others are outside the block where {name} is declared. To cover them, write the declaration by hand in the block that holds them all");
+            notes.Add($"{uses.Count} of the {all} expressions written this way in the member {(uses.Count == 1 ? "is" : "are")} replaced: the others are outside the block where {name} is declared, or mean something else there. Check them");
         }
 
         return local.Name == name ? changed : await Renamer.RenameSymbolAsync(changed, local, new SymbolRenameOptions(), name, cancellationToken);

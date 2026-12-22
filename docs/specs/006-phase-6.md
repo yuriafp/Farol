@@ -671,6 +671,16 @@
   - The appsettings task says that a connection string with a password goes in as an empty string, which is what the
     tool does. `lg05` lets the agent keep the server's name, and the tool does not.
   - There is no calibration or selection. AC-141 asks whether each tool is chosen, so each has its one task.
+- 2026-12-22 — **Review 18 (Sonnet), of slice 9's fixes and tasks.** Held and fixed: the blank line below a header was
+  lost; a comment about the first using was taken for a header; a header was written twice in a file with no namespace;
+  the note on `allOccurrences` claimed more than it knew. Held, still to do in the tasks:
+  - `md09` compiles after the one-line change, so it asks for nothing hard. eShop's `EventBus` to `netstandard2.1` does
+    break (language version, System.Text.Json, a trimming attribute) and takes its place.
+  - `dg06` must check that `TripleDESCryptoServiceProvider` and every `nameof` stay. `ru07` and `rd10` must check the
+    namespace, and `rd08` the `pl*` lines of `Localize`.
+- 2026-12-22 — **A Roslyn defect the eShop retarget showed.** Farol listed 160 errors for net10.0 that the build does not
+  have. A Roslyn workspace shares the tree of a file that two target frameworks compile, and compares their symbols but
+  not their language versions, so `record` was read as C# 8 in both. The loaders now give such projects their own trees.
 
 ## Problem
 

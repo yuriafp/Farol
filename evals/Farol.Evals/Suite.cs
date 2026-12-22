@@ -84,7 +84,7 @@ internal static class Suite
     {
         var tasks = EvalTask.Load(root, options.GetValueOrDefault("tasks"));
         using var repositories = new Repositories(root, home);
-        var log = Path.Combine(Path.GetTempPath(), "farol-evals-validate.txt");
+        var log = Path.Combine(Path.GetTempPath(), $"farol-evals-validate-{Environment.ProcessId}.txt");
         var broken = 0;
         foreach (var task in tasks)
         {

@@ -1,0 +1,13 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_inline_method",
+  "maxTurns": 60,
+  "timeoutMinutes": 30,
+  "checks": [
+    {"type": "file", "name": "the private method is gone", "path": "DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs", "patterns": ["IWorkflowAction\\s+GetWorkflowActionInstance\\s*\\(", "(?<!workflowActionManager\\s*\\.\\s*)\\bGetWorkflowActionInstance\\s*\\("], "match": "none"},
+    {"type": "file", "name": "the five callers ask the manager", "path": "DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs", "patterns": ["(?:workflowActionManager\\s*\\.\\s*GetWorkflowActionInstance\\(\\s*contentItem\\.ContentTypeId\\s*,\\s*actionType\\s*\\)[\\s\\S]*){2}", "(?:workflowActionManager\\s*\\.\\s*GetWorkflowActionInstance\\(\\s*contentItem\\.ContentTypeId\\s*,\\s*workflowActionType\\s*\\)[\\s\\S]*){3}"]},
+    {"type": "file", "name": "the manager keeps its method", "path": "DNN Platform/Library/Entities/Content/Workflow/Actions/WorkflowActionManager.cs", "patterns": ["IWorkflowAction\\s+GetWorkflowActionInstance\\s*\\("]},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

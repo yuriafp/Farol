@@ -97,8 +97,46 @@ public sealed partial class MSBuildWorkspaceLoader(ToolchainProbe toolchain, Pat
         (solution, var missingAnalyzers) = WithoutUnresolvedAnalyzers(solution);
         (solution, var newerAnalyzers) = AnalyzerCompatibility.WithRunnableAnalyzers(solution, directory);
         (solution, var uncopiedAnalyzers) = AnalyzerCopies.WithCopies(solution);
+        solution = WithOwnTrees(solution);
         await ReadAllTextAsync(solution, cancellationToken);
         return (solution, [.. missingAnalyzers, .. newerAnalyzers, .. uncopiedAnalyzers]);
+    }
+
+    /// <summary>
+    /// A Roslyn workspace parses a file that several projects or target frameworks compile once, and compares their
+    /// symbols but not their language versions: a <c>record</c> read as C# 8 is an error in C# 14 too, and the other way
+    /// round an error is missed. A project that shares a file with one of another version gets its parse options again,
+    /// which gives it trees of its own.
+    /// </summary>
+    internal static Solution WithOwnTrees(Solution solution)
+    {
+        ArgumentNullException.ThrowIfNull(solution);
+        var other = new Dictionary<ProjectId, ParseOptions>();
+        foreach (var file in solution.Projects.SelectMany(p => p.Documents).Where(d => d.FilePath is not null).GroupBy(d => d.FilePath!, StringComparer.OrdinalIgnoreCase).Where(g => g.Skip(1).Any()))
+        {
+            foreach (var project in file.Select(d => d.Project).Where(p => !other.ContainsKey(p.Id)))
+            {
+                if (file.Select(d => d.Project).FirstOrDefault(p => p.Language == project.Language && Version(p) != Version(project))?.ParseOptions is { } options)
+                {
+                    other[project.Id] = options;
+                }
+            }
+        }
+
+        foreach (var (id, options) in other)
+        {
+            var own = solution.GetProject(id)!.ParseOptions!;
+            solution = solution.WithProjectParseOptions(id, options).WithProjectParseOptions(id, own);
+        }
+
+        return solution;
+
+        static string? Version(Project project) => project.ParseOptions switch
+        {
+            Microsoft.CodeAnalysis.CSharp.CSharpParseOptions cs => cs.LanguageVersion.ToString(),
+            Microsoft.CodeAnalysis.VisualBasic.VisualBasicParseOptions vb => vb.LanguageVersion.ToString(),
+            _ => null,
+        };
     }
 
     /// <summary>

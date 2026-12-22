@@ -28,6 +28,11 @@ All notable changes to Farol are recorded in this file. The format follows
 - A new file that `dotnet_move_type` writes takes the style of the file the type comes from: the comment at its top (with
   the file's name changed, where it has it), usings inside the namespace, and blank lines between groups of usings.
 
+### Fixed
+
+- A file that several target frameworks or projects compile is read in each one's C# or VB version. Roslyn's workspace
+  shared one reading of it, so code only one version accepts gave false errors in the other, or hid real ones.
+
 ## [0.6.0] - 2026-12-22
 
 The first release of [spec 006](docs/specs/006-phase-6.md): leaner answers, code and symbols given by their text, and

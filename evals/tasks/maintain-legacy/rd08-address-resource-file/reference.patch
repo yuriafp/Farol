@@ -1,0 +1,26 @@
+diff --git a/DNN Platform/Library/UI/UserControls/Address.cs b/DNN Platform/Library/UI/UserControls/Address.cs
+index bbc0ec5..db3ce9a 100644
+--- a/DNN Platform/Library/UI/UserControls/Address.cs	
++++ b/DNN Platform/Library/UI/UserControls/Address.cs	
+@@ -400,13 +400,14 @@ protected override void OnLoad(EventArgs e)
+ 
+             try
+             {
+-                this.valStreet.ErrorMessage = Localization.GetString("StreetRequired", Localization.GetResourceFile(this, MyFileName));
+-                this.valCity.ErrorMessage = Localization.GetString("CityRequired", Localization.GetResourceFile(this, MyFileName));
+-                this.valCountry.ErrorMessage = Localization.GetString("CountryRequired", Localization.GetResourceFile(this, MyFileName));
+-                this.valPostal.ErrorMessage = Localization.GetString("PostalRequired", Localization.GetResourceFile(this, MyFileName));
+-                this.valTelephone.ErrorMessage = Localization.GetString("TelephoneRequired", Localization.GetResourceFile(this, MyFileName));
+-                this.valCell.ErrorMessage = Localization.GetString("CellRequired", Localization.GetResourceFile(this, MyFileName));
+-                this.valFax.ErrorMessage = Localization.GetString("FaxRequired", Localization.GetResourceFile(this, MyFileName));
++                var resourceFile = Localization.GetResourceFile(this, MyFileName);
++                this.valStreet.ErrorMessage = Localization.GetString("StreetRequired", resourceFile);
++                this.valCity.ErrorMessage = Localization.GetString("CityRequired", resourceFile);
++                this.valCountry.ErrorMessage = Localization.GetString("CountryRequired", resourceFile);
++                this.valPostal.ErrorMessage = Localization.GetString("PostalRequired", resourceFile);
++                this.valTelephone.ErrorMessage = Localization.GetString("TelephoneRequired", resourceFile);
++                this.valCell.ErrorMessage = Localization.GetString("CellRequired", resourceFile);
++                this.valFax.ErrorMessage = Localization.GetString("FaxRequired", resourceFile);
+ 
+                 if (!this.Page.IsPostBack)
+                 {

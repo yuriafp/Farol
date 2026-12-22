@@ -1,0 +1,1 @@
+`Config.GetTimestampedBackupPath` (DNN Platform/Library/Common/Utilities/Config.cs) reads `DateTime.Now` itself. Make the time a parameter instead, `DateTime timestamp`, the last one and not optional, and have every caller pass `DateTime.Now`. DotNetNuke.Library must build.

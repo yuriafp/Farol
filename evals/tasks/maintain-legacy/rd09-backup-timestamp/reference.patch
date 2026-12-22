@@ -1,0 +1,55 @@
+diff --git a/DNN Platform/Library/Common/Utilities/Config.cs b/DNN Platform/Library/Common/Utilities/Config.cs
+index 76dc986..c42914b 100644
+--- a/DNN Platform/Library/Common/Utilities/Config.cs	
++++ b/DNN Platform/Library/Common/Utilities/Config.cs	
+@@ -179,7 +179,7 @@ public static partial void BackupConfig()
+         public static void BackupConfig(IApplicationStatusInfo statusInfo)
+         {
+             var webConfigPath = Path.Combine(statusInfo.ApplicationMapPath, "web.config");
+-            var backupWebConfigPath = GetTimestampedBackupPath(statusInfo, "web_old.config");
++            var backupWebConfigPath = GetTimestampedBackupPath(statusInfo, "web_old.config", DateTime.Now);
+             var backupFolderPath = Path.GetDirectoryName(backupWebConfigPath);
+ 
+             // save the current config files
+@@ -928,7 +928,7 @@ public static string UpdateMachineKey(IApplicationStatusInfo appStatus)
+             }
+ 
+             // save a copy of the web.config
+-            strError += Save(appStatus, xmlConfig, GetTimestampedBackupPath(appStatus, "web_.config"));
++            strError += Save(appStatus, xmlConfig, GetTimestampedBackupPath(appStatus, "web_.config", DateTime.Now));
+ 
+             // save the web.config
+             strError += Save(appStatus, xmlConfig);
+@@ -986,7 +986,7 @@ public static string UpdateValidationKey(IApplicationStatusInfo appStatus)
+             }
+ 
+             // save a copy of the web.config
+-            strError += Save(appStatus, xmlConfig, GetTimestampedBackupPath(appStatus, "web_.config"));
++            strError += Save(appStatus, xmlConfig, GetTimestampedBackupPath(appStatus, "web_.config", DateTime.Now));
+ 
+             // save the web.config
+             strError += Save(appStatus, xmlConfig);
+@@ -1109,7 +1109,7 @@ public static string UpdateInstallVersion(IApplicationStatusInfo appStatus, Vers
+                 }
+ 
+                 // save a copy of the web.config
+-                strError += Save(appStatus, xmlConfig, GetTimestampedBackupPath(appStatus, "web_.config"));
++                strError += Save(appStatus, xmlConfig, GetTimestampedBackupPath(appStatus, "web_.config", DateTime.Now));
+ 
+                 // save the web.config
+                 strError += Save(appStatus, xmlConfig);
+@@ -1192,12 +1192,12 @@ private static XmlDocument UpdateInstallVersion(XmlDocument xmlConfig, Version v
+             return xmlConfig;
+         }
+ 
+-        private static string GetTimestampedBackupPath(IApplicationStatusInfo appStatus, string fileName)
++        private static string GetTimestampedBackupPath(IApplicationStatusInfo appStatus, string fileName, DateTime timestamp)
+         {
+             return Path.Combine(
+                 appStatus.ApplicationMapPath,
+                 Globals.glbConfigFolder.TrimStart('\\'),
+-                $"Backup_{DateTime.Now:yyyyMMddHHmm}",
++                $"Backup_{timestamp:yyyyMMddHHmm}",
+                 fileName);
+         }
+     }

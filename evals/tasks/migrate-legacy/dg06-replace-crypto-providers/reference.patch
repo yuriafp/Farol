@@ -1,0 +1,122 @@
+diff --git a/DNN Platform/Library/Entities/Users/Membership/MembershipPasswordController.cs b/DNN Platform/Library/Entities/Users/Membership/MembershipPasswordController.cs
+index 79c304a..c384fca 100644
+--- a/DNN Platform/Library/Entities/Users/Membership/MembershipPasswordController.cs	
++++ b/DNN Platform/Library/Entities/Users/Membership/MembershipPasswordController.cs	
+@@ -169,7 +169,7 @@ public bool FoundBannedPassword(string inputString)
+ 
+         private static byte[] GetRandomSaltValue()
+         {
+-            using var rcsp = new RNGCryptoServiceProvider();
++            using var rcsp = RandomNumberGenerator.Create();
+             var bSalt = new byte[16];
+             rcsp.GetBytes(bSalt);
+             return bSalt;
+diff --git a/DNN Platform/Library/Security/FIPSCompliant.cs b/DNN Platform/Library/Security/FIPSCompliant.cs
+index e1e0daa..7e42313 100644
+--- a/DNN Platform/Library/Security/FIPSCompliant.cs	
++++ b/DNN Platform/Library/Security/FIPSCompliant.cs	
+@@ -60,7 +60,7 @@ public static string EncryptAES(HashAlgorithmName hashAlgorithm, string plainTex
+             VerifyAesSettings(passPhrase, salt);
+ 
+             byte[] saltBytes = Encoding.ASCII.GetBytes(salt);
+-            using var aesProvider = new AesCryptoServiceProvider();
++            using var aesProvider = Aes.Create();
+             using var derivedBytes = new Rfc2898DeriveBytes(passPhrase, saltBytes, iterations, hashAlgorithm);
+             byte[] derivedKey = derivedBytes.GetBytes(32); // 256 bits
+             byte[] derivedInitVector = derivedBytes.GetBytes(16); // 128 bits
+@@ -106,7 +106,7 @@ public static string DecryptAES(HashAlgorithmName hashAlgorithm, string encrypte
+             VerifyAesSettings(passPhrase, salt);
+ 
+             byte[] saltBytes = Encoding.ASCII.GetBytes(salt);
+-            using var aesProvider = new AesCryptoServiceProvider();
++            using var aesProvider = Aes.Create();
+             using var derivedBytes = new Rfc2898DeriveBytes(passPhrase, saltBytes, iterations, hashAlgorithm);
+             byte[] derivedKey = derivedBytes.GetBytes(32); // 256 bits
+             byte[] derivedInitVector = derivedBytes.GetBytes(16); // 128 bits
+diff --git a/DNN Platform/Library/Security/PortalSecurity.cs b/DNN Platform/Library/Security/PortalSecurity.cs
+index f987b98..b64bc53 100644
+--- a/DNN Platform/Library/Security/PortalSecurity.cs	
++++ b/DNN Platform/Library/Security/PortalSecurity.cs	
+@@ -441,7 +441,7 @@ public static bool IsOwner(int userId)
+         [SuppressMessage("Microsoft.Performance", "CA1822:MarkMembersAsStatic", Justification = "Breaking change")]
+         public string CreateKey(int numBytes)
+         {
+-            using var rng = new RNGCryptoServiceProvider();
++            using var rng = RandomNumberGenerator.Create();
+             var buff = new byte[numBytes];
+             rng.GetBytes(buff);
+             return BytesToHexString(buff);
+diff --git a/DNN Platform/Library/Services/Analytics/GoogleAnalyticsController.cs b/DNN Platform/Library/Services/Analytics/GoogleAnalyticsController.cs
+index e1a09ce..bf657ac 100644
+--- a/DNN Platform/Library/Services/Analytics/GoogleAnalyticsController.cs	
++++ b/DNN Platform/Library/Services/Analytics/GoogleAnalyticsController.cs	
+@@ -39,7 +39,7 @@ public void UpgradeModule(string version)
+                         {
+                             var fileEncoding = new ASCIIEncoding();
+ #pragma warning disable CA5351 // Do not use broken cryptographic algorithms
+-                            using var md5 = new MD5CryptoServiceProvider();
++                            using var md5 = MD5.Create();
+ #pragma warning restore CA5351
+                             string currFileHashValue = string.Empty;
+ 
+diff --git a/DNN Platform/Library/Services/Cache/FBCachingProvider.cs b/DNN Platform/Library/Services/Cache/FBCachingProvider.cs
+index 6711197..2d56032 100644
+--- a/DNN Platform/Library/Services/Cache/FBCachingProvider.cs	
++++ b/DNN Platform/Library/Services/Cache/FBCachingProvider.cs	
+@@ -162,7 +162,7 @@ private static string GetFileName(string cacheKey)
+         {
+             // cache key may contain characters invalid for a filename - this method creates a valid filename
+             byte[] fileNameBytes = Encoding.ASCII.GetBytes(cacheKey);
+-            using (var sha256 = new SHA256CryptoServiceProvider())
++            using (var sha256 = SHA256.Create())
+             {
+                 fileNameBytes = sha256.ComputeHash(fileNameBytes);
+                 string finalFileName = ByteArrayToString(fileNameBytes);
+diff --git a/DNN Platform/Library/Services/Cryptography/CryptographyProvider.cs b/DNN Platform/Library/Services/Cryptography/CryptographyProvider.cs
+index c202aa3..581308e 100644
+--- a/DNN Platform/Library/Services/Cryptography/CryptographyProvider.cs	
++++ b/DNN Platform/Library/Services/Cryptography/CryptographyProvider.cs	
+@@ -214,7 +214,7 @@ protected static SymmetricAlgorithm CreateSymmetricAlgorithm(string algorithmNam
+             return algorithmName switch
+             {
+ #pragma warning disable CA5351
+-                nameof(DESCryptoServiceProvider) => new DESCryptoServiceProvider(),
++                nameof(DESCryptoServiceProvider) => DES.Create(),
+ #pragma warning restore CA5351
+                 nameof(Aes) => Aes.Create(),
+                 _ => throw new ArgumentOutOfRangeException(nameof(algorithmName), algorithmName, null),
+@@ -302,7 +302,7 @@ protected static HashAlgorithm CreateHashAlgorithm(string algorithmName)
+             return algorithmName switch
+             {
+ #pragma warning disable CA5351
+-                nameof(MD5CryptoServiceProvider) => new MD5CryptoServiceProvider(),
++                nameof(MD5CryptoServiceProvider) => MD5.Create(),
+ #pragma warning restore CA5351
+                 nameof(SHA512) => CryptographyUtils.CreateSHA512(),
+                 _ => throw new ArgumentOutOfRangeException(nameof(algorithmName), algorithmName, null),
+diff --git a/DNN Platform/Library/Services/ModuleCache/FileProvider.cs b/DNN Platform/Library/Services/ModuleCache/FileProvider.cs
+index 5218f7a..ae67801 100644
+--- a/DNN Platform/Library/Services/ModuleCache/FileProvider.cs	
++++ b/DNN Platform/Library/Services/ModuleCache/FileProvider.cs	
+@@ -285,7 +285,7 @@ private static void PurgeCache(string folder)
+         private string GenerateCacheKeyHash(int tabModuleId, string cacheKey)
+         {
+             byte[] hash = Encoding.ASCII.GetBytes(cacheKey);
+-            using (var sha256 = new SHA256CryptoServiceProvider())
++            using (var sha256 = SHA256.Create())
+             {
+                 hash = sha256.ComputeHash(hash);
+                 return tabModuleId + "_" + this.ByteArrayToString(hash);
+diff --git a/DNN Platform/Library/Services/OutputCache/OutputCachingProvider.cs b/DNN Platform/Library/Services/OutputCache/OutputCachingProvider.cs
+index 4798828..bd5bcc8 100644
+--- a/DNN Platform/Library/Services/OutputCache/OutputCachingProvider.cs	
++++ b/DNN Platform/Library/Services/OutputCache/OutputCachingProvider.cs	
+@@ -90,7 +90,7 @@ protected string ByteArrayToString(byte[] arrInput)
+         protected string GenerateCacheKeyHash(int tabId, string cacheKey)
+         {
+             byte[] hash = Encoding.ASCII.GetBytes(cacheKey);
+-            using var sha256 = new SHA256CryptoServiceProvider();
++            using var sha256 = SHA256.Create();
+             hash = sha256.ComputeHash(hash);
+             return string.Concat(tabId.ToString(CultureInfo.InvariantCulture), "_", this.ByteArrayToString(hash));
+         }

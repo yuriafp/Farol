@@ -1,0 +1,1 @@
+Upgrade MSTest.TestFramework and MSTest.TestAdapter in Legacy.Tests from 2.2.10 to 3.1.1, keeping packages.config. Everything in the project that comes from the two packages (references, props and targets) must come from the new version. The solution must build and the tests must still pass.
