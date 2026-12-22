@@ -623,6 +623,12 @@
     failed. `dotnet_introduce` notes the generated callers it leaves.
   - Left as it is: a binary log's load keeps the generators' output as files and never runs them again.
 
+- 2026-12-22 — **The cached load, measured a last time: precompiled Roslyn and no dynamic PGO.** Five runs of each
+  against 0.5.0's settings, same gate. By the slowest run, the first check takes 29% (Umbraco) and 27% (DNN), under the
+  40%. The first rename takes 52% and 42%, over the 50% on Umbraco. Memory stays under 1.5 times. Still a no-go, by two
+  points on one corpus, and I do not move the target for it. It also needs a package per platform, which is a decision
+  of its own. The code stays parked, and this is the combination to start from.
+
 ## Problem
 
 Farol answers from the compiler for legacy and modern .NET, refactors, and plans a migration. Real use on large
