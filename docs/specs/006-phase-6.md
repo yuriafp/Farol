@@ -629,6 +629,21 @@
   points on one corpus, and I do not move the target for it. It also needs a package per platform, which is a decision
   of its own. The code stays parked, and this is the combination to start from.
 
+- 2026-12-22 — **Slice 3 closes with the warm rename's target missed.** I timed the phases of every rename of the
+  benchmark in the real server, on GitHub's machines.
+  - **Where the time goes.** On Umbraco, Roslyn's `Renamer` takes 1.8 to 6.5 s of each warm rename. Farol's binding check
+    took 0.3 to 1.0 s of it, so binding its files side by side, my guess of this morning, could not meet the target.
+  - **What I kept.** The binding check now puts the renamed files into the compilations the workspace has, instead of
+    letting it build them again with their generators. On Umbraco that saves 0.1 to 0.5 s a rename and found the same
+    problems (none) in all eight. Before a refusal, the full check still decides.
+  - **What I tried and left.** Garbage collection pauses are a fifth to a quarter of `Renamer`'s time on Umbraco. The
+    server collector cuts them by about three quarters, and a larger first generation helps on DNN, but the slowest rename
+    on Umbraco still took 6.65 s and 7.22 s, against 7.35 s. A collector for the whole server is not changed for that.
+  - **The decision.** p95 of seven renames is the slowest one, `ICoreScopeProvider.CreateCoreScope` with 861 references
+    in 163 files. The target stays at 5 s and 0.6.0 ships with the miss stated, since holding it would hold back what
+    slices 1 to 3 do improve. The benchmark reports the miss, and fails from 9 s on: a workflow that is always red would
+    hide the next regression.
+
 ## Problem
 
 Farol answers from the compiler for legacy and modern .NET, refactors, and plans a migration. Real use on large
@@ -1014,7 +1029,7 @@ Errors use the existing codes.
     |---|---|
     | *Deferred.* Server start to the first `dotnet_check` answer after an edit | at most 40% of 0.5.0's |
     | *Deferred.* Server start to the first `dotnet_rename` preview | at most 50% of 0.5.0's |
-    | A `dotnet_rename` preview on a warm server | under 5 s |
+    | A `dotnet_rename` preview on a warm server | under 5 s. *Missed in 0.6.0 on Umbraco, see the process log* |
 
   - **Under load.** *Deferred.* The start measures run while the verification load runs, so its CPU is included.
   - **Memory.** *Deferred.* The sum of the peak working sets of the Farol process and its BuildHost processes stays within 1.5×
@@ -1144,7 +1159,8 @@ Errors use the existing codes.
   Given a verification load that fails, then the cached solution stays, the state is `failed`, and `dotnet_workspace`
   reports the failure.
 - **AC-128** — Given the benchmarks of 0.6.0, then on both corpora:
-  - the warm rename preview meets its target;
+  - the warm rename preview meets its target. *Missed in 0.6.0 on Umbraco, and in one run of four on DNN Platform:
+    released with the miss stated (process log, 2026-12-22);*
   - every earlier target still holds.
 
   The cached load's targets left with it, as its gate said no-go.
@@ -1293,6 +1309,7 @@ Errors use the existing codes.
 | Inline a method called from other types | Refused, naming the call | A task or a user needs it |
 | Pull members up in Visual Basic | Refused | Roslyn ships a VB provider |
 | The cached load, with AC-123 – AC-127 | Every start waits for the MSBuild load, and the index answers navigation meanwhile | The first rename after a load gets cheaper again: the prototype is then measured against the same targets |
+| The warm rename's target, missed on Umbraco (AC-128) | 0.6.0 ships with the miss stated in the CHANGELOG and the benchmarks | Roslyn's `Renamer` gets cheaper, or Farol can hand it the references it already found |
 | Caching heuristic and binary-log loads | Only MSBuild loads | A heuristic load on a large solution is measured over 10 s |
 | ASP.NET Core application rewrite, and the MVC to ASP.NET Core map | Obsoletions with a same-meaning replacement only | A project already rebuilt on ASP.NET Core is in an eval task |
 

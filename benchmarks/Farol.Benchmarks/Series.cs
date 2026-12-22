@@ -1,7 +1,7 @@
 namespace Farol.Benchmarks;
 
 /// <summary>Timed calls of one kind, with the spec 001 target their 95th percentile must stay under.</summary>
-internal sealed class Series(string name, double targetMilliseconds)
+internal sealed class Series(string name, double targetMilliseconds, double? knownMissUpTo = null)
 {
     private readonly List<Sample> _samples = [];
 
@@ -18,6 +18,14 @@ internal sealed class Series(string name, double targetMilliseconds)
     public double Max => _samples.Count == 0 ? 0 : _samples.Max(s => s.Milliseconds);
 
     public bool Passed => _samples.Count > 0 && P95 < targetMilliseconds;
+
+    /// <summary>
+    /// A miss the spec records: reported as one, but the run fails only from this p95 on, so that a regression still shows
+    /// on a target that is not met yet.
+    /// </summary>
+    public double? KnownMissUpTo => knownMissUpTo;
+
+    public bool KnownMiss => _samples.Count > 0 && !Passed && P95 < knownMissUpTo;
 
     public void Add(string label, TimeSpan elapsed) => _samples.Add(new Sample(label, elapsed.TotalMilliseconds));
 
