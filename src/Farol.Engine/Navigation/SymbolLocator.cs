@@ -141,34 +141,36 @@ public static partial class SymbolLocator
             found = [.. (await SymbolFinder.FindSourceDeclarationsAsync(solution, name, ignoreCase: true, SymbolFilter.TypeAndMember, cancellationToken)).Where(Matches)];
         }
 
-        if (found.Count == 0)
+        if (found.Count > 0)
         {
-            found = [.. (await FromGeneratedCodeAsync(solution, name, cancellationToken)).Where(Matches)];
+            return found;
         }
 
-        return found.Count > 0 ? found : await FromReferencesAsync(solution, name, qualifier, cancellationToken);
+        // References first: finding a name in generated code compiles every project that has a generator.
+        var referenced = await FromReferencesAsync(solution, name, qualifier, cancellationToken);
+        if (referenced.Any(s => s.Name.Equals(name, StringComparison.Ordinal)))
+        {
+            return referenced;
+        }
+
+        var generated = await FromGeneratedCodeAsync(solution, name, Matches, cancellationToken);
+        return referenced.Count == 0 || generated.Any(s => s.Name.Equals(name, StringComparison.Ordinal)) ? generated : referenced;
     }
 
     /// <summary>
     /// Declarations that only a source generator's output has, exact case first: the declaration index covers the files of
     /// a project, and what a generator writes from its compilation is not one.
     /// </summary>
-    private static async Task<IReadOnlyList<ISymbol>> FromGeneratedCodeAsync(Solution solution, string name, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<ISymbol>> FromGeneratedCodeAsync(Solution solution, string name, Func<ISymbol, bool> matches, CancellationToken cancellationToken)
     {
-        var found = new System.Collections.Concurrent.ConcurrentBag<ISymbol>();
-        await Parallel.ForEachAsync(solution.Projects, cancellationToken, async (project, token) =>
-        {
-            if ((await project.GetSourceGeneratedDocumentsAsync(token)).Any() && await project.GetCompilationAsync(token) is { } compilation)
-            {
-                foreach (var symbol in compilation.GetSymbolsWithName(n => n.Equals(name, StringComparison.OrdinalIgnoreCase), SymbolFilter.TypeAndMember, token))
-                {
-                    found.Add(symbol);
-                }
-            }
-        });
-
+        var perProject = await Task.WhenAll(solution.Projects.Select(project => Task.Run(
+            async () => (await project.GetSourceGeneratedDocumentsAsync(cancellationToken)).Any() && await project.GetCompilationAsync(cancellationToken) is { } compilation
+                ? compilation.GetSymbolsWithName(n => n.Equals(name, StringComparison.OrdinalIgnoreCase), SymbolFilter.TypeAndMember, cancellationToken).Where(matches).ToList()
+                : [],
+            cancellationToken)));
+        var found = perProject.SelectMany(s => s).ToList();
         var exact = found.Where(s => s.Name.Equals(name, StringComparison.Ordinal)).ToList();
-        return exact.Count > 0 ? exact : [.. found];
+        return exact.Count > 0 ? exact : found;
     }
 
     /// <summary>

@@ -25,6 +25,9 @@ internal enum ImpactReach
 /// </summary>
 internal sealed record EditImpact(ImpactReach Reach, IReadOnlySet<DocumentId> Documents)
 {
+    /// <summary>The projects whose source generators wrote code that uses a removed or changed declaration: they run again for the check.</summary>
+    public IReadOnlySet<ProjectId> Generated { get; init; } = new HashSet<ProjectId>();
+
     // Beyond this many changed declarations in one file (a rewrite), compiling the dependents is the honest answer.
     private const int MaxChangedDeclarations = 64;
 
@@ -116,8 +119,10 @@ internal sealed record EditImpact(ImpactReach Reach, IReadOnlySet<DocumentId> Do
             await AddFilesNamingAsync(current, after.Project.Id, names, documents, cancellationToken);
         }
 
+        // A generated document is in neither solution by its id: only a project's generators know it.
+        var generated = documents.Where(d => loaded.GetDocument(d) is null && current.GetDocument(d) is null).Select(d => d.ProjectId).Where(p => current.GetProject(p) is not null).ToHashSet();
         documents.RemoveWhere(d => current.GetDocument(d) is null);
-        return new EditImpact(ImpactReach.Files, documents);
+        return new EditImpact(ImpactReach.Files, documents) { Generated = generated };
     }
 
     // A type whose header changed (base types, type parameters, modifiers...) changes what every use of it binds to.

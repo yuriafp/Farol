@@ -36,6 +36,7 @@ public static class MoveTypeRefactoring
 
         var solution = snapshot.Solution;
         var type = Target(symbol);
+        GeneratedUses.RefuseIfDeclaredByGenerator(solution, type);
         var display = SymbolFormatter.Display(type);
         var visualBasic = type.Language == LanguageNames.VisualBasic;
         var reference = type.DeclaringSyntaxReferences[0];
@@ -76,9 +77,9 @@ public static class MoveTypeRefactoring
         // 1. Use sites: the type written with its new namespace, for ImportAdder and Simplifier to tidy at the end.
         var declaration = await DeclarationAsync(reference, cancellationToken);
         var needed = namespaceChanges ? await NeededNamespacesAsync(source, declaration, type, oldNamespace, newNamespace, names, cancellationToken) : [];
-        var extensionUsers = namespaceChanges ? await ExtensionUsersAsync(solution, type, source.Id, declaration.FullSpan, newNamespace, names, cancellationToken) : [];
-        var touched = new HashSet<DocumentId>();
         var generatedUses = new GeneratedUses();
+        var extensionUsers = namespaceChanges ? await ExtensionUsersAsync(solution, type, source.Id, declaration.FullSpan, newNamespace, names, generatedUses, cancellationToken) : [];
+        var touched = new HashSet<DocumentId>();
         // The declaration is marked first, while its span is the snapshot's: qualifying names above it moves it.
         var changed = await AnnotateAsync(solution, source.Id, declaration.FullSpan, cancellationToken);
         if (namespaceChanges)
@@ -562,7 +563,7 @@ public static class MoveTypeRefactoring
     }
 
     /// <summary>The documents that call the type's extension methods as instance methods, from outside the new namespace: they need its import.</summary>
-    private static async Task<List<DocumentId>> ExtensionUsersAsync(Solution solution, INamedTypeSymbol type, DocumentId sourceId, Microsoft.CodeAnalysis.Text.TextSpan declarationSpan, string newNamespace, StringComparison comparison, CancellationToken cancellationToken)
+    private static async Task<List<DocumentId>> ExtensionUsersAsync(Solution solution, INamedTypeSymbol type, DocumentId sourceId, Microsoft.CodeAnalysis.Text.TextSpan declarationSpan, string newNamespace, StringComparison comparison, GeneratedUses generatedUses, CancellationToken cancellationToken)
     {
         if (!type.MightContainExtensionMethods)
         {
@@ -576,7 +577,7 @@ public static class MoveTypeRefactoring
             {
                 var document = location.Document;
                 var start = location.Location.SourceSpan.Start;
-                if (location.IsImplicit || location.IsCandidateLocation || document is SourceGeneratedDocument || users.Contains(document.Id) || (document.Id == sourceId && declarationSpan.Contains(start)))
+                if (location.IsImplicit || location.IsCandidateLocation || generatedUses.Take(document, start) || users.Contains(document.Id) || (document.Id == sourceId && declarationSpan.Contains(start)))
                 {
                     continue;
                 }

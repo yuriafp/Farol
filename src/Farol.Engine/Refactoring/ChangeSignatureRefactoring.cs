@@ -35,6 +35,7 @@ public static partial class ChangeSignatureRefactoring
 
         var solution = snapshot.Solution;
         var method = Target(symbol);
+        GeneratedUses.RefuseIfDeclaredByGenerator(solution, method);
         var display = method.ToDisplayString(SymbolFormatter.Signature);
         var comparison = method.Language == LanguageNames.VisualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var slots = await PlanAsync(solution, method, display, parameters, comparison, cancellationToken);
@@ -56,7 +57,7 @@ public static partial class ChangeSignatureRefactoring
             foreach (var reference in Declarations(member))
             {
                 var document = solution.GetDocument(reference.SyntaxTree);
-                if (document is null || await document.GetSemanticModelAsync(cancellationToken) is not { } model)
+                if (document is null or SourceGeneratedDocument || await document.GetSemanticModelAsync(cancellationToken) is not { } model)
                 {
                     continue;
                 }

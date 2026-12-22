@@ -1,3 +1,5 @@
+using Farol.Core;
+using Farol.Engine.Navigation;
 using Microsoft.CodeAnalysis;
 
 namespace Farol.Engine.Refactoring;
@@ -10,6 +12,19 @@ internal sealed class GeneratedUses
 {
     private readonly HashSet<(DocumentId, int)> _uses = [];
     private readonly SortedSet<string> _files = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A symbol that only a generator's output declares has no file to change: its generator writes it again.</summary>
+    public static void RefuseIfDeclaredByGenerator(Solution solution, ISymbol symbol)
+    {
+        var declarations = symbol.DeclaringSyntaxReferences;
+        if (declarations.Length > 0 && declarations.All(d => solution.GetDocument(d.SyntaxTree) is SourceGeneratedDocument))
+        {
+            throw new FarolException(
+                ErrorCodes.InvalidArgument,
+                $"{SymbolFormatter.Display(symbol)} is declared only in code a source generator writes ({Path.GetFileName(declarations[0].SyntaxTree.FilePath)}), so there is no file to change.",
+                "Change the code or the settings the generator reads.");
+        }
+    }
 
     /// <summary>Whether a use is in generated output, which is then counted.</summary>
     public bool Take(Document document, int position)

@@ -41,6 +41,7 @@ public static partial class RenameRefactoring
         ArgumentNullException.ThrowIfNull(candidate);
 
         var symbol = Target(candidate.Symbol);
+        GeneratedUses.RefuseIfDeclaredByGenerator(snapshot.Solution, symbol);
         var oldName = symbol.Name;
         var display = symbol.ToDisplayString(SymbolFormatter.Signature);
         newName = (newName ?? string.Empty).Trim();
@@ -242,8 +243,8 @@ public static partial class RenameRefactoring
         var checks = new List<(Document Document, ReferenceLocation Reference, string Expected, string AlsoExpected)>();
         foreach (var group in references)
         {
-            // What the references must bind to: the renamed declaration, found where the old one was.
-            var declaration = group.Definition.Locations.FirstOrDefault(l => l.IsInSource);
+            // What the references must bind to: the renamed declaration, found where the old one was, in a file.
+            var declaration = group.Definition.Locations.FirstOrDefault(l => l.IsInSource && before.GetDocument(l.SourceTree) is not SourceGeneratedDocument);
             if (declaration is null || before.GetDocument(declaration.SourceTree) is not { } declaringDocument
                 || await DeclaredAsync(after, declaringDocument, declaration.SourceSpan.Start, newName, comparison, maps, cancellationToken) is not { } renamedDeclaration)
             {
@@ -273,7 +274,7 @@ public static partial class RenameRefactoring
                 }
             }
         });
-        return [.. problems.OrderBy(p => p.Path, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Position).Select(p => p.Problem)];
+        return [.. problems.OrderBy(p => p.Path, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Position).ThenBy(p => p.Problem, StringComparer.Ordinal).Select(p => p.Problem)];
 
         async Task<string?> ProblemAsync(Document oldDocument, ReferenceLocation reference, string expected, string alsoExpected, Dictionary<DocumentId, IReadOnlyList<TextChange>> own, CancellationToken token)
         {

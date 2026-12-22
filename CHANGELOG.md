@@ -20,8 +20,11 @@ All notable changes to Farol are recorded in this file. The format follows
 ### Fixed
 
 - `dotnet_rename` no longer refuses a symbol that a source generator's output uses, `dotnet_move_type` no longer fails on
-  one, and `dotnet_change_signature` no longer tries to edit that output. The generator writes it again; the response
-  says how many uses were left to it, and the check after applying covers them.
+  one, and `dotnet_change_signature` no longer tries to edit that output. The generator writes it again, and the response
+  says how many uses were left to it. `dotnet_inline_method` refuses to remove a method that output calls. In a solution
+  loaded from a binary log, that output is a file like any other, as before.
+- `dotnet_check` runs the source generators again in the projects whose generated code uses a declaration that changed, and
+  checks what they write now. Before, an error there was not reported when no other file had it.
 - A symbol that only a source generator's output declares is found by its name.
 - `dotnet_change_signature` drops the `<param>` of a removed parameter and reorders the others with the parameters.
 - `dotnet_move_type` gives a file only the usings (`Imports` in Visual Basic) the moved type uses there, instead of
