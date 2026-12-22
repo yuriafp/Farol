@@ -78,15 +78,17 @@ public static class MoveTypeRefactoring
         var needed = namespaceChanges ? await NeededNamespacesAsync(source, declaration, type, oldNamespace, newNamespace, names, cancellationToken) : [];
         var extensionUsers = namespaceChanges ? await ExtensionUsersAsync(solution, type, source.Id, declaration.FullSpan, newNamespace, names, cancellationToken) : [];
         var touched = new HashSet<DocumentId>();
+        var generatedUses = new GeneratedUses();
         // The declaration is marked first, while its span is the snapshot's: qualifying names above it moves it.
         var changed = await AnnotateAsync(solution, source.Id, declaration.FullSpan, cancellationToken);
         if (namespaceChanges)
         {
-            changed = await QualifyUsesAsync(solution, changed, type, source.Id, declaration.FullSpan, newNamespace, visualBasic, touched, cancellationToken);
+            changed = await QualifyUsesAsync(solution, changed, type, source.Id, declaration.FullSpan, newNamespace, touched, generatedUses, cancellationToken);
         }
 
         // 2. The declaration leaves its place.
         var notes = new List<string>();
+        generatedUses.AddNoteTo(notes);
         var sourceRoot = (await changed.GetDocument(source.Id)!.GetSyntaxRootAsync(cancellationToken))!;
         var moved = sourceRoot.GetAnnotatedNodes(Moved).Single();
         var container = NamespaceOf(moved);
@@ -449,15 +451,15 @@ public static class MoveTypeRefactoring
     /// solution, whose text the marked solution shares, so their positions hold.
     /// </summary>
     private static async Task<Solution> QualifyUsesAsync(
-        Solution original, Solution solution, INamedTypeSymbol type, DocumentId sourceId, Microsoft.CodeAnalysis.Text.TextSpan declarationSpan, string newNamespace, bool visualBasicType, HashSet<DocumentId> touched, CancellationToken cancellationToken)
+        Solution original, Solution solution, INamedTypeSymbol type, DocumentId sourceId, Microsoft.CodeAnalysis.Text.TextSpan declarationSpan, string newNamespace, HashSet<DocumentId> touched, GeneratedUses generatedUses, CancellationToken cancellationToken)
     {
         var byDocument = (await SymbolFinder.FindReferencesAsync(type, original, cancellationToken))
             .Where(g => SymbolEqualityComparer.Default.Equals(g.Definition.OriginalDefinition, type) || g.Definition is IMethodSymbol { MethodKind: MethodKind.Constructor })
             .SelectMany(g => g.Locations)
             .Where(l => !l.IsImplicit && !l.IsCandidateLocation)
             .Where(l => !(l.Document.Id == sourceId && declarationSpan.Contains(l.Location.SourceSpan)))
+            .Where(l => !generatedUses.Take(l.Document, l.Location.SourceSpan.Start))
             .GroupBy(l => l.Document.Id);
-        _ = visualBasicType;
         foreach (var group in byDocument)
         {
             var document = solution.GetDocument(group.Key)!;
@@ -574,7 +576,7 @@ public static class MoveTypeRefactoring
             {
                 var document = location.Document;
                 var start = location.Location.SourceSpan.Start;
-                if (location.IsImplicit || location.IsCandidateLocation || users.Contains(document.Id) || (document.Id == sourceId && declarationSpan.Contains(start)))
+                if (location.IsImplicit || location.IsCandidateLocation || document is SourceGeneratedDocument || users.Contains(document.Id) || (document.Id == sourceId && declarationSpan.Contains(start)))
                 {
                     continue;
                 }

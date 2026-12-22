@@ -63,6 +63,8 @@ public static partial class RenameRefactoring
         var solution = snapshot.Solution;
         var options = new SymbolRenameOptions(RenameOverloads: false, RenameInStrings: false, RenameInComments: false, RenameFile: false);
 
+        var generatedUses = new GeneratedUses();
+
         // The check below needs the references as they were, which do not wait for the rename.
         using var searching = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var references = Task.Run(() => SymbolFinder.FindReferencesAsync(symbol, solution, searching.Token), searching.Token);
@@ -78,7 +80,7 @@ public static partial class RenameRefactoring
             throw;
         }
 
-        var broken = await RebindingProblemsAsync(solution, renamed, symbol, await references, oldName, newName, root, cancellationToken);
+        var broken = await RebindingProblemsAsync(solution, renamed, symbol, await references, oldName, newName, root, generatedUses, cancellationToken);
         if (broken.Count > 0)
         {
             throw new FarolException(
@@ -88,6 +90,7 @@ public static partial class RenameRefactoring
         }
 
         var notes = new List<string>();
+        generatedUses.AddNoteTo(notes);
         var code = await CodeActionEditor.ComputeAsync(snapshot, renamed, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
         var files = new Dictionary<string, WorkingFile>(StringComparer.OrdinalIgnoreCase);
         var generated = 0;
@@ -232,11 +235,11 @@ public static partial class RenameRefactoring
     /// Every reference found before the rename must, in the renamed solution, be spelled with the new name and bind to
     /// the renamed declaration (an overload or an inherited member of that name could capture it). Returns the ones that do not.
     /// </summary>
-    private static async Task<List<string>> RebindingProblemsAsync(Solution before, Solution after, ISymbol symbol, IEnumerable<ReferencedSymbol> references, string oldName, string newName, string root, CancellationToken cancellationToken)
+    private static async Task<List<string>> RebindingProblemsAsync(Solution before, Solution after, ISymbol symbol, IEnumerable<ReferencedSymbol> references, string oldName, string newName, string root, GeneratedUses generatedUses, CancellationToken cancellationToken)
     {
         var comparison = symbol.Language == LanguageNames.VisualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        var problems = new List<string>();
         var maps = new Dictionary<DocumentId, IReadOnlyList<TextChange>>();
+        var checks = new List<(Document Document, ReferenceLocation Reference, string Expected, string AlsoExpected)>();
         foreach (var group in references)
         {
             // What the references must bind to: the renamed declaration, found where the old one was.
@@ -251,35 +254,50 @@ public static partial class RenameRefactoring
 
             // `new Old(...)` names the type: a constructor's references bind there.
             var alsoExpected = renamedDeclaration is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor ? SymbolFormatter.Id(constructor.ContainingType.OriginalDefinition) : expected;
-            foreach (var reference in group.Locations.Where(l => !l.IsImplicit && !l.IsCandidateLocation))
-            {
-                var oldDocument = reference.Document;
-                var start = reference.Location.SourceSpan.Start;
-                var oldRoot = await oldDocument.GetSyntaxRootAsync(cancellationToken);
-                if (oldRoot is null || !string.Equals(oldRoot.FindToken(start).ValueText, oldName, comparison))
-                {
-                    // An alias or an attribute's short name: not spelled with the old name, so not renamed either.
-                    continue;
-                }
-
-                var where = DisplayPath.Location(root, oldDocument.FilePath ?? oldDocument.Name, reference.Location.GetLineSpan().StartLinePosition.Line + 1);
-                var (token, model) = await TokenAsync(after, oldDocument, start, newName, comparison, maps, cancellationToken);
-                if (model is null || !string.Equals(token.ValueText, newName, comparison))
-                {
-                    problems.Add($"{where} is not renamed");
-                    continue;
-                }
-
-                var bound = Bound(model, token, cancellationToken);
-                var id = bound is null ? null : SymbolFormatter.Id((bound is IMethodSymbol { ReducedFrom: { } reduced } ? reduced : bound).OriginalDefinition);
-                if (!string.Equals(id, expected, StringComparison.Ordinal) && !string.Equals(id, alsoExpected, StringComparison.Ordinal))
-                {
-                    problems.Add(bound is null ? $"{where} would no longer compile" : $"{where} would refer to {SymbolFormatter.Display(bound)}");
-                }
-            }
+            checks.AddRange(group.Locations
+                .Where(l => !l.IsImplicit && !l.IsCandidateLocation && !generatedUses.Take(l.Document, l.Location.SourceSpan.Start))
+                .Select(l => (l.Document, l, expected, alsoExpected)));
         }
 
-        return problems;
+        // The renamed projects compile again for this, so their files are bound side by side.
+        var problems = new System.Collections.Concurrent.ConcurrentBag<(string Path, int Position, string Problem)>();
+        await Parallel.ForEachAsync(checks.GroupBy(c => c.Document.Id), cancellationToken, async (file, token) =>
+        {
+            var own = new Dictionary<DocumentId, IReadOnlyList<TextChange>>();
+            foreach (var (document, reference, expected, alsoExpected) in file)
+            {
+                var start = reference.Location.SourceSpan.Start;
+                if (await ProblemAsync(document, reference, expected, alsoExpected, own, token) is { } problem)
+                {
+                    problems.Add((document.FilePath ?? document.Name, start, problem));
+                }
+            }
+        });
+        return [.. problems.OrderBy(p => p.Path, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Position).Select(p => p.Problem)];
+
+        async Task<string?> ProblemAsync(Document oldDocument, ReferenceLocation reference, string expected, string alsoExpected, Dictionary<DocumentId, IReadOnlyList<TextChange>> own, CancellationToken token)
+        {
+            var start = reference.Location.SourceSpan.Start;
+            var oldRoot = await oldDocument.GetSyntaxRootAsync(token);
+            if (oldRoot is null || !string.Equals(oldRoot.FindToken(start).ValueText, oldName, comparison))
+            {
+                // An alias or an attribute's short name: not spelled with the old name, so not renamed either.
+                return null;
+            }
+
+            var where = DisplayPath.Location(root, oldDocument.FilePath ?? oldDocument.Name, reference.Location.GetLineSpan().StartLinePosition.Line + 1);
+            var (renamed, model) = await TokenAsync(after, oldDocument, start, newName, comparison, own, token);
+            if (model is null || !string.Equals(renamed.ValueText, newName, comparison))
+            {
+                return $"{where} is not renamed";
+            }
+
+            var bound = Bound(model, renamed, token);
+            var id = bound is null ? null : SymbolFormatter.Id((bound is IMethodSymbol { ReducedFrom: { } reduced } ? reduced : bound).OriginalDefinition);
+            return string.Equals(id, expected, StringComparison.Ordinal) || string.Equals(id, alsoExpected, StringComparison.Ordinal) ? null
+                : bound is null ? $"{where} would no longer compile"
+                : $"{where} would refer to {SymbolFormatter.Display(bound)}";
+        }
     }
 
     private static async Task<ISymbol?> DeclaredAsync(Solution after, Document before, int position, string newName, StringComparison comparison, Dictionary<DocumentId, IReadOnlyList<TextChange>> maps, CancellationToken cancellationToken)

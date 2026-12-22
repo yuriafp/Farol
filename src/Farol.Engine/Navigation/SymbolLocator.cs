@@ -141,7 +141,34 @@ public static partial class SymbolLocator
             found = [.. (await SymbolFinder.FindSourceDeclarationsAsync(solution, name, ignoreCase: true, SymbolFilter.TypeAndMember, cancellationToken)).Where(Matches)];
         }
 
+        if (found.Count == 0)
+        {
+            found = [.. (await FromGeneratedCodeAsync(solution, name, cancellationToken)).Where(Matches)];
+        }
+
         return found.Count > 0 ? found : await FromReferencesAsync(solution, name, qualifier, cancellationToken);
+    }
+
+    /// <summary>
+    /// Declarations that only a source generator's output has, exact case first: the declaration index covers the files of
+    /// a project, and what a generator writes from its compilation is not one.
+    /// </summary>
+    private static async Task<IReadOnlyList<ISymbol>> FromGeneratedCodeAsync(Solution solution, string name, CancellationToken cancellationToken)
+    {
+        var found = new System.Collections.Concurrent.ConcurrentBag<ISymbol>();
+        await Parallel.ForEachAsync(solution.Projects, cancellationToken, async (project, token) =>
+        {
+            if ((await project.GetSourceGeneratedDocumentsAsync(token)).Any() && await project.GetCompilationAsync(token) is { } compilation)
+            {
+                foreach (var symbol in compilation.GetSymbolsWithName(n => n.Equals(name, StringComparison.OrdinalIgnoreCase), SymbolFilter.TypeAndMember, token))
+                {
+                    found.Add(symbol);
+                }
+            }
+        });
+
+        var exact = found.Where(s => s.Name.Equals(name, StringComparison.Ordinal)).ToList();
+        return exact.Count > 0 ? exact : [.. found];
     }
 
     /// <summary>
