@@ -83,6 +83,32 @@ The variants. A run counts when it chose the tool or edited by hand; three were 
 - I do not know why `lm03` is chosen and `ru02` is not, with about as many places to edit. Repository size, load time and the Visual Basic callers all differ, and I did not separate them.
 - The samples are small. Only the `md07` rewording is a clear difference. Most Umbraco variants were stopped by a time limit after the choice, so they say nothing about success or tokens.
 
-A reminder at the moment of the edit, from a hook, is the option these numbers leave open. I have not tested it.
+A reminder at the moment of the edit, from a hook, was the option these numbers left open. The next section tests it.
 
-Data: `artifacts/evals/p5-refactoring-haiku` and `artifacts/evals/p5-regression-haiku`; the follow-up in `artifacts/evals/p5-why-*`, its prompts in `p5-why-tasks` (local).
+## Follow-up, 2026-12-22: a hook that suggests the tool
+
+The prototype is a `PreToolUse` hook on `Edit`. It refuses the first hand edit that changes a signature or extracts a method, names the Farol tool, and lets the same edit through when it is sent again. It has to refuse: agents often send all their edits in one message, so a note attached to an edit's result arrives when the work is done.
+
+I first replayed its detector on the edits recorded in earlier rounds. It flagged none of the tasks that ask for neither change, after I tuned it on those same recordings.
+
+Same model and Claude Code version as the 0.5.0 rounds, Farol arm. The runs without the hook are those rounds, not new ones.
+
+| Task | Tool chosen, without -> with | Passed, without -> with | Tokens, without -> with |
+|---|---:|---:|---:|
+| `md07` extract, small fixture | 0/3 -> 5/5 | 2/3 -> 5/5 | 110k -> 179k (+63%) |
+| `rd05` extract, DNN | 0/3 -> 1/3 | 3/3 -> 3/3 | 332k -> 377k (+14%) |
+| `ru04` extract, Umbraco | 0/3 -> 2/3 | 3/3 -> 3/3 | 353k -> 497k (+41%) |
+| `ru02` signature, Umbraco | 0/3 -> 2/3 | 3/3 -> 3/3 | 587k -> 932k (+59%) |
+| `ru05` signature, Umbraco | 0/3 -> 2/3 | 3/3 -> 3/3 | 685k -> 936k (+37%) |
+| `lm03` signature, already chosen | 3/3 -> 5/5 | 3/3 -> 5/5 | 321k -> 260k (held in 1 run of 5) |
+
+- The hook works as a nudge: on the five missed tasks the tool went from 0 of 15 runs to 12 of 17. Of the 14 runs it held, 11 switched to the tool.
+- It makes the work dearer. All five tasks cost more tokens, and list price rose too. By hand, the agent sends every edit in one message. With the tool it takes a refused edit, a tool load, a preview, an apply and often a touch-up, and each step reads the whole context again.
+- It shows no gain in outcome: these tasks already passed by hand, but for one run of `md07`.
+- On `rd05` it missed two runs: one called the new method through `this.`, which the detector does not see, and one edited the file with a script.
+- After `dotnet_change_signature`, agents added the new parameter's `<param>` line by hand where the interface was documented. The tool could write it.
+- Three to five runs per task, compared with runs of another day: the direction is the same on all five tasks, the percentages are rough.
+
+I decided not to ship the hook. On edits this small, editing by hand is the cheaper choice, so choosing the tool is the wrong thing to aim for there. The tools may still pay off on changes with many callers; this set does not measure that.
+
+Data: `artifacts/evals/p5-refactoring-haiku` and `artifacts/evals/p5-regression-haiku`; the follow-up in `artifacts/evals/p5-why-*`, its prompts in `p5-why-tasks`; the hook in `p5-hook-*` (local).

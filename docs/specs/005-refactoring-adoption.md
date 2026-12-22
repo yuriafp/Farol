@@ -161,7 +161,12 @@
 - **2026-12-21, why extract and change signature are not chosen.** The agent never loads the two tools in the missed
   runs; it greps, reads and edits. Loading every tool upfront helped little (2 of 5 on `md07`, 1 of 6 on `ru02`).
   Rewording the prompt fixed `md07` (5 of 5) but not Umbraco (2 of 9). Numbers and limits are in the follow-up of
-  `evals/results/2026-12-18-refactoring-set-haiku.md`. A hook at the moment of the edit is still untested.
+  `evals/results/2026-12-18-refactoring-set-haiku.md`. A hook at the moment of the edit was still untested.
+
+- **2026-12-22, the hook, tested and not shipped.** A prototype that refuses the first hand edit and names the tool
+  took the choice from 0 of 15 runs to 12 of 17 on the five missed tasks, but every one of them cost more tokens (14%
+  to 63%) and none showed a better outcome. For edits this small, by hand is cheaper, so I no longer take adoption
+  there as a goal. Numbers are in the second follow-up of the same results file.
 
 ## Problem
 
@@ -314,7 +319,7 @@ root and the trusted paths.
 | Choosing the extracted method's parameters | Roslyn decides | A task or a user needs a value kept out of the parameters |
 | Text selection for the other tools that take lines | Only `dotnet_extract_method` | Front 2 or a later round shows agents miss them for the same reason |
 | Sonnet rounds | Haiku 5.5 only | Haiku's adoption differs from what users report |
-| Adoption of extract and change signature on small edits (AC-112, AC-113 not met) | Released as measured in 0.5.0 | A later spec takes it up, for example with a hook that suggests the tool when the agent edits a signature or extracts code by hand |
+| Adoption of extract and change signature on small edits (AC-112, AC-113 not met) | Released as measured in 0.5.0 | A task with many callers shows that the tool saves tokens and agents still skip it. The hook was tested on 2026-12-22 and not shipped: it raises the choice and the cost |
 
 ## Open Questions
 
