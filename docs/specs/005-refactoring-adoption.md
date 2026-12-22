@@ -134,6 +134,44 @@
   failure in 20 runs, the baseline leaves little room for the success clause of the exit bar, so the round will
   most likely be decided by tokens.
 
+- **2026-12-18, slice 4: the rounds.** The results are in `evals/results/2026-12-18-refactoring-set-haiku.md`.
+  - AC-111 passes. On the new set, the Farol arm passed 30 runs of 30 and the baseline 28 of 30. That is +7 points,
+    not enough on success alone, but the Farol arm spent 40% fewer tokens per task.
+  - AC-112 fails on four tasks of ten:
+    - `dotnet_extract_method` is chosen in no run of `rd05` or `ru04`;
+    - `dotnet_change_signature` is chosen in no run of `ru02` or `ru05`.
+
+    Rename, move, and the signature change of `rd03` are chosen in every run.
+  - AC-113 fails on `md07`: extract is chosen in no run, and one run lost the call to the new method. The other five
+    tasks reach 2 of 3 or more. `lg03` went from 1 of 3 to 2 of 3, and `lm03` from 1 of 3 to 3 of 3.
+
+  The misses have one cause. When a change stays in one file, or its callers fit in one grep, the agent reads,
+  edits and builds, and never opens the tool's description, although the instructions name the tool. On the
+  rounds' account usage: the limit stopped them three times. The harness redid those runs, and it now counts a Farol
+  server that is still starting when the session begins.
+
+  I decided to release 0.5.0 with AC-112 and AC-113 recorded as not met, rather than try a stronger nudge first.
+  The release still carries extract by text, the three refactoring fixes and the new eval set. The tokens gain holds.
+  Adoption on small edits becomes a candidate for a later spec.
+
+- **2026-12-21, after the release: the two small defects of `dotnet_move_type`.** I fixed the two that slice 3 left as
+  they were. A file that receives the type keeps only the imports the compiler reports as used there, in every target
+  framework, and a file left without imports starts as it did before.
+
+- **2026-12-21, why extract and change signature are not chosen.** The agent never loads the two tools in the missed
+  runs; it greps, reads and edits. Loading every tool upfront helped little (2 of 5 on `md07`, 1 of 6 on `ru02`).
+  Rewording the prompt fixed `md07` (5 of 5) but not Umbraco (2 of 9). Numbers and limits are in the follow-up of
+  `evals/results/2026-12-18-refactoring-set-haiku.md`. A hook at the moment of the edit was still untested.
+
+- **2026-12-22, the hook, tested and not shipped.** A prototype that refuses the first hand edit and names the tool
+  took the choice from 0 of 15 runs to 12 of 17 on the five missed tasks, but every one of them cost more tokens (14%
+  to 63%) and none showed a better outcome. For edits this small, by hand is cheaper, so I no longer take adoption
+  there as a goal. Numbers are in the second follow-up of the same results file.
+
+- **2026-12-22, `<param>` lines in `dotnet_change_signature`.** The hook rounds showed agents adding the new
+  parameter's documentation by hand after the tool. A new parameter now takes an optional `doc`, and the param lines
+  follow a removal and a reordering too. Farol does not make the text up: without a `doc` it says one is missing.
+
 ## Problem
 
 Farol has had compiler-backed refactorings since 0.2.0: rename, change signature, move type, extract method and project
@@ -285,6 +323,7 @@ root and the trusted paths.
 | Choosing the extracted method's parameters | Roslyn decides | A task or a user needs a value kept out of the parameters |
 | Text selection for the other tools that take lines | Only `dotnet_extract_method` | Front 2 or a later round shows agents miss them for the same reason |
 | Sonnet rounds | Haiku 5.5 only | Haiku's adoption differs from what users report |
+| Adoption of extract and change signature on small edits (AC-112, AC-113 not met) | Released as measured in 0.5.0 | A task with many callers shows that the tool saves tokens and agents still skip it. The hook was tested on 2026-12-22 and not shipped: it raises the choice and the cost |
 
 ## Open Questions
 

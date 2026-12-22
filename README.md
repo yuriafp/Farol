@@ -4,7 +4,7 @@
 
 Farol is an open-source [Model Context Protocol](https://modelcontextprotocol.io) server that gives AI coding agents (Claude Code, GitHub Copilot, Cursor, Codex) compiler-accurate understanding of C# and VB.NET solutions, including the legacy ones other tools skip: classic `.csproj`/`.vbproj`, `packages.config`, WebForms, WCF, ASMX, WinForms and WPF.
 
-**Status:** [`Farol.Mcp` 0.4.0](https://www.nuget.org/packages/Farol.Mcp/0.4.0) on NuGet. `dotnet_build`, `dotnet_test`, `dotnet_workspace` and `dotnet_convert_project` run as MCP tasks in both forms: the tasks extension of MCP 2026-07-28 (`io.modelcontextprotocol/tasks`), where a call that outlasts `Farol:TaskAfterSeconds` becomes a task the client follows with `tasks/get` and `notifications/tasks`, and the tasks of specification 2025-11-25, for clients that ask. Phase 3 brought the 2025-11-25 tasks and made the playbook three skills (`modernize`, `maintain-legacy`, `refactor`), served to every client as resources and prompts, not only through the Claude Code plugin. The task targets are met on both benchmark corpora, and an eval round without the plugin matched the plugin round ([results](evals/results/2026-12-02-skills-without-plugin-haiku.md)). Claude Code 2.1.336 declares the extension when it connects but not on its tool calls, so it still gets these tools' answers synchronously, as before. Phase 2 brought 23 tools with refactorings, project conversion, analyzers in `dotnet_check`, loads without Visual Studio, a persistent index, structured output and an MCP Registry listing. The benchmarks meet every target on a 4-core CI machine ([benchmarks](benchmarks/README.md)). Phase 1, the MVP, met both its exit criteria ([eval results](evals/results/2026-10-07-haiku.md), [real use](docs/real-use/2026-10-23.md)). Scope: [spec 001](docs/specs/001-mvp.md), [spec 002](docs/specs/002-phase-2.md), [spec 003](docs/specs/003-phase-3.md), [spec 004](docs/specs/004-tasks-extension.md) · progress: [Phase 1 plan](docs/plans/phase-1.md), [Phase 2 plan](docs/plans/phase-2.md), [Phase 3 plan](docs/plans/phase-3.md), [Phase 4 plan](docs/plans/phase-4.md).
+**Status:** [`Farol.Mcp` 0.5.0](https://www.nuget.org/packages/Farol.Mcp/0.5.0) on NuGet. Phase 5 lets `dotnet_extract_method` take the code as text, an expression or whole statements, fixes three refactorings an agent would trip on, and measures the refactoring tools on a harder set of DNN Platform and Umbraco tasks: 40% fewer tokens than grep + build, with rename, move and conversion chosen in nearly every task made for them, and extract and small signature changes still done by hand ([results](evals/results/2026-12-18-refactoring-set-haiku.md)). `dotnet_build`, `dotnet_test`, `dotnet_workspace` and `dotnet_convert_project` run as MCP tasks in both forms: the tasks extension of MCP 2026-07-28 (`io.modelcontextprotocol/tasks`), where a call that outlasts `Farol:TaskAfterSeconds` becomes a task the client follows with `tasks/get` and `notifications/tasks`, and the tasks of specification 2025-11-25, for clients that ask. Phase 3 brought the 2025-11-25 tasks and made the playbook three skills (`modernize`, `maintain-legacy`, `refactor`), served to every client as resources and prompts, not only through the Claude Code plugin. The task targets are met on both benchmark corpora, and an eval round without the plugin matched the plugin round ([results](evals/results/2026-12-02-skills-without-plugin-haiku.md)). Claude Code 2.1.336 declares the extension when it connects but not on its tool calls, so it still gets these tools' answers synchronously, as before. Phase 2 brought 23 tools with refactorings, project conversion, analyzers in `dotnet_check`, loads without Visual Studio, a persistent index, structured output and an MCP Registry listing. The benchmarks meet every target on a 4-core CI machine ([benchmarks](benchmarks/README.md)). Phase 1, the MVP, met both its exit criteria ([eval results](evals/results/2026-10-07-haiku.md), [real use](docs/real-use/2026-10-23.md)). Scope: [spec 001](docs/specs/001-mvp.md), [spec 002](docs/specs/002-phase-2.md), [spec 003](docs/specs/003-phase-3.md), [spec 004](docs/specs/004-tasks-extension.md), [spec 005](docs/specs/005-refactoring-adoption.md) · progress: [Phase 1 plan](docs/plans/phase-1.md), [Phase 2 plan](docs/plans/phase-2.md), [Phase 3 plan](docs/plans/phase-3.md), [Phase 4 plan](docs/plans/phase-4.md), [Phase 5 plan](docs/plans/phase-5.md).
 
 ## Tools
 
@@ -64,7 +64,7 @@ To add only the server, without the plugin's skills and hook, put this in the `.
   "mcpServers": {
     "farol": {
       "command": "dotnet",
-      "args": ["dnx", "Farol.Mcp@0.4.0", "--yes"]
+      "args": ["dnx", "Farol.Mcp@0.5.0", "--yes"]
     }
   }
 }
@@ -80,7 +80,7 @@ Add the server to a `.mcp.json` next to the solution (or to `%USERPROFILE%\.mcp.
     "farol": {
       "type": "stdio",
       "command": "dotnet",
-      "args": ["dnx", "Farol.Mcp@0.4.0", "--yes"]
+      "args": ["dnx", "Farol.Mcp@0.5.0", "--yes"]
     }
   }
 }
@@ -94,7 +94,7 @@ Not yet validated for the MVP (Claude Code and Visual Studio 2026 are). The same
 
 ### Options
 
-Farol's own options go after `--`, so `dnx` doesn't read them as its own: `"args": ["dnx", "Farol.Mcp@0.4.0", "--yes", "--", "--read-only"]`. The [Configuration](#configuration) table lists them.
+Farol's own options go after `--`, so `dnx` doesn't read them as its own: `"args": ["dnx", "Farol.Mcp@0.5.0", "--yes", "--", "--read-only"]`. The [Configuration](#configuration) table lists them.
 
 ### As a .NET tool
 

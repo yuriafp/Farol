@@ -16,7 +16,8 @@ namespace Farol.Tools.Features.Refactoring;
 public sealed record ParameterArgument(
     [property: Description("The parameter's name: an existing one keeps its type and arguments; a new one needs 'type' and 'value'.")] string Name,
     [property: Description("For a new parameter: its type as the declaring file writes it, e.g. decimal (C#) or Decimal (VB).")] string? Type = null,
-    [property: Description("For a new parameter: the expression every call site passes, written as is in C# and VB alike (e.g. 0).")] string? Value = null);
+    [property: Description("For a new parameter: the expression every call site passes, written as is in C# and VB alike (e.g. 0).")] string? Value = null,
+    [property: Description("For a new parameter: its documentation text, written as its <param> where the declarations document their parameters.")] string? Doc = null);
 
 [McpServerToolType]
 public sealed partial class ChangeSignatureTool(WorkspaceManager workspaces, ServerPermissions permissions, CallerContext caller, ILogger<ChangeSignatureTool> logger)
@@ -49,9 +50,9 @@ public sealed partial class ChangeSignatureTool(WorkspaceManager workspaces, Ser
                 return ToolOutput.Of(ambiguity!, new ChangeOutput($"change signature of {symbol}", "nothing", [], [], [$"'{symbol}' names {candidates?.Count ?? 0} symbols: pass one of the candidates"], [], null, null));
             }
 
-            var list = (parameters ?? []).Select(p => new SignatureParameter(p.Name, p.Type, p.Value)).ToList();
+            var list = (parameters ?? []).Select(p => new SignatureParameter(p.Name, p.Type, p.Value, p.Doc)).ToList();
             var result = await ChangeSignatureRefactoring.ComputeAsync(snapshot, candidate.Symbol, list, workspaces.RootDirectory, cancellationToken);
-            var key = $"dotnet_change_signature|{candidate.Id}|{string.Join(";", list.Select(p => $"{p.Name}:{p.Type}:{p.Value}"))}";
+            var key = $"dotnet_change_signature|{candidate.Id}|{string.Join(";", list.Select(p => $"{p.Name}:{p.Type}:{p.Value}:{p.Doc}"))}";
             var text = new ResponseBuilder(maxTokens);
             var output = await ChangeResponse.RespondAsync(ChangeRequest.For("dotnet_change_signature", key, result, apply, offset), session, workspaces, text, cancellationToken);
             if (apply && output.Data.Mode == "applied")

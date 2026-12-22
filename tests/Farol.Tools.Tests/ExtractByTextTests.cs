@@ -14,7 +14,7 @@ public sealed class ExtractByTextTests
 
     private static void Has(string text, string expected) => Assert.True(text.Contains(expected, StringComparison.Ordinal), $"Missing: {expected}\n{text}");
 
-    private static async Task<(FixtureCopy Copy, McpHarness Harness)> ModernAsync(Action<FixtureCopy>? prepare = null)
+    internal static async Task<(FixtureCopy Copy, McpHarness Harness)> ModernAsync(Action<FixtureCopy>? prepare = null)
     {
         var copy = FixtureCopy.Create(TestPaths.ModernDirectory);
         prepare?.Invoke(copy);
