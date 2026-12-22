@@ -16,9 +16,9 @@ namespace Farol.Engine.Refactoring;
 
 /// <summary>
 /// One parameter of the new signature: an existing parameter by name, or a new one with its type (as the declaring
-/// language writes it) and the value every call site passes for it.
+/// language writes it), the value every call site passes for it, and the text of its param documentation.
 /// </summary>
-public sealed record SignatureParameter(string Name, string? Type = null, string? Value = null);
+public sealed record SignatureParameter(string Name, string? Type = null, string? Value = null, string? Doc = null);
 
 /// <summary>
 /// Change signature on public APIs (Roslyn offers it only through a dialog): the parameter lists of the method, its
@@ -49,6 +49,8 @@ public static partial class ChangeSignatureRefactoring
         }
 
         var work = new Dictionary<DocumentId, List<Rewrite>>();
+        var documented = false;
+        var layoutNotes = notes.Count;
         foreach (var member in family)
         {
             foreach (var reference in Declarations(member))
@@ -59,8 +61,17 @@ public static partial class ChangeSignatureRefactoring
                     continue;
                 }
 
-                Add(work, document.Id, DeclarationRewrite(await reference.GetSyntaxAsync(cancellationToken), member, slots, model));
+                var node = await reference.GetSyntaxAsync(cancellationToken);
+                Add(work, document.Id, DeclarationRewrite(node, member, slots, model));
+                var documentation = DocumentationRewrite(await document.GetTextAsync(cancellationToken), node, member, slots, DisplayPath.From(root, document.FilePath ?? document.Name), notes);
+                documented |= documentation is not null;
+                Add(work, document.Id, documentation);
             }
+        }
+
+        if (!documented && notes.Count == layoutNotes && slots.Any(s => s.Doc is not null))
+        {
+            notes.Add($"{NameOf(method)} does not document its parameters: the doc given is not written");
         }
 
         await CallSitesAsync(solution, method, family, slots, work, notes, root, cancellationToken);
@@ -132,7 +143,7 @@ public static partial class ChangeSignatureRefactoring
             .FirstOrDefault(m => SymbolEqualityComparer.Default.Equals(method.ContainingType.FindImplementationForInterfaceMember(m)?.OriginalDefinition, method));
 
     /// <summary>One parameter of the new list: an existing one (by its ordinal in the method) or a new one with its type and call-site value.</summary>
-    private sealed record Slot(string Name, IParameterSymbol? Existing, ITypeSymbol? Type, string? Value);
+    private sealed record Slot(string Name, IParameterSymbol? Existing, ITypeSymbol? Type, string? Value, string? Doc = null);
 
     private static async Task<List<Slot>> PlanAsync(Solution solution, IMethodSymbol method, string display, IReadOnlyList<SignatureParameter> parameters, StringComparison comparison, CancellationToken cancellationToken)
     {
@@ -155,12 +166,12 @@ public static partial class ChangeSignatureRefactoring
             var existing = method.Parameters.FirstOrDefault(p => string.Equals(p.Name, name, comparison));
             if (existing is not null)
             {
-                if (!string.IsNullOrWhiteSpace(parameter.Type) || !string.IsNullOrWhiteSpace(parameter.Value))
+                if (!string.IsNullOrWhiteSpace(parameter.Type) || !string.IsNullOrWhiteSpace(parameter.Value) || !string.IsNullOrWhiteSpace(parameter.Doc))
                 {
                     throw new FarolException(
                         ErrorCodes.InvalidArgument,
-                        $"'{name}' is an existing parameter of {display}: Farol keeps its type and its arguments.",
-                        "Pass only its name; give a type and a value only to new parameters.");
+                        $"'{name}' is an existing parameter of {display}: Farol keeps its type, its arguments and its documentation.",
+                        "Pass only its name; give a type, a value and a doc only to new parameters.");
                 }
 
                 slots.Add(new Slot(existing.Name, existing, null, null));
@@ -176,7 +187,7 @@ public static partial class ChangeSignatureRefactoring
             }
 
             RenameRefactoring.ValidateName(solution, method, name);
-            slots.Add(new Slot(name, null, ResolveType(model!, declaration.Span.Start, parameter.Type.Trim(), display), parameter.Value.Trim()));
+            slots.Add(new Slot(name, null, ResolveType(model!, declaration.Span.Start, parameter.Type.Trim(), display), parameter.Value.Trim(), Documentation(parameter.Doc)));
         }
 
         if (slots.Count == method.Parameters.Length && slots.Select((s, i) => s.Existing?.Ordinal == i).All(same => same))
@@ -393,6 +404,147 @@ public static partial class ChangeSignatureRefactoring
                 return null;
         }
     }
+
+    // The text goes into XML: kept as given when it is well formed (it may hold <c>null</c>), escaped otherwise.
+    private static string? Documentation(string? doc)
+    {
+        if (string.IsNullOrWhiteSpace(doc))
+        {
+            return null;
+        }
+
+        var text = string.Join(' ', new string([.. doc.Where(c => System.Xml.XmlConvert.IsXmlChar(c) || char.IsSurrogate(c))]).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        try
+        {
+            _ = System.Xml.Linq.XElement.Parse($"<param>{text}</param>");
+            return text;
+        }
+        catch (System.Xml.XmlException)
+        {
+            return new System.Xml.Linq.XText(text).ToString();
+        }
+    }
+
+    private static string NameOf(IMethodSymbol method) => method.MethodKind == MethodKind.Constructor ? $"{method.ContainingType.Name}'s constructor" : method.Name;
+
+    // As this declaration writes them: the parts of a partial method may name them differently.
+    private static List<string> ParameterNames(SyntaxNode node, IMethodSymbol member) => node switch
+    {
+        CS.BaseMethodDeclarationSyntax method => [.. method.ParameterList.Parameters.Select(p => p.Identifier.ValueText)],
+        VB.MethodBaseSyntax { ParameterList: { } list } => [.. list.Parameters.Select(p => p.Identifier.Identifier.ValueText)],
+        _ => [.. member.Parameters.Select(p => p.Name)],
+    };
+
+    /// <summary>
+    /// The param lines of the documentation comment above a declaration, in the new order: a removed parameter's go, and
+    /// a new one's are written from its doc. By lines, since Visual Basic parses these comments only on request. A
+    /// declaration that documents no parameter stays as it is, except one that had none and is given a doc.
+    /// </summary>
+    private static Rewrite? DocumentationRewrite(SourceText text, SyntaxNode node, IMethodSymbol member, List<Slot> slots, string path, List<string> notes)
+    {
+        var visualBasic = member.Language == LanguageNames.VisualBasic;
+        var marker = visualBasic ? "'''" : "///";
+        var names = ParameterNames(node, member);
+        var end = text.Lines.GetLineFromPosition(node.GetFirstToken().SpanStart).LineNumber;
+
+        // Blank lines, ordinary comments and pragmas may stand between the documentation and the declaration.
+        while (end > 0 && text.Lines[end - 1].ToString().Trim() is var between
+            && (between.Length == 0 || between.StartsWith("#pragma", StringComparison.Ordinal) || between.StartsWith("#region", StringComparison.OrdinalIgnoreCase) || between.StartsWith("#nullable", StringComparison.Ordinal)
+                || (between.StartsWith(visualBasic ? "'" : "//", StringComparison.Ordinal) && !between.StartsWith(marker, StringComparison.Ordinal))))
+        {
+            end--;
+        }
+
+        var start = end;
+        while (start > 0 && text.Lines[start - 1].ToString().TrimStart().StartsWith(marker, StringComparison.Ordinal))
+        {
+            start--;
+        }
+
+        string Content(int line) => text.Lines[line].ToString().TrimStart()[marker.Length..].Trim();
+        string Written(int line, Slot slot)
+        {
+            var model = text.Lines[line];
+            var before = model.ToString();
+            var indent = before[..(before.IndexOf(marker, StringComparison.Ordinal) + marker.Length)];
+            return $"{indent} <param name=\"{slot.Name}\">{slot.Doc}</param>{text.ToString(TextSpan.FromBounds(model.End, model.EndIncludingLineBreak))}";
+        }
+
+        // Each param element with the lines it takes, whole lines only.
+        var elements = new List<(string Name, int First, int Last)>();
+        var regular = true;
+        for (var line = start; line < end; line++)
+        {
+            if (!ParamTag().IsMatch(Content(line)))
+            {
+                continue;
+            }
+
+            var opening = ParamElement().Match(Content(line));
+            var last = line;
+            while (opening.Success && !opening.Groups["closed"].Success && last < end - 1 && !Content(last).Contains("</param>", StringComparison.Ordinal))
+            {
+                last++;
+            }
+
+            if (!opening.Success || (!opening.Groups["closed"].Success && Content(last).IndexOf("</param>", StringComparison.Ordinal) != Content(last).Length - "</param>".Length)
+                || (elements.Count > 0 && elements[^1].Last != line - 1))
+            {
+                regular = false;
+                break;
+            }
+
+            elements.Add((opening.Groups["name"].Value, line, last));
+            line = last;
+        }
+
+        var added = slots.Where(s => s.Existing is null).ToList();
+        if (!regular)
+        {
+            var layout = $"{path} documents the parameters of {NameOf(member)} in a layout Farol does not rewrite: update its <param> lines by hand";
+            if (!notes.Contains(layout))
+            {
+                notes.Add(layout);
+            }
+
+            return null;
+        }
+
+        if (elements.Count == 0)
+        {
+            var summary = member.Parameters.Length > 0 ? -1 : Enumerable.Range(start, end - start).LastOrDefault(l => Content(l).EndsWith("</summary>", StringComparison.Ordinal), -1);
+            return summary < 0 || added.TrueForAll(s => s.Doc is null)
+                ? null
+                : new Rewrite(new TextSpan(text.Lines[summary].EndIncludingLineBreak, 0), _ => string.Concat(added.Where(s => s.Doc is not null).Select(s => Written(summary, s))));
+        }
+
+        if (added.Where(s => s.Doc is null).Select(s => s.Name).ToList() is { Count: > 0 } missing)
+        {
+            var note = $"{NameOf(member)} documents its parameters: pass doc for {string.Join(", ", missing)} to write the <param> too";
+            if (!notes.Contains(note))
+            {
+                notes.Add(note);
+            }
+        }
+
+        var comparison = visualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string Lines((string Name, int First, int Last) element) => text.ToString(TextSpan.FromBounds(text.Lines[element.First].Start, text.Lines[element.Last].EndIncludingLineBreak));
+        var parts = slots.SelectMany(s => s.Existing is { } existing
+            ? elements.Where(e => string.Equals(e.Name, names[existing.Ordinal], comparison)).Select(Lines)
+            : s.Doc is null ? [] : [Written(elements[0].First, s)]);
+
+        // A param of no parameter was wrong before the change, and stays for its author to see.
+        var unknown = elements.Where(e => !names.Exists(n => string.Equals(n, e.Name, comparison))).Select(Lines);
+        var block = string.Concat(parts.Concat(unknown));
+        var span = TextSpan.FromBounds(text.Lines[elements[0].First].Start, text.Lines[elements[^1].Last].EndIncludingLineBreak);
+        return block == text.ToString(span) ? null : new Rewrite(span, _ => block);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("""^<param\s+name\s*=\s*["'](?<name>[^"']+)["']\s*(?:(?<closed>/>)$|>)""", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ParamElement();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"<param(\s|$)", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ParamTag();
 
     /// <summary>An argument as written: its name when named, the span of what it passes, or an omitted VB argument.</summary>
     private sealed record Argument(string? Name, TextSpan Span, bool Omitted, bool Simple = true);

@@ -200,7 +200,14 @@ public static class MoveTypeRefactoring
             document = await ImportAdder.AddImportsAsync(document, Simplifier.AddImportsAnnotation, cancellationToken: cancellationToken);
             document = await Simplifier.ReduceAsync(document, Simplifier.Annotation, cancellationToken: cancellationToken);
             document = await Formatter.FormatAsync(document, Formatter.Annotation, cancellationToken: cancellationToken);
+            document = await WithoutStrayBlankLinesAsync(solution.GetDocument(id), document, id != source.Id && id != target?.Id, cancellationToken);
             changed = document.Project.Solution;
+        }
+
+        // 5. A new place gets only the imports the type uses there.
+        if (fileChanges && moves.Count == 0)
+        {
+            changed = await WithoutUnusedImportsAsync(changed, source.Id, target, targetPath, cancellationToken);
         }
 
         var encoding = (await source.GetTextAsync(cancellationToken)).Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
@@ -208,6 +215,133 @@ public static class MoveTypeRefactoring
         var edits = Finish(computed.Files, moves, project, projectText, encoding);
         var title = $"move {display} to {(namespaceChanges ? $"namespace {Show(newNamespace)}" : string.Empty)}{(namespaceChanges && fileChanges ? " in " : string.Empty)}{(fileChanges ? DisplayPath.From(root, targetPath) : string.Empty)}";
         return new RefactoringResult(title, new CodeActionChanges(edits, computed.NotApplied), moves, notes) { Added = added };
+    }
+
+    /// <summary>
+    /// ImportAdder writes an import and a blank line, and Simplifier may then find a shorter name and drop the import
+    /// alone; dropping a file's last import leaves its blank line too. A file left without imports starts as it did.
+    /// </summary>
+    private static async Task<Document> WithoutStrayBlankLinesAsync(Document? original, Document document, bool sameStart, CancellationToken cancellationToken)
+    {
+        var root = (await document.GetSyntaxRootAsync(cancellationToken))!;
+        if (original is null || TopImports(root).Count > 0)
+        {
+            return document;
+        }
+
+        var before = (await original.GetSyntaxRootAsync(cancellationToken))!;
+        var first = root.GetFirstToken(includeZeroWidth: true);
+        if (sameStart && TopImports(before).Count == 0)
+        {
+            var leading = before.GetFirstToken(includeZeroWidth: true).LeadingTrivia;
+            return first.LeadingTrivia.ToFullString() == leading.ToFullString() ? document : document.WithSyntaxRoot(root.ReplaceToken(first, first.WithLeadingTrivia(leading)));
+        }
+
+        var text = root.ToFullString();
+        var blank = BlankStart(text);
+        return blank == 0 || BlankStart(before.ToFullString()) > 0
+            ? document
+            : document.WithText((await document.GetTextAsync(cancellationToken)).Replace(0, blank, string.Empty));
+    }
+
+    // The length of the blank lines a text starts with.
+    private static int BlankStart(string text)
+    {
+        var start = 0;
+        for (var i = 0; i < text.Length && char.IsWhiteSpace(text[i]); i++)
+        {
+            if (text[i] == '\n')
+            {
+                start = i + 1;
+            }
+        }
+
+        return start;
+    }
+
+    private static List<SyntaxNode> TopImports(SyntaxNode root) => root switch
+    {
+        CS.CompilationUnitSyntax unit => [.. unit.Usings],
+        VB.CompilationUnitSyntax unit => [.. unit.Imports],
+        _ => [],
+    };
+
+    /// <summary>
+    /// Removes the imports the move brought to the target file that the compiler reports as unused there, in every
+    /// project and target framework that compiles the file. All of them stay when the file has errors or code no
+    /// target framework compiles, since what they need is then unknown. The target file's own imports are not touched.
+    /// </summary>
+    private static async Task<Solution> WithoutUnusedImportsAsync(Solution changed, DocumentId source, Document? target, string targetPath, CancellationToken cancellationToken)
+    {
+        var own = target is null ? [] : TopImports((await target.GetSyntaxRootAsync(cancellationToken))!).Select(i => i.ToString().Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ids = changed.GetDocumentIdsWithFilePath(targetPath);
+
+        // The move edits one copy of a file that several target frameworks compile; the compiler has to see it in all of them.
+        var linked = changed;
+        foreach (var edited in new[] { source, target?.Id }.OfType<DocumentId>())
+        {
+            if (changed.GetDocument(edited) is { FilePath: { } path } document)
+            {
+                var text = await document.GetTextAsync(cancellationToken);
+                foreach (var id in changed.GetDocumentIdsWithFilePath(path).Where(id => id != edited))
+                {
+                    linked = linked.WithDocumentText(id, text);
+                }
+            }
+        }
+
+        HashSet<Microsoft.CodeAnalysis.Text.TextSpan>? unused = null;
+        HashSet<Microsoft.CodeAnalysis.Text.TextSpan>? inactive = null;
+        foreach (var id in ids)
+        {
+            var document = linked.GetDocument(id)!;
+            var tree = (await document.GetSyntaxTreeAsync(cancellationToken))!;
+            if (await document.Project.GetCompilationAsync(cancellationToken) is not { } compilation)
+            {
+                return changed;
+            }
+
+            // A cref counts as a use only when documentation comments are bound, which most projects do not ask for.
+            var text = await document.GetTextAsync(cancellationToken);
+            var bound = tree.Options is Microsoft.CodeAnalysis.CSharp.CSharpParseOptions csharp
+                ? Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(text, csharp.WithDocumentationMode(DocumentationMode.Diagnose), tree.FilePath, cancellationToken)
+                : Microsoft.CodeAnalysis.VisualBasic.VisualBasicSyntaxTree.ParseText(text, ((Microsoft.CodeAnalysis.VisualBasic.VisualBasicParseOptions)tree.Options).WithDocumentationMode(DocumentationMode.Diagnose), tree.FilePath, cancellationToken);
+            var diagnostics = compilation.ReplaceSyntaxTree(tree, bound).GetSemanticModel(bound).GetDiagnostics(cancellationToken: cancellationToken);
+            if (diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+            {
+                return changed;
+            }
+
+            // CS8019 marks a run of unused usings with one span; BC50001 marks each Imports statement.
+            var root = await bound.GetRootAsync(cancellationToken);
+            var reported = diagnostics.Where(d => d.Id is "CS8019" or "BC50001").Select(d => d.Location.SourceSpan).ToList();
+            var here = TopImports(root).Where(i => !own.Contains(i.ToString().Trim()) && reported.Any(s => s.Contains(i.Span))).Select(i => i.Span);
+            var skipped = root.DescendantTrivia().Where(t => t.RawKind is (int)Microsoft.CodeAnalysis.CSharp.SyntaxKind.DisabledTextTrivia or (int)Microsoft.CodeAnalysis.VisualBasic.SyntaxKind.DisabledTextTrivia).Select(t => t.Span);
+            unused = unused is null ? [.. here] : [.. unused.Intersect(here)];
+            inactive = inactive is null ? [.. skipped] : [.. inactive.Where(s => skipped.Any(o => o.OverlapsWith(s)))];
+        }
+
+        if (unused is null or { Count: 0 } || inactive is { Count: > 0 })
+        {
+            return changed;
+        }
+
+        foreach (var id in target is null ? ids : [target.Id])
+        {
+            var text = await changed.GetDocument(id)!.GetTextAsync(cancellationToken);
+
+            // An import goes with every line it spans, unless it shares one with another import.
+            var imports = TopImports((await changed.GetDocument(id)!.GetSyntaxRootAsync(cancellationToken))!)
+                .Select(i => (i.Span, Lines: Microsoft.CodeAnalysis.Text.TextSpan.FromBounds(text.Lines.GetLineFromPosition(i.SpanStart).Start, text.Lines.GetLineFromPosition(i.Span.End).EndIncludingLineBreak)))
+                .ToList();
+            var pruned = text.WithChanges(imports
+                .Where(i => unused.Contains(i.Span) && imports.Count(o => o.Lines.OverlapsWith(i.Lines)) == 1)
+                .Select(i => new Microsoft.CodeAnalysis.Text.TextChange(i.Lines, string.Empty)));
+            var blank = target is null ? BlankStart(pruned.ToString()) : 0;
+            changed = changed.WithDocumentText(id, blank == 0 ? pruned : pruned.Replace(0, blank, string.Empty));
+        }
+
+        return changed;
     }
 
     private static INamedTypeSymbol Target(ISymbol symbol)

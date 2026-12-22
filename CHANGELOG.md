@@ -5,6 +5,60 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `dotnet_change_signature` takes a `doc` for a new parameter and writes it as its `<param>` line wherever the
+  declaration, its overrides and implementations document their parameters. Without it, the response says it is missing.
+
+### Fixed
+
+- `dotnet_change_signature` drops the `<param>` of a removed parameter and reorders the others with the parameters.
+- `dotnet_move_type` gives a file only the usings (`Imports` in Visual Basic) the moved type uses there, instead of
+  every using of its old file. They all stay when the moved code has errors or an `#if` part no target framework
+  compiles, since what it needs is then unknown.
+- `dotnet_move_type` no longer leaves a blank line at the start of a file that ends up without usings.
+
+## [0.5.0] - 2026-12-18
+
+Phase 5 of [spec 005](docs/specs/005-refactoring-adoption.md): refactoring tools the agent chooses, and a harder eval set
+to measure them. The results are in [evals/results/2026-12-18-refactoring-set-haiku.md](evals/results/2026-12-18-refactoring-set-haiku.md).
+
+### Added
+
+- `dotnet_extract_method` takes the code to extract as `text`, copied from the file, as an alternative to `startLine`
+  and `endLine`, and extracts an expression as well as whole statements, in C# and VB. Whitespace and line breaks may
+  differ from the file; a text found more than once is refused with the lines of each match, and one in a comment, in a
+  string or cut through an expression is refused by name.
+- An eval set of 10 refactoring tasks on DNN Platform and Umbraco, chosen from 17 validated candidates (eShop
+  included) by a calibration round, and a summary table of the tool each Farol run chose.
+
+### Changed
+
+- The server instructions say the refactoring tools are worth calling even for a handful of uses, that
+  `dotnet_extract_method` takes the code as text, and that `dotnet_convert_project` compares the project before and
+  after. The `refactor` playbook describes the text form.
+- The preview of `dotnet_convert_project` says what each removed property or item was and why the build does not
+  change, and what `apply=true` compares.
+- `dotnet_change_signature` notes a Visual Basic call only when the new value does not read as the same Visual Basic
+  expression.
+
+### Fixed
+
+- `dotnet_convert_project` keeps a classic project's `DebugType` of `full` or `pdbonly`, and keeps its reference set:
+  when the SDK would add framework assemblies the classic project did not reference, it turns the implicit references
+  off and keeps the project's own.
+- `dotnet_move_type` keeps the usings a file writes inside its namespace block there, instead of copying them above
+  the file header, and drops a using of the type's new namespace.
+- `dotnet_extract_method` places the new method among the type's methods, not between its fields or properties, so
+  member order rules (StyleCop SA1201) still pass.
+- `dotnet_change_signature` keeps the `?` of a new parameter of a nullable reference type.
+
+### Known limits
+
+- In the eval rounds, the agent chose `dotnet_rename`, `dotnet_move_type` and `dotnet_convert_project` in nearly every
+  task made for them, and spent 40% fewer tokens than grep + build. It did not choose `dotnet_extract_method`, nor
+  `dotnet_change_signature` when the callers fit in one search: on such small edits it edits by hand.
+
 ## [0.4.0] - 2026-12-14
 
 Phase 4 of [spec 004](docs/specs/004-tasks-extension.md): the tasks extension of MCP 2026-07-28, next to the tasks of
@@ -273,7 +327,8 @@ The first alpha.
 - A Claude Code plugin: the server, a hook that checks every `.cs` and `.vb` edit, and a .NET Framework modernization
   skill.
 
-[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/yuriafp/Farol/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yuriafp/Farol/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yuriafp/Farol/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/yuriafp/Farol/compare/v0.1.1...v0.2.0

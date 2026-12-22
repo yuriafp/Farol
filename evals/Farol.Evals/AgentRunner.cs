@@ -218,6 +218,13 @@ internal static class AgentRunner
                 : [];
             List<string> expectedServers = farol ? ["plugin:farol:farol=connected"] : [];
             List<string> expectedPlugins = farol ? ["farol"] : [];
+            // On a large solution Farol may still be starting when the session begins; it connects later and the run
+            // uses it, so a pending Farol is the expected server, not a leak.
+            if (farol && servers is ["plugin:farol:farol=pending"])
+            {
+                servers = expectedServers;
+            }
+
             if (!servers.SequenceEqual(expectedServers) || !plugins.SequenceEqual(expectedPlugins))
             {
                 IsolationProblem = $"MCP servers [{string.Join(", ", servers)}], plugins [{string.Join(", ", plugins)}]";
