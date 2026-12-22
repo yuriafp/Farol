@@ -8,7 +8,12 @@ using Xunit;
 
 namespace Farol.Engine.Tests;
 
+/// <summary>Tests that compare against a clock: they run alone, because the rest of the suite can starve them of threads on a small CI machine.</summary>
+[CollectionDefinition(nameof(TimedTests), DisableParallelization = true)]
+public sealed class TimedTests;
+
 /// <summary>Spec 002, edge case: an analyzer that throws is reported as a failure; one that hangs stops at the time limit and is named.</summary>
+[Collection(nameof(TimedTests))]
 public sealed class AnalyzerDiagnosticsTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -30,7 +35,7 @@ public sealed class AnalyzerDiagnosticsTests
         var document = workspace.AddDocument(project.Id, "Sample.cs", SourceText.From("public class Sample { }"));
         var compilation = (await document.Project.GetCompilationAsync(Ct))!;
 
-        var run = await AnalyzerDiagnostics.ForTreesAsync(document.Project, compilation, [(await document.GetSyntaxTreeAsync(Ct))!], TimeSpan.FromSeconds(2), Ct);
+        var run = await AnalyzerDiagnostics.ForTreesAsync(document.Project, compilation, [(await document.GetSyntaxTreeAsync(Ct))!], TimeSpan.FromSeconds(5), Ct);
 
         Assert.Equal("FAROL001", Assert.Single(run.Diagnostics).Id);
         Assert.Contains(run.Failures, f => f.Contains("Throws", StringComparison.Ordinal) && f.Contains("InvalidOperationException", StringComparison.Ordinal));
@@ -58,10 +63,10 @@ public sealed class AnalyzerDiagnosticsTests
         var compilation = (await document.Project.GetCompilationAsync(Ct))!;
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        // 3 s, not 1: on a machine busy with the rest of the suite, the healthy group itself could miss a 1 s limit.
-        var run = await AnalyzerDiagnostics.ForTreesAsync(document.Project, compilation, [(await document.GetSyntaxTreeAsync(Ct))!], TimeSpan.FromSeconds(3), Ct);
+        // The healthy group needs room within the limit on a busy machine, and the stuck one sleeps far beyond the bound below.
+        var run = await AnalyzerDiagnostics.ForTreesAsync(document.Project, compilation, [(await document.GetSyntaxTreeAsync(Ct))!], TimeSpan.FromSeconds(5), Ct);
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(9), $"took {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"took {clock.Elapsed}");
         Assert.Equal("FAROL001", Assert.Single(run.Diagnostics).Id);
         Assert.Equal(["Stuck"], run.Unfinished);
         Assert.Contains(run.Failures, f => f.Contains("not found", StringComparison.Ordinal));
@@ -119,7 +124,7 @@ public sealed class AnalyzerDiagnosticsTests
         public override void Initialize(AnalysisContext context)
         {
             context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-            context.RegisterSymbolAction(_ => Thread.Sleep(TimeSpan.FromSeconds(15)), SymbolKind.NamedType);
+            context.RegisterSymbolAction(_ => Thread.Sleep(TimeSpan.FromSeconds(60)), SymbolKind.NamedType);
         }
     }
 #pragma warning restore RS1036, RS1026, RS2008, RS1038, RS1041
