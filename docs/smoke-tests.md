@@ -78,6 +78,26 @@ The script restores a copy of `tests/fixtures/legacy` in the temporary folder an
 
 It checks the server as Visual Studio starts it, not the client: the tools picker, the prompts list in the chat box and the permission prompt still need a person, when AC-36 asks for one.
 
+## VS Code
+
+AC-129 of [spec 006](specs/006-phase-6.md), run by a person: an agent's run uses that person's Copilot account.
+
+Setup: VS Code with GitHub Copilot, on a copy of `tests/fixtures/modern`, restored (`dotnet restore Modern.slnx`). Put
+Farol in the copy's `.vscode/mcp.json`, under `servers`, as in the README, with `"--", "--usage-log"` at the end of
+`args`, so the usage log records the client. Open the folder, start the server from the `mcp.json` editor, and choose
+agent mode in the chat. Record the versions of VS Code and Copilot.
+
+| # | Do | Expect |
+|---|---|---|
+| K1 | Open the agent's tools picker. | `farol` is listed with every tool of `mcp-surface.json`. |
+| K2 | Ask: "Find the references to IClock.UtcNow with Farol." | `dotnet_find_references` runs, after a permission prompt, and lists uses with path:line. |
+| K3 | Make `PriceCalculator.Total` return a string, then ask: "Run dotnet_check." | The new error (CS0029) with its path:line, and nothing that was there before. |
+| K4 | Ask: "Preview renaming IClock.UtcNow to Now with Farol; do not apply it." | The diff of every file that uses it. No file changes. |
+| K5 | Type `/` in the chat. | Record which of Farol's prompts are listed. |
+| K6 | Ask: "Build the solution with dotnet_build." | The build runs. Record whether VS Code declares the tasks extension (a `task` in Farol's usage log). |
+
+K1–K4 must pass before the README says VS Code is validated. K5 and K6 are recorded as they are.
+
 ## Results
 
 | Date | Version | Client and version | Result | Notes |
