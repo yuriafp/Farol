@@ -62,9 +62,11 @@ public static partial class RenameRefactoring
 
         var solution = snapshot.Solution;
         var options = new SymbolRenameOptions(RenameOverloads: false, RenameInStrings: false, RenameInComments: false, RenameFile: false);
-        var renamed = await Renamer.RenameSymbolAsync(solution, symbol, options, newName, cancellationToken);
 
-        var broken = await RebindingProblemsAsync(solution, renamed, symbol, oldName, newName, root, cancellationToken);
+        // The check below needs the references as they were, which do not wait for the rename.
+        var references = Task.Run(() => SymbolFinder.FindReferencesAsync(symbol, solution, cancellationToken), cancellationToken);
+        var renamed = await Renamer.RenameSymbolAsync(solution, symbol, options, newName, cancellationToken);
+        var broken = await RebindingProblemsAsync(solution, renamed, symbol, await references, oldName, newName, root, cancellationToken);
         if (broken.Count > 0)
         {
             throw new FarolException(
@@ -218,12 +220,12 @@ public static partial class RenameRefactoring
     /// Every reference found before the rename must, in the renamed solution, be spelled with the new name and bind to
     /// the renamed declaration (an overload or an inherited member of that name could capture it). Returns the ones that do not.
     /// </summary>
-    private static async Task<List<string>> RebindingProblemsAsync(Solution before, Solution after, ISymbol symbol, string oldName, string newName, string root, CancellationToken cancellationToken)
+    private static async Task<List<string>> RebindingProblemsAsync(Solution before, Solution after, ISymbol symbol, IEnumerable<ReferencedSymbol> references, string oldName, string newName, string root, CancellationToken cancellationToken)
     {
         var comparison = symbol.Language == LanguageNames.VisualBasic ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var problems = new List<string>();
         var maps = new Dictionary<DocumentId, IReadOnlyList<TextChange>>();
-        foreach (var group in await SymbolFinder.FindReferencesAsync(symbol, before, cancellationToken))
+        foreach (var group in references)
         {
             // What the references must bind to: the renamed declaration, found where the old one was.
             var declaration = group.Definition.Locations.FirstOrDefault(l => l.IsInSource);

@@ -1,7 +1,7 @@
 # Benchmarks
 
 AC-35 of [spec 001](../docs/specs/001-mvp.md), AC-53 and AC-59 of [spec 002](../docs/specs/002-phase-2.md) and the task
-targets of [spec 003](../docs/specs/003-phase-3.md) and [spec 004](../docs/specs/004-tasks-extension.md):
+targets of [spec 003](../docs/specs/003-phase-3.md) and [spec 004](../docs/specs/004-tasks-extension.md), and AC-128 of [spec 006](../docs/specs/006-phase-6.md):
 Farol's latency and memory targets, measured on pinned open-source solutions. `Farol.Benchmarks` starts the host as its own process and talks MCP over stdio, the way clients do, so the
 numbers include the protocol and the rendering of every answer.
 
@@ -11,6 +11,7 @@ numbers include the protocol and the rendering of every answer.
 | `dotnet_find_references` | each symbol of the corpus file once (the first one only warms the solution up): a repeated search would reuse the semantic models of the first, and agents rarely repeat one | p95 under 1 s |
 | `dotnet_check` after editing one file | each edit of the corpus file written to disk and checked the way the plugin's hook does (`edited` set), then put back: bodies, new members, a changed interface signature, a rename that breaks callers in other projects | p95 under 2 s |
 | `dotnet_check` with analyzers after editing one file | the same edits checked with `analyzers=true`; the analyzers load once per session, so a first edit is checked untimed | p95 under 4 s |
+| `dotnet_rename` preview | each symbol of the corpus file's `renames` once, except the first, which times a new server from its process start to its first preview (reported, without a target) | p95 under 5 s |
 | Task creation | a `dotnet_build` that declares the 2026-07-28 tasks extension (`io.modelcontextprotocol/tasks` in `_meta`), on a server at the default threshold (`--Farol:TaskAfterSeconds 2`), until its task comes back, timed beyond the threshold: three build tasks of the loaded solution, each cancelled before the next | p95 under 200 ms |
 | `tasks/get` | ten reads of each build task while it builds | p95 under 50 ms |
 | A call that ends before the threshold | twenty `dotnet_workspace` status calls, each sent once declaring the extension and once without it; the extra time of the first over the second (0 when it was faster) | p95 under 50 ms |

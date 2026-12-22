@@ -558,6 +558,31 @@
     no reason to ship it, and it stays unmerged in the local branch `cached-load-parked`. The refactorings' first-call
     cost is still cut in slice 3, as the plan says for either outcome.
 
+- 2026-12-22 — **Slice 3: where a refactoring's first call goes, and what cuts it.** Measured on the same machines as the
+  gate, two runs of each step and two to five of each setting.
+  - **It is Roslyn's code running for the first time.** Finding the symbol took 12 to 30 s right after a load and 0.3 to
+    0.5 s once every project was compiled. Compiling them took 11 to 14 s on four cores however it was ordered. A rename
+    needs nearly all of them, so searching in fewer projects saves nothing.
+  - **Dynamic PGO is off** (`TieredPGO`). Its counters slow the first run, and a session rarely lasts long enough to earn
+    them back. The slowest of three runs, from the server's start:
+
+    | Measure | Umbraco: with, without | DNN: with, without |
+    |---|---|---|
+    | First `dotnet_check` after an edit | 15.6 s, 11.4 s | 39.9 s, 32.1 s |
+    | First `dotnet_rename` preview | 35.1 s, 23.3 s | 55.8 s, 42.2 s |
+    | A rename on a warm server | 3.6 s, 2.9 s | 4.2 s, 3.8 s |
+
+    `DOTNET_TieredPGO=1` in the client's configuration turns it back on.
+  - **Not taken.** A larger first generation of the collector and the server collector changed little. Precompiled
+    Roslyn (ReadyToRun) saves 10 to 13% more on DNN and less on Umbraco, but needs a package per platform, seven in all;
+    it is measured with the cached load below before I decide.
+  - **`dotnet_rename`** searches the references for its binding check while Roslyn computes the rename, since they are
+    those of the solution as it was. The benchmark, not this spike, measures it.
+  - **The warm target is 5 s at p95,** on both corpora. I set it from the measures before these changes, 2.8 to 6.6 s.
+  - **The cached load, again.** Deferred Decisions says to measure it when compiles get cheaper, so I did, against
+    0.5.0's settings and the same targets. The first check takes 39% (Umbraco) and 37% (DNN), which meets its target. The
+    first rename takes 61% and 56%, which does not. It stays deferred.
+
 ## Problem
 
 Farol answers from the compiler for legacy and modern .NET, refactors, and plans a migration. Real use on large
@@ -943,7 +968,7 @@ Errors use the existing codes.
     |---|---|
     | Server start to the first `dotnet_check` answer after an edit | at most 40% of 0.5.0's |
     | Server start to the first `dotnet_rename` preview | at most 50% of 0.5.0's |
-    | A `dotnet_rename` preview on a warm server | set by slice 0 from its profile, logged before slice 3 starts |
+    | A `dotnet_rename` preview on a warm server | under 5 s |
 
   - **Under load.** The start measures run while the verification load runs, so its CPU is included.
   - **Memory.** The sum of the peak working sets of the Farol process and its BuildHost processes stays within 1.5×

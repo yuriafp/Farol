@@ -22,6 +22,11 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
 
     public Series CheckWithAnalyzers { get; } = new("dotnet_check with analyzers after editing one file", 4000);
 
+    public Series RenamePreview { get; } = new("dotnet_rename preview", 5000);
+
+    /// <summary>From a server's start to its first dotnet_rename preview, the load and the first compiles included; no target.</summary>
+    public TimeSpan FirstRename { get; private set; }
+
     public Series Startup { get; } = new("Server start to the first dotnet_find_symbols answer, from the index", 2000);
 
     public Series TaskCreation { get; } = new("Task created, beyond the threshold (tools/call under the tasks extension)", 200);
@@ -30,7 +35,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
 
     public Series ShortCallOverhead { get; } = new("A call that ends before the threshold: extra time under the tasks extension", 50);
 
-    public IReadOnlyList<Series> All => [SymbolQueries, FindReferences, Check, CheckWithAnalyzers, TaskCreation, TaskGet, ShortCallOverhead, Startup];
+    public IReadOnlyList<Series> All => [SymbolQueries, FindReferences, Check, CheckWithAnalyzers, RenamePreview, TaskCreation, TaskGet, ShortCallOverhead, Startup];
 
     /// <summary>From the warm-up's end until dotnet_workspace reported the index written (the calls are timed after it).</summary>
     public TimeSpan IndexWrite { get; private set; }
@@ -105,6 +110,13 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
         foreach (var edit in corpus.Edits)
         {
             await TimeEditAsync(edit, analyzers: true, cancellationToken);
+        }
+
+        // Each symbol once, as with references.
+        progress.WriteLine($"Rename previews: {corpus.Renames.Count - 1}...");
+        foreach (var symbol in corpus.Renames.Skip(1))
+        {
+            await CallAsync("dotnet_rename", Rename(symbol), symbol, RenamePreview, cancellationToken);
         }
 
         await MeasureTasksAsync(cancellationToken);
@@ -212,6 +224,22 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
             Startup.Add($"start {attempt}, {query.Label}", elapsed);
         }
     }
+
+    /// <summary>Spec 006, AC-128: a server started on the workspace, timed from its process start to its first rename preview.</summary>
+    public async Task MeasureFirstRenameAsync(Func<Task<FarolServer>> start, CancellationToken cancellationToken)
+    {
+        progress.WriteLine("Start to the first rename preview...");
+        await using var restarted = await start();
+        var answer = await restarted.CallAsync("dotnet_rename", Rename(corpus.Renames[0]), cancellationToken);
+        FirstRename = restarted.SinceStart;
+        if (answer.IsError)
+        {
+            Failures.Add($"First rename of {corpus.Renames[0]}: {FirstLine(answer.Text)}");
+        }
+    }
+
+    private static Dictionary<string, object?> Rename(string symbol) =>
+        Arguments(("symbol", symbol), ("newName", symbol[(symbol.LastIndexOf('.') + 1)..] + "Renamed"));
 
     /// <summary>
     /// Waits until dotnet_workspace reports the background warm-up done: the targets are for a warm server, and on a
