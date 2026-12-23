@@ -215,6 +215,7 @@ public sealed class HierarchyToolsTests
             Ct);
         await File.WriteAllTextAsync(copy.PathOf("src", "Modern.Core", "Global.cs"), "// Copyright Acme.\n\nusing System.Text;\n\npublic class Loose\n{\n    public int One() => 1;\n    public StringBuilder Two() => new();\n}\n", Ct);
         await File.WriteAllTextAsync(copy.PathOf("src", "Modern.Core", "Plain.cs"), "// Text stays until the API moves.\nusing System.Text;\n\nnamespace Modern.Core.Yard;\n\npublic class Plain\n{\n    public StringBuilder Two() => new();\n}\n", Ct);
+        await FixtureRestore.EnsureRestoredAsync(copy.PathOf("Modern.slnx"), Ct); // Without it, net48 has no references where there is no targeting pack.
         await using var harness = await McpHarness.StartAsync(copy.Root, Ct);
         await harness.CallAsync("dotnet_workspace", new() { ["action"] = "load" }, Ct);
         async Task<string> WrittenAsync(string name) => (await File.ReadAllTextAsync(copy.PathOf("src", "Modern.Core", name), Ct)).ReplaceLineEndings("\n");
