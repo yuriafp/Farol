@@ -33,17 +33,11 @@ public sealed class RoslynHostTests
         Assert.Null(RoslynHost.StorageProblem);
 
         string?[] roslyn = [LocationOf("one", MefHostServices.DefaultHost), LocationOf("two", MefHostServices.DefaultHost)];
-        string?[] farol = [LocationOf("one", RoslynHost.Services), LocationOf("two", RoslynHost.Services)];
+        var claim = new RoslynHost.FirstClaim(); // The process's own may be another test's.
+        string?[] farol = [LocationOf("one", RoslynHost.Services, claim), LocationOf("two", RoslynHost.Services, claim), LocationOf("one", RoslynHost.Services, claim)];
 
         Assert.All(roslyn, Assert.NotNull);
-        if (OperatingSystem.IsWindows())
-        {
-            Assert.Equal(roslyn, farol);
-        }
-        else
-        {
-            Assert.InRange(farol.Count(l => l is not null), 0, 1); // 0 when another test's solution came first.
-        }
+        Assert.Equal([roslyn[0], OperatingSystem.IsWindows() ? roslyn[1] : null, roslyn[0]], farol);
     }
 
     [Fact]
@@ -58,13 +52,18 @@ public sealed class RoslynHostTests
     }
 
     /// <summary>Where Roslyn would keep the cache of a solution with that name; it creates nothing.</summary>
-    private static string? LocationOf(string name, HostServices services)
+    private static string? LocationOf(string name, HostServices services, RoslynHost.FirstClaim? claim = null)
     {
         using var workspace = new AdhocWorkspace(services);
         var solution = workspace.AddSolution(SolutionInfo.Create(SolutionId.CreateNewId(), VersionStamp.Create(), Path.Combine(Path.GetTempPath(), "farol-storage", $"{name}.sln")));
         var key = RoslynHost.TypeOf(typeof(Workspace), "Microsoft.CodeAnalysis.Storage.SolutionKey").GetMethod("ToSolutionKey", [typeof(Solution)])!.Invoke(null, [solution]);
         var type = RoslynHost.TypeOf(typeof(Workspace), "Microsoft.CodeAnalysis.Host.IPersistentStorageConfiguration");
         var configuration = typeof(HostWorkspaceServices).GetMethod(nameof(HostWorkspaceServices.GetService))!.MakeGenericMethod(type).Invoke(workspace.Services, null);
+        if (claim is not null && configuration is RoslynHost.OneSolutionStorageProxy proxy)
+        {
+            proxy.Claim = claim;
+        }
+
         return (string?)type.GetMethod("TryGetStorageLocation")!.Invoke(configuration, [key]);
     }
 
