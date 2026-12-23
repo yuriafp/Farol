@@ -18,7 +18,8 @@ namespace Farol.Engine.CodeActions;
 /// out and "database table is locked" comes out of a search (spec 006, slice 9): only the first solution gets a cache.
 /// All are internal to Roslyn, so they are found and built by reflection, each group on its own. When a Roslyn upgrade
 /// breaks the dialogs, only those refactorings fail, with <see cref="Problem"/>; when it breaks the storage, Roslyn's
-/// own configuration comes back and <see cref="StorageProblem"/> says why. RoslynHostTests fails on either.
+/// own configuration comes back and <see cref="StorageProblem"/> says why. RoslynHostTests fails on either, the storage
+/// outside Windows only.
 /// </summary>
 internal static class RoslynHost
 {
@@ -188,14 +189,17 @@ internal static class RoslynHost
     /// <summary>Roslyn's default configuration, except that only one solution of the process has a location.</summary>
     public class OneSolutionStorageProxy : DispatchProxy
     {
-        private static readonly FirstClaim Solution = new();
+        private static readonly FirstClaim OfProcess = new();
 
         internal object? Default { get; set; }
+
+        /// <summary>The process's claim; a test gives its own.</summary>
+        internal FirstClaim Claim { get; set; } = OfProcess;
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             var answer = targetMethod!.Invoke(Default, args);
-            return answer is string && args is [{ } key] && !Solution.Take(key.GetType().GetProperty("FilePath")?.GetValue(key) as string) ? null : answer;
+            return answer is string && args is [{ } key] && !Claim.Take(key.GetType().GetProperty("FilePath")?.GetValue(key) as string) ? null : answer;
         }
     }
 
