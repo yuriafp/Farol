@@ -6,24 +6,21 @@ permissions:
 jobs:
   stress:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet build tests/Farol.Tools.Tests -c Release
-      - name: Repeat the inline test beside other load
+      - run: dotnet build Farol.slnx -c Release
+      - name: Repeat the suites
         run: |
-          T=tests/Farol.Tools.Tests/bin/Release/net10.0/Farol.Tools.Tests
           fail=0
-          for i in $(seq 1 25); do
-            $T -class "*.IntroduceTests" > /dev/null 2>&1 &
-            $T -class "*.InlineMethodTests" > out.txt 2>&1 || { fail=1; echo "== run $i"; cat out.txt; }
-            wait
+          for i in $(seq 1 4); do
+            dotnet test --solution Farol.slnx -c Release --no-build > out.txt 2>&1 || { fail=1; echo "STRESSFAIL run $i"; grep -A40 'failed.*Farol\.' out.txt | sed 's/^/STRESS /'; }
           done
           exit $fail
