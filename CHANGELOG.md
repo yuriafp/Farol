@@ -35,6 +35,9 @@ All notable changes to Farol are recorded in this file. The format follows
 
 - `dotnet_config_inspect` masks more secrets: the user and password in a URL, a `sig=` in a query string, and `Bearer` and
   `Basic` values. An error about malformed XML gives the position and no longer quotes the file.
+- Tools no longer fail now and then with "An error occurred" when Roslyn's cache on disk is busy ("database table is
+  locked"). Farol's workspaces no longer keep that cache, which also held data about the solutions in the user's local
+  application data.
 - A file that several target frameworks or projects compile is read in each one's C# or VB version. Roslyn's workspace
   shared one reading of it, so code only one version accepts gave false errors in the other, or hid real ones.
 - `dotnet_change_signature` takes a whole `<param>` element as `doc` too, instead of nesting it in the one it writes.

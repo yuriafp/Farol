@@ -1,6 +1,7 @@
 using Farol.Core;
 using Farol.Engine.CodeActions;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Host;
 using Xunit;
 
 namespace Farol.Engine.Tests;
@@ -19,6 +20,19 @@ public sealed class RoslynHostTests
         using var workspace = new AdhocWorkspace(RoslynHost.Services);
         Assert.Contains(LanguageNames.CSharp, workspace.Services.SupportedLanguages);
         Assert.Contains(LanguageNames.VisualBasic, workspace.Services.SupportedLanguages);
+    }
+
+    /// <summary>Slice 9: Roslyn's SQLite cache threw "database table is locked" out of dotnet_symbol, under load.</summary>
+    [Fact]
+    public void Roslyn_gets_no_place_for_a_cache_on_disk()
+    {
+        using var workspace = new AdhocWorkspace(RoslynHost.Services);
+        var type = RoslynHost.TypeOf(typeof(Workspace), "Microsoft.CodeAnalysis.Host.IPersistentStorageConfiguration");
+        var service = typeof(HostWorkspaceServices).GetMethod(nameof(HostWorkspaceServices.GetService))!.MakeGenericMethod(type).Invoke(workspace.Services, null);
+
+        Assert.NotNull(service);
+        Assert.Null(type.GetMethod("TryGetStorageLocation")!.Invoke(service, [null]));
+        Assert.Equal(false, type.GetProperty("ThrowOnFailure")!.GetValue(service));
     }
 
     [Fact]
