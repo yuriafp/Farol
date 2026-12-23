@@ -694,6 +694,17 @@
   `dotnet_upgrade_package`, `dotnet_extract_interface`). On the other six it edits by hand, and gets it right. I keep the
   criterion as written and record the miss: spec 005 shipped with one too, and the tools are for people who ask for them
   and for larger changes as well.
+- 2026-12-23 — **Slice 9, an intermittent failure on Linux.** About one full suite in 16 failed on Linux, in different
+  tests. The harness now shows the server's exception: `SqlException: database table is locked`, from Roslyn's own cache
+  on disk. Outside Windows, Roslyn collects what it will write for every solution of the process in one shared
+  in-memory database, so two open solutions lock each other out, and the write throws out of the search that made it.
+  1. Outside Windows, only the first solution of the process gets that cache. The others work without it.
+  2. Windows keeps Roslyn's behavior: each solution has its own database there, and I never saw the failure on it.
+  3. I first turned the cache off everywhere. Timings on Umbraco, on a busy machine, had the first rename of a second
+     session at 29 and 46 s with the cache and 47 and 103 s without. They are too noisy for a figure, and enough not to
+     pay that on Windows, where nothing is broken.
+  4. The review (Sonnet) found that my first test passed without the fix, and that a failure to replace the storage
+     would have taken the three dialog refactorings with it. Both are fixed.
 
 ## Problem
 
