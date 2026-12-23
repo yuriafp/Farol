@@ -44,6 +44,6 @@ Model `claude-haiku-5-5`, 3 runs per arm, 54 valid runs of 54. The account's usa
 
 ## Decision
 
-I release 0.7.0 with the goal missed and say so. The tools do what they say, they cost an agent nothing when it does not call them beyond their names in the instructions, and people can ask for them by name. I do not push the agent harder: on changes this small, its own edit is as good. What I would try next is a larger task per tool, and one call that upgrades several packages.
+I release 0.7.0 with the goal missed and say so. Success did not drop, three tools are chosen where they help, and people can ask for the others by name. I do not push the agent harder: on changes this small, its own edit is as good. What I would try next is a larger task per tool, and one call that upgrades several packages.
 
 Data: `artifacts/evals/p6-new-tools-haiku` (local).
