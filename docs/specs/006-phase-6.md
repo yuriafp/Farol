@@ -681,6 +681,14 @@
 - 2026-12-22 — **A Roslyn defect the eShop retarget showed.** Farol listed 160 errors for net10.0 that the build does not
   have. A Roslyn workspace shares the tree of a file that two target frameworks compile, and compares their symbols but
   not their language versions, so `record` was read as C# 8 in both. The loaders now give such projects their own trees.
+- 2026-12-23 — **Review 19 (Sonnet), of what 0.7.0 says about itself.** Held and fixed:
+  - The server's instructions promised that every refactoring changes every C#, VB and markup use; only rename, change
+    signature and move do. They had also grown to 2,466 characters, and Claude Code before 2.1.296 reads 2,048. They are
+    now 1,931. The eval round of this slice ran with the longer text.
+  - `dotnet_upgrade_package` said a package has no `build/<framework>/X.props` when only its `build/X.props`, for any
+    framework, applies.
+  - The changelog left out the new masking of `dotnet_config_inspect`; five tools run as tasks, not four; the
+    maintain-legacy skill did not name `dotnet_upgrade_package`; nine wiki pages were behind.
 
 ## Problem
 

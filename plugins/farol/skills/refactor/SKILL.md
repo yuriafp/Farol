@@ -21,7 +21,7 @@ the preview, and its answer ends with a fresh `dotnet_check`.
   is one expression or statement, and the calls are in the method's own type.
 - `dotnet_introduce`: an expression, given as `text`, into a local variable (`kind=variable`) or a parameter that every
   caller passes (`kind=parameter`); `overload=true` keeps the old signature, so no caller changes.
-- `dotnet_extract_interface`: a type's public members, or those named, into an interface in a new file, in C# and VB.
+- `dotnet_extract_interface`: a type's public instance members, or those named, into an interface in a new file, in C# and VB.
 - `dotnet_pull_members_up`: C# members to a base class the type has, to a new one (`newBaseClass`), or into an interface
   it implements. Name private helpers and fields the members use too, or the base cannot see them.
 - `dotnet_code_actions`: the compiler's own fixes and refactorings at a line: listed, then one previewed as a diff, then

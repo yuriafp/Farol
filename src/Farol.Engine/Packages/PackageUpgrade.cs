@@ -318,7 +318,7 @@ public static partial class PackageUpgrade
     }
 
     // The same file for another framework's build folder: build/net45/X.props, now build/net462/X.props. Of several, the
-    // one NuGet would take for the project's framework.
+    // one NuGet would take for the project's framework, and the file above them, for any framework, when none fits.
     private static string? Same(string folder, string relative, NuGetFramework framework)
     {
         var parts = relative.Split('/');
@@ -331,7 +331,8 @@ public static partial class PackageUpgrade
             if (others.Count > 0)
             {
                 var nearest = new FrameworkReducer().GetNearest(framework, others.Select(o => o.Framework));
-                return nearest is null ? null : others.First(o => o.Framework.Equals(nearest)).File;
+                var any = Path.Combine([top, .. parts[2..]]);
+                return nearest is not null ? others.First(o => o.Framework.Equals(nearest)).File : File.Exists(any) ? any : null;
             }
         }
 

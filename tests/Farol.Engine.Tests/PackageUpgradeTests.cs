@@ -38,6 +38,8 @@ public sealed class PackageUpgradeTests : IDisposable
         Write("new/build/net462/Acme.Lib.targets", "<Project />");
         Write("new/build/net6.0/Acme.Lib.targets", "<Project />"); // Several frameworks have it, as in MSTest.TestAdapter 3.
         Write("new/build/uap10.0/Acme.Lib.targets", "<Project />");
+        Write("new/build/Acme.Lib.props", "<Project />"); // For any framework; a folder has one only for another.
+        Write("new/build/net6.0/Acme.Lib.props", "<Project />");
         return PackageUpgrade.Compute([project], "acme.lib", new NuGetVersion("2.0.0"), _directory.PathOf("new"), _directory.PathOf("."), NuGetContext.Load(_directory.PathOf(".")));
     }
 
@@ -91,6 +93,7 @@ public sealed class PackageUpgradeTests : IDisposable
         var project = Write("App/App.csproj", """
             <Project>
               <Import Project="..\packages\Acme.Lib.1.2.0\build\net45\Acme.Lib.targets" Condition="Exists('..\packages\Acme.Lib.1.2.0\build\net45\Acme.Lib.targets')" />
+              <Import Project="..\packages\Acme.Lib.1.2.0\build\net45\Acme.Lib.props" />
               <ItemGroup>
                 <Reference Include="Acme.Lib, Version=1.0.0.0, Culture=neutral, PublicKeyToken=abc">
                   <HintPath>..\packages\Acme.Lib.1.2.0\lib\net45\Acme.Lib.dll</HintPath>
@@ -108,6 +111,7 @@ public sealed class PackageUpgradeTests : IDisposable
         Assert.Equal(["App.csproj", "packages.config", "Web.config"], files.Select(f => Path.GetFileName(f.FilePath)).Order(StringComparer.OrdinalIgnoreCase));
         var text = files.Single(f => f.FilePath == project).NewText!;
         Assert.Contains(@"<Import Project=""..\packages\Acme.Lib.2.0.0\build\net462\Acme.Lib.targets"" Condition=""Exists('..\packages\Acme.Lib.2.0.0\build\net462\Acme.Lib.targets')""", text.Replace("acme.lib.2", "Acme.Lib.2", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains(@"<Import Project=""..\packages\Acme.Lib.2.0.0\build\Acme.Lib.props"" />", text.Replace("acme.lib.2", "Acme.Lib.2", StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains($"Include=\"Acme.Lib, Version={identity}, Culture=neutral, PublicKeyToken=abc\"", text, StringComparison.Ordinal);
         Assert.Contains(@"<HintPath>..\packages\Acme.Lib.2.0.0\lib\net462\Acme.Lib.dll</HintPath>", text.Replace("acme.lib.2", "Acme.Lib.2", StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains(@"..\packages\My.Acme.Lib.1.2.0\lib", text, StringComparison.Ordinal);
