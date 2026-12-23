@@ -12,11 +12,13 @@ namespace Farol.Engine.CodeActions;
 
 /// <summary>
 /// Roslyn's services for every workspace Farol creates, with parts of its own: the services that answer the dialogs of
-/// extract interface, pull members up and extract base class, which are Visual Studio's (spec 006, slices 0 and 6), and
-/// the one that says where Roslyn keeps its cache on disk: nowhere. That cache is a SQLite database per solution, and
-/// under load its writes throw "database table is locked" out of a search (spec 006, slice 9). All are internal to
-/// Roslyn, so they are found and built by reflection. When a Roslyn upgrade breaks that, the workspaces keep Roslyn's
-/// own services, its cache included, and only those refactorings fail, with <see cref="Problem"/>.
+/// extract interface, pull members up and extract base class, which are Visual Studio's (spec 006, slices 0 and 6), and,
+/// outside Windows, the one that says where Roslyn keeps its cache of a solution on disk. There, Roslyn puts what it is
+/// about to write for every solution of the process in one shared in-memory database, so two solutions lock each other
+/// out and "database table is locked" comes out of a search (spec 006, slice 9): only the first solution gets a cache.
+/// All are internal to Roslyn, so they are found and built by reflection, each group on its own. When a Roslyn upgrade
+/// breaks the dialogs, only those refactorings fail, with <see cref="Problem"/>; when it breaks the storage, Roslyn's
+/// own configuration comes back and <see cref="StorageProblem"/> says why. RoslynHostTests fails on either.
 /// </summary>
 internal static class RoslynHost
 {
@@ -24,9 +26,10 @@ internal static class RoslynHost
     private const string PullUpService = "Microsoft.CodeAnalysis.CodeRefactorings.PullMemberUp.Dialog.IPullMemberUpOptionsService";
     private const string ExtractClassService = "Microsoft.CodeAnalysis.ExtractClass.IExtractClassOptionsService";
     private const string StorageConfiguration = "Microsoft.CodeAnalysis.Host.IPersistentStorageConfiguration";
+    private const string DefaultStorageConfiguration = "Microsoft.CodeAnalysis.Host.DefaultPersistentStorageConfiguration";
 
     private static readonly AsyncLocal<Answer?> Current = new();
-    private static readonly Lazy<(HostServices Services, string? Problem)> Instance = new(Create);
+    private static readonly Lazy<(HostServices Services, string? Problem, string? StorageProblem)> Instance = new(Create);
 
     /// <summary>What a dialog would answer, given what Roslyn asks: the type of the answer, and the arguments.</summary>
     public delegate object? Answer(Type answer, object?[] asked);
@@ -35,6 +38,9 @@ internal static class RoslynHost
 
     /// <summary>Why the dialogs cannot be answered, or null.</summary>
     public static string? Problem => Instance.Value.Problem;
+
+    /// <summary>Why Roslyn's own storage configuration is in use where Farol's should be, or null.</summary>
+    public static string? StorageProblem => Instance.Value.StorageProblem;
 
     /// <summary>Runs an action whose dialog gets this answer. Outside this method, a dialog is answered as cancelled.</summary>
     public static async Task<T> AnsweringAsync<T>(Answer answer, Func<Task<T>> action)
@@ -92,7 +98,7 @@ internal static class RoslynHost
             .MakeGenericMethod(element).Invoke(null, [typed])!;
     }
 
-    private static (HostServices, string?) Create()
+    private static (HostServices, string?, string?) Create()
     {
         try
         {
@@ -102,30 +108,41 @@ internal static class RoslynHost
                 ?? throw new MissingMemberException("MSBuildMefHostServices.DefaultAssemblies is gone."));
             var features = Assembly.Load("Microsoft.CodeAnalysis.Features");
             var conventions = new ConventionBuilder();
-            foreach (var (factory, assembly, name) in new[]
-            {
-                (typeof(ExtractInterfaceAnswers), features, ExtractInterfaceService),
-                (typeof(PullUpAnswers), features, PullUpService),
-                (typeof(ExtractClassAnswers), features, ExtractClassService),
-                (typeof(NoStorage), typeof(Workspace).Assembly, StorageConfiguration),
-            })
-            {
-                var service = assembly.GetType(name) ?? throw new TypeLoadException($"{name} is gone.");
-                conventions.ForType(factory).Export<IWorkspaceServiceFactory>(e => e
-                    .AddMetadata("ServiceType", service.AssemblyQualifiedName)
-                    .AddMetadata("Layer", ServiceLayer.Host)
-                    .AddMetadata("WorkspaceKinds", Array.Empty<string>()));
-            }
+            var parts = new List<Type>();
+            var problem = AddParts(features, (typeof(ExtractInterfaceAnswers), ExtractInterfaceService), (typeof(PullUpAnswers), PullUpService), (typeof(ExtractClassAnswers), ExtractClassService));
+            var storageProblem = OperatingSystem.IsWindows() ? null
+                : typeof(Workspace).Assembly.GetType(DefaultStorageConfiguration)?.GetConstructor(Type.EmptyTypes) is null ? $"{DefaultStorageConfiguration} is gone."
+                : AddParts(typeof(Workspace).Assembly, (typeof(OneSolutionStorage), StorageConfiguration));
 
             var container = new ContainerConfiguration()
                 .WithAssemblies(assemblies.Append(features).Distinct())
-                .WithParts([typeof(ExtractInterfaceAnswers), typeof(PullUpAnswers), typeof(ExtractClassAnswers), typeof(NoStorage)], conventions)
+                .WithParts(parts, conventions)
                 .CreateContainer();
-            return (MefHostServices.Create(container), null);
+            return (MefHostServices.Create(container), problem, storageProblem);
+
+            // Adds Farol's parts for these services, or none of them and says which service is gone.
+            string? AddParts(Assembly assembly, params (Type Factory, string Service)[] group)
+            {
+                if (group.FirstOrDefault(p => assembly.GetType(p.Service) is null) is { Service: { } gone })
+                {
+                    return $"{gone} is gone.";
+                }
+
+                foreach (var (factory, service) in group)
+                {
+                    conventions.ForType(factory).Export<IWorkspaceServiceFactory>(e => e
+                        .AddMetadata("ServiceType", assembly.GetType(service)!.AssemblyQualifiedName)
+                        .AddMetadata("Layer", ServiceLayer.Host)
+                        .AddMetadata("WorkspaceKinds", Array.Empty<string>()));
+                    parts.Add(factory);
+                }
+
+                return null;
+            }
         }
         catch (Exception ex) when (ex is MissingMemberException or TypeLoadException or CompositionFailedException or FileNotFoundException or InvalidCastException)
         {
-            return (MSBuildWorkspaceServices(), ex.Message);
+            return (MSBuildWorkspaceServices(), ex.Message, ex.Message);
         }
     }
 
@@ -156,17 +173,38 @@ internal static class RoslynHost
         public IWorkspaceService CreateService(HostWorkspaceServices workspaceServices) => Proxy(ExtractClassService);
     }
 
-    /// <summary>The part that gives Roslyn no place for its cache on disk, so it keeps none.</summary>
-    public sealed class NoStorage : IWorkspaceServiceFactory
+    /// <summary>The part that gives a cache on disk to one solution of the process, where Roslyn keeps it by default.</summary>
+    public sealed class OneSolutionStorage : IWorkspaceServiceFactory
     {
-        public IWorkspaceService CreateService(HostWorkspaceServices workspaceServices) =>
-            (IWorkspaceService)DispatchProxy.Create(typeof(Workspace).Assembly.GetType(StorageConfiguration, throwOnError: true)!, typeof(NoStorageProxy));
+        public IWorkspaceService CreateService(HostWorkspaceServices workspaceServices)
+        {
+            var roslyn = typeof(Workspace).Assembly;
+            var service = DispatchProxy.Create(roslyn.GetType(StorageConfiguration, throwOnError: true)!, typeof(OneSolutionStorageProxy));
+            ((OneSolutionStorageProxy)service).Default = Activator.CreateInstance(roslyn.GetType(DefaultStorageConfiguration, throwOnError: true)!);
+            return (IWorkspaceService)service;
+        }
     }
 
-    /// <summary>No location for any solution, and no throwing when a database fails.</summary>
-    public class NoStorageProxy : DispatchProxy
+    /// <summary>Roslyn's default configuration, except that only one solution of the process has a location.</summary>
+    public class OneSolutionStorageProxy : DispatchProxy
     {
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod!.ReturnType == typeof(bool) ? false : null;
+        private static readonly FirstClaim Solution = new();
+
+        internal object? Default { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            var answer = targetMethod!.Invoke(Default, args);
+            return answer is string && args is [{ } key] && !Solution.Take(key.GetType().GetProperty("FilePath")?.GetValue(key) as string) ? null : answer;
+        }
+    }
+
+    /// <summary>The first path that asks holds the claim for as long as the process lives.</summary>
+    internal sealed class FirstClaim
+    {
+        private string? _holder;
+
+        public bool Take(string? path) => path is not null && (Interlocked.CompareExchange(ref _holder, path, null) ?? path) == path;
     }
 
     /// <summary>Answers any of the three services, each of which has one method that returns the options picked.</summary>
