@@ -5,6 +5,7 @@ using Farol.Engine;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -100,7 +101,7 @@ public sealed class McpHarness : IAsyncDisposable
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            if (exception is not null)
+            if (exception is not (null or McpException)) // An McpException is a refusal the client reads in full.
             {
                 Exceptions.Enqueue(exception);
             }
