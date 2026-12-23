@@ -167,3 +167,5 @@ Workspaces live under `%LOCALAPPDATA%\Farol\evals\w` and are removed after each 
   are not chosen on small edits. Tokens −40%; four tasks of ten miss the adoption goal.
 - [2026-12-22](results/2026-12-22-many-callers-haiku.md): Haiku 5.5, two changes with 47 and 93 callers, 16 runs. 8 of 8
   against 7 of 8, tokens −22%; Farol runs built every affected project in 7 of 8, the baseline in 2 of 8.
+- [2026-12-23](results/2026-12-23-new-tools-haiku.md): Haiku 5.5 on the tools of 0.7.0, 54 runs, 100% success in both arms,
+  tokens −7%. Three of the nine tasks' tools are chosen; the goal is missed.

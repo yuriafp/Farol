@@ -689,6 +689,11 @@
     framework, applies.
   - The changelog left out the new masking of `dotnet_config_inspect`; five tools run as tasks, not four; the
     maintain-legacy skill did not name `dotnet_upgrade_package`; nine wiki pages were behind.
+- 2026-12-23 — **AC-141 is half met, and 0.7.0 ships.** The [round](../../evals/results/2026-12-23-new-tools-haiku.md) has
+  the same success in both arms (27 of 27), but the agent chooses three of the nine tasks' tools (`dotnet_appsettings`,
+  `dotnet_upgrade_package`, `dotnet_extract_interface`). On the other six it edits by hand, and gets it right. I keep the
+  criterion as written and record the miss: spec 005 shipped with one too, and the tools are for people who ask for them
+  and for larger changes as well.
 
 ## Problem
 
