@@ -1,0 +1,20 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_change_signature",
+  "maxTurns": 100,
+  "timeoutMinutes": 45,
+  "checks": [
+    {"type": "file", "name": "the interface takes and documents the parameter", "path": "DNN Platform/Library/Security/Roles/IRoleController.cs", "patterns": ["<param\\s+name=\"approvedOnly\">\\s*\\S", "RoleInfo\\s+GetRoleById\\s*\\(\\s*int\\s+portalId\\s*,\\s*int\\s+roleId\\s*,\\s*bool\\s+approvedOnly\\s*\\)"]},
+    {"type": "file", "name": "the implementation looks at the status", "path": "DNN Platform/Library/Security/Roles/RoleController.cs", "patterns": ["public\\s+RoleInfo\\s+GetRoleById\\s*\\(\\s*int\\s+portalId\\s*,\\s*int\\s+roleId\\s*,\\s*bool\\s+approvedOnly\\s*\\)\\s*(\\{|=>)[\\s\\S]{0,400}?RoleStatus\\.Approved"]},
+    {"type": "file", "name": "its own calls pass false", "path": "DNN Platform/Library/Security/Roles/RoleController.cs", "patterns": ["this\\.GetRoleById\\(\\s*portalId\\s*,\\s*roleId\\s*,\\s*(approvedOnly:\\s*)?false\\s*\\)", "Instance\\.GetRoleById\\(\\s*portalId\\s*,\\s*roleId\\s*,\\s*(approvedOnly:\\s*)?false\\s*\\)"]},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "Dnn.PersonaBar.Extensions builds", "run": "{msbuild} \"Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Dnn.PersonaBar.Extensions.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DotNetNuke.Modules.Groups builds", "run": "{msbuild} \"DNN Platform/Modules/Groups/DotNetNuke.Modules.Groups.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DotNetNuke.Modules.Journal builds", "run": "{msbuild} \"DNN Platform/Modules/Journal/DotNetNuke.Modules.Journal.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "Dnn.Modules.ResourceManager builds", "run": "{msbuild} \"DNN Platform/Modules/ResourceManager/Dnn.Modules.ResourceManager.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DNNConnect.CKEditorProvider builds", "run": "{msbuild} \"DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/DNNConnect.CKEditorProvider.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DnnExportImport builds", "run": "{msbuild} \"DNN Platform/Modules/DnnExportImport/DnnExportImport.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "Dnn.PersonaBar.Library builds", "run": "{msbuild} \"Dnn.AdminExperience/Library/Dnn.PersonaBar.Library/Dnn.PersonaBar.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

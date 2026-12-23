@@ -139,6 +139,23 @@ internal sealed class Repositories : IDisposable
         return workspace;
     }
 
+    /// <summary>Whether a changed file may change the packages a build needs: a project, packages.config, shared MSBuild files, NuGet's settings.</summary>
+    public static bool AffectsRestore(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".csproj" or ".vbproj" or ".props" or ".targets"
+        || Path.GetFileName(path).ToLowerInvariant() is "packages.config" or "nuget.config" or "global.json";
+
+    /// <summary>
+    /// Repeats the preparation after a run's changes arrived, since packages are not among them. A step that fails is not an
+    /// error of the harness: the change may have broken the projects, and then the checks say so.
+    /// </summary>
+    public static async Task PrepareAgainAsync(RunWorkspace workspace, CancellationToken cancellationToken)
+    {
+        foreach (var step in workspace.Repository.Prepare)
+        {
+            await Shell.RunAsync(step, workspace.Directory, TimeSpan.FromMinutes(20), cancellationToken);
+        }
+    }
+
     /// <summary>
     /// MCP servers a repository declares in its .mcp.json (Umbraco's: its own CMS and a browser) need services of their own
     /// and are not part of the experiment: both arms get them disabled in .claude/settings.local.json, which git is told to
@@ -261,6 +278,45 @@ internal static class Git
             .Select(entry => entry.Length > 3 ? entry[3..] : entry)
             .Select(path => path.Trim().Trim('"').Replace('\\', '/'))
             .Where(path => path.Length > 0)];
+    }
+
+    public static async Task<string> HeadAsync(string directory, CancellationToken cancellationToken)
+    {
+        var result = await TryRunAsync(directory, cancellationToken, "rev-parse", "HEAD");
+        return result.ExitCode == 0 ? result.Output.Trim() : throw new InvalidOperationException($"No commit in {directory}:\n{result.Output}");
+    }
+
+    /// <summary>
+    /// Copies every file changed since <paramref name="start"/> (committed or not, new ones included, ignored ones not) from one
+    /// workspace to another at that commit, byte for byte, and keeps the change as a patch. It stages the source's changes and
+    /// returns their paths.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> CopyChangesAsync(string source, string start, string target, string patch, CancellationToken cancellationToken)
+    {
+        await RunAsync(source, cancellationToken, "add", "-A");
+        await RunAsync(source, cancellationToken, "diff", "--cached", "--binary", "--no-renames", $"--output={Path.GetFullPath(patch)}", start);
+        var names = await TryRunAsync(source, cancellationToken, "diff", "--cached", "--no-renames", "--name-only", "-z", start);
+        if (names.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git diff failed in {source}:\n{names.Output}");
+        }
+
+        List<string> changed = [.. names.Output.Split('\0').Select(n => n.Trim('\r', '\n')).Where(n => n.Length > 0)];
+        foreach (var name in changed)
+        {
+            var (from, to) = (Path.Combine(source, name), Path.Combine(target, name));
+            if (File.Exists(from))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(from, to, overwrite: true);
+            }
+            else
+            {
+                File.Delete(to);
+            }
+        }
+
+        return changed;
     }
 }
 

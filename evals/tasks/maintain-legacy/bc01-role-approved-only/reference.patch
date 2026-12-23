@@ -1,0 +1,547 @@
+diff --git a/DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs b/DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs
+index 43db45b..1b708df 100644
+--- a/DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs	
++++ b/DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs	
+@@ -344,7 +344,7 @@ private static List<RoleInfo> GetRolesFromPermissions(PortalSettings settings, I
+         return (
+                 from IPermissionInfo permission in permissions
+                 where permission.AllowAccess && permission.RoleId > Null.NullInteger
+-                select RoleController.Instance.GetRoleById(settings.PortalId, permission.RoleId))
++                select RoleController.Instance.GetRoleById(settings.PortalId, permission.RoleId, false))
+             .ToList();
+     }
+ 
+diff --git a/DNN Platform/Library/Entities/Modules/UserModuleBase.cs b/DNN Platform/Library/Entities/Modules/UserModuleBase.cs
+index b6e703a..31f5b0a 100644
+--- a/DNN Platform/Library/Entities/Modules/UserModuleBase.cs	
++++ b/DNN Platform/Library/Entities/Modules/UserModuleBase.cs	
+@@ -372,7 +372,7 @@ private static void SendAdminNotification(UserInfo newUser, PortalSettings porta
+                 Body = GetNotificationBody(locale, newUser, portalSettings),
+                 Context = newUser.UserID.ToString(CultureInfo.InvariantCulture),
+             };
+-            var adminrole = RoleController.Instance.GetRoleById(portalSettings.PortalId, portalSettings.AdministratorRoleId);
++            var adminrole = RoleController.Instance.GetRoleById(portalSettings.PortalId, portalSettings.AdministratorRoleId, false);
+             var roles = new List<RoleInfo> { adminrole };
+             NotificationsController.Instance.SendNotification(notification, portalSettings.PortalId, roles, new List<UserInfo>());
+         }
+diff --git a/DNN Platform/Library/Security/Permissions/Controls/PermissionsGrid.cs b/DNN Platform/Library/Security/Permissions/Controls/PermissionsGrid.cs
+index 3a5541f..99ec63e 100644
+--- a/DNN Platform/Library/Security/Permissions/Controls/PermissionsGrid.cs	
++++ b/DNN Platform/Library/Security/Permissions/Controls/PermissionsGrid.cs	
+@@ -1214,10 +1214,10 @@ private void GetRoles()
+             }
+ 
+             // Administrators Role always has implicit permissions, then it should be always in
+-            this.EnsureRole(RoleController.Instance.GetRoleById(portalSettings.PortalId, portalSettings.AdministratorRoleId));
++            this.EnsureRole(RoleController.Instance.GetRoleById(portalSettings.PortalId, portalSettings.AdministratorRoleId, false));
+ 
+             // Show also default roles
+-            this.EnsureRole(RoleController.Instance.GetRoleById(portalSettings.PortalId, portalSettings.RegisteredRoleId));
++            this.EnsureRole(RoleController.Instance.GetRoleById(portalSettings.PortalId, portalSettings.RegisteredRoleId, false));
+             this.EnsureRole(new RoleInfo { RoleID = this.AllUsersRoleId, PortalID = portalSettings.PortalId, RoleName = Globals.glbRoleAllUsersName });
+ 
+             this.Roles.Reverse();
+@@ -1489,7 +1489,7 @@ private RoleInfo GetSelectedRole(int selectedRoleId)
+             }
+             else
+             {
+-                role = RoleController.Instance.GetRoleById(this.PortalId, selectedRoleId);
++                role = RoleController.Instance.GetRoleById(this.PortalId, selectedRoleId, false);
+             }
+ 
+             return role;
+diff --git a/DNN Platform/Library/Security/Permissions/PermissionProvider.cs b/DNN Platform/Library/Security/Permissions/PermissionProvider.cs
+index 5fa73de..6569da4 100644
+--- a/DNN Platform/Library/Security/Permissions/PermissionProvider.cs	
++++ b/DNN Platform/Library/Security/Permissions/PermissionProvider.cs	
+@@ -1144,9 +1144,7 @@ private static List<RoleInfo> DefaultImplicitRoles(int portalId)
+         {
+             return
+             [
+-                RoleController.Instance.GetRoleById(
+-                    portalId,
+-                    PortalController.Instance.GetPortal(portalId).AdministratorRoleId),
++                RoleController.Instance.GetRoleById(portalId, PortalController.Instance.GetPortal(portalId).AdministratorRoleId, false),
+             ];
+         }
+ 
+diff --git a/DNN Platform/Library/Security/Roles/IRoleController.cs b/DNN Platform/Library/Security/Roles/IRoleController.cs
+index b866090..d6c052a 100644
+--- a/DNN Platform/Library/Security/Roles/IRoleController.cs	
++++ b/DNN Platform/Library/Security/Roles/IRoleController.cs	
+@@ -49,8 +49,9 @@ public interface IRoleController
+         /// <summary>Fetch a single role.</summary>
+         /// <param name="portalId">the portal ID.</param>
+         /// <param name="roleId">the role ID.</param>
++        /// <param name="approvedOnly">Whether to return the role only when it is approved.</param>
+         /// <returns>>A RoleInfo object or <see langword="null"/>.</returns>
+-        RoleInfo GetRoleById(int portalId, int roleId);
++        RoleInfo GetRoleById(int portalId, int roleId, bool approvedOnly);
+ 
+         /// <summary>Fetch a role by <paramref name="roleName"/> and portal ID.</summary>
+         /// <param name="portalId">the portal ID.</param>
+diff --git a/DNN Platform/Library/Security/Roles/RoleController.cs b/DNN Platform/Library/Security/Roles/RoleController.cs
+index 2c728fa..a250541 100644
+--- a/DNN Platform/Library/Security/Roles/RoleController.cs	
++++ b/DNN Platform/Library/Security/Roles/RoleController.cs	
+@@ -487,7 +487,7 @@ public void AddUserRole(int portalId, int userId, int roleId, RoleStatus status,
+                 this.eventLogger.AddLog(userRole, this.portalController.GetCurrentSettings(), this.userController.GetCurrentUserInfo().UserID, string.Empty, EventLogType.USER_ROLE_UPDATED);
+             }
+ 
+-            this.eventManager.OnRoleJoined(new RoleEventArgs() { Role = this.GetRoleById(portalId, roleId), User = user });
++            this.eventManager.OnRoleJoined(new RoleEventArgs() { Role = this.GetRoleById(portalId, roleId, false), User = user });
+ 
+             // Remove the UserInfo and Roles from the Cache, as they have been modified
+             DataCache.ClearUserCache(portalId, user.Username);
+@@ -559,9 +559,9 @@ public RoleInfo GetRole(int portalId, Func<RoleInfo, bool> predicate)
+         }
+ 
+         /// <inheritdoc />
+-        public RoleInfo GetRoleById(int portalId, int roleId)
++        public RoleInfo GetRoleById(int portalId, int roleId, bool approvedOnly)
+         {
+-            return this.GetRole(portalId, r => r.RoleID == roleId);
++            return this.GetRole(portalId, r => r.RoleID == roleId && (!approvedOnly || r.Status == RoleStatus.Approved));
+         }
+ 
+         /// <inheritdoc />
+@@ -841,7 +841,7 @@ private static bool DeleteUserRoleInternal(RoleProvider roleProvider, IRoleContr
+             DataCache.ClearUserCache(portalId, user.Username);
+             roleController.ClearRoleCache(portalId);
+ 
+-            eventManager.OnRoleLeft(new RoleEventArgs() { Role = Instance.GetRoleById(portalId, roleId), User = user });
++            eventManager.OnRoleLeft(new RoleEventArgs() { Role = Instance.GetRoleById(portalId, roleId, false), User = user });
+             return true;
+         }
+ 
+diff --git a/DNN Platform/Modules/DnnExportImport/Components/Services/RolesExportService.cs b/DNN Platform/Modules/DnnExportImport/Components/Services/RolesExportService.cs
+index 0690c3d..56e3162 100644
+--- a/DNN Platform/Modules/DnnExportImport/Components/Services/RolesExportService.cs	
++++ b/DNN Platform/Modules/DnnExportImport/Components/Services/RolesExportService.cs	
+@@ -455,7 +455,7 @@ private void ProcessRoleSettings(ExportImportJob importJob, ImportDto importDto,
+                     continue;
+                 }
+ 
+-                var localRoleInfo = RoleController.Instance.GetRoleById(portalId, otherRole.LocalId.Value);
++                var localRoleInfo = RoleController.Instance.GetRoleById(portalId, otherRole.LocalId.Value, false);
+                 if (localRoleInfo == null)
+                 {
+                     continue;
+diff --git a/DNN Platform/Modules/Groups/Create.ascx.cs b/DNN Platform/Modules/Groups/Create.ascx.cs
+index 0d42f7d..b897536 100644
+--- a/DNN Platform/Modules/Groups/Create.ascx.cs	
++++ b/DNN Platform/Modules/Groups/Create.ascx.cs	
+@@ -130,7 +130,7 @@ private void Create_Click(object sender, EventArgs e)
+             {
+                 if (modulePermissionInfo.RoleId > int.Parse(Globals.glbRoleNothing, CultureInfo.InvariantCulture))
+                 {
+-                    modRoles.Add(this.roleController.GetRoleById(this.PortalId, modulePermissionInfo.RoleId));
++                    modRoles.Add(this.roleController.GetRoleById(this.PortalId, modulePermissionInfo.RoleId, false));
+                 }
+                 else if (modulePermissionInfo.UserId > Null.NullInteger)
+                 {
+@@ -175,7 +175,7 @@ private void Create_Click(object sender, EventArgs e)
+         roleInfo.RoleGroupID = roleGroupId;
+ 
+         roleInfo.RoleID = this.roleController.AddRole(roleInfo);
+-        roleInfo = this.roleController.GetRoleById(this.PortalId, roleInfo.RoleID);
++        roleInfo = this.roleController.GetRoleById(this.PortalId, roleInfo.RoleID, false);
+ 
+         var groupUrl = this.navigationManager.NavigateURL(this.GroupViewTabId, string.Empty, $"groupid={roleInfo.RoleID}");
+         if (groupUrl.StartsWith("http://") || groupUrl.StartsWith("https://"))
+diff --git a/DNN Platform/Modules/Groups/GroupEdit.ascx.cs b/DNN Platform/Modules/Groups/GroupEdit.ascx.cs
+index 788dda1..6e96f70 100644
+--- a/DNN Platform/Modules/Groups/GroupEdit.ascx.cs	
++++ b/DNN Platform/Modules/Groups/GroupEdit.ascx.cs	
+@@ -68,7 +68,7 @@ protected override void OnInit(EventArgs e)
+     /// <param name="e">The event args.</param>
+     protected void Page_Load(object sender, EventArgs e)
+     {
+-        var roleInfo = this.roleController.GetRoleById(this.PortalId, this.GroupId);
++        var roleInfo = this.roleController.GetRoleById(this.PortalId, this.GroupId, false);
+         if (this.GroupId > 0 && roleInfo == null)
+         {
+             var groupListingUrl = this.navigationManager.NavigateURL(this.TabId);
+@@ -139,7 +139,7 @@ private void Save_Click(object sender, EventArgs e)
+         this.txtDescription.Text = ps.InputFilter(this.txtDescription.Text, Security.PortalSecurity.FilterFlag.NoMarkup);
+ #pragma warning restore CS0618 // Type or member is obsolete
+ 
+-        var roleInfo = this.roleController.GetRoleById(this.PortalId, this.GroupId);
++        var roleInfo = this.roleController.GetRoleById(this.PortalId, this.GroupId, false);
+         if (roleInfo != null)
+         {
+             // if this is visible assume that we're editing the groupname
+diff --git a/DNN Platform/Modules/Groups/ModerationServiceController.cs b/DNN Platform/Modules/Groups/ModerationServiceController.cs
+index daca6d0..4e8e6b7 100644
+--- a/DNN Platform/Modules/Groups/ModerationServiceController.cs	
++++ b/DNN Platform/Modules/Groups/ModerationServiceController.cs	
+@@ -179,7 +179,7 @@ public HttpResponseMessage JoinGroup(RoleDTO postData)
+             {
+                 if (this.UserInfo.UserID >= 0 && postData.RoleId > -1)
+                 {
+-                    this.roleInfo = RoleController.Instance.GetRoleById(this.PortalSettings.PortalId, postData.RoleId);
++                    this.roleInfo = RoleController.Instance.GetRoleById(this.PortalSettings.PortalId, postData.RoleId, false);
+                     if (this.roleInfo != null)
+                     {
+                         var requireApproval = false;
+@@ -229,7 +229,7 @@ public HttpResponseMessage LeaveGroup(RoleDTO postData)
+             {
+                 if (this.UserInfo.UserID >= 0 && postData.RoleId > 0)
+                 {
+-                    this.roleInfo = RoleController.Instance.GetRoleById(this.PortalSettings.PortalId, postData.RoleId);
++                    this.roleInfo = RoleController.Instance.GetRoleById(this.PortalSettings.PortalId, postData.RoleId, false);
+ 
+                     if (this.roleInfo != null)
+                     {
+@@ -372,7 +372,7 @@ private void ParseKey(string key)
+ 
+             if (this.roleId > 0)
+             {
+-                this.roleInfo = RoleController.Instance.GetRoleById(this.PortalSettings.PortalId, this.roleId);
++                this.roleInfo = RoleController.Instance.GetRoleById(this.PortalSettings.PortalId, this.roleId, false);
+             }
+         }
+ 
+diff --git a/DNN Platform/Modules/Journal/Components/FeatureController.cs b/DNN Platform/Modules/Journal/Components/FeatureController.cs
+index 2fbf387..bf77117 100644
+--- a/DNN Platform/Modules/Journal/Components/FeatureController.cs	
++++ b/DNN Platform/Modules/Journal/Components/FeatureController.cs	
+@@ -191,7 +191,7 @@ public bool HasViewPermission(SearchResult searchResult)
+ 
+                 var portalSettings = PortalSettings.Current;
+                 var currentUser = UserController.Instance.GetCurrentUserInfo();
+-                var isAdmin = currentUser.IsInRole(RoleController.Instance.GetRoleById(portalSettings.PortalId, portalSettings.AdministratorRoleId).RoleName);
++                var isAdmin = currentUser.IsInRole(RoleController.Instance.GetRoleById(portalSettings.PortalId, portalSettings.AdministratorRoleId, false).RoleName);
+                 if (!HttpContext.Current.Request.IsAuthenticated || (!currentUser.IsSuperUser && !isAdmin && currentUser.IsInRole("Unverified Users")))
+                 {
+                     return false;
+@@ -214,7 +214,7 @@ public bool HasViewPermission(SearchResult searchResult)
+             if (securityKeys.Any(s => s.StartsWith("R")))
+             {
+                 var groupId = Convert.ToInt32(securityKeys.First(s => s.StartsWith("R")).Substring(1));
+-                var role = RoleController.Instance.GetRoleById(searchResult.PortalId, groupId);
++                var role = RoleController.Instance.GetRoleById(searchResult.PortalId, groupId, false);
+                 if (role != null && !role.IsPublic && !userInfo.IsInRole(role.RoleName))
+                 {
+                     return false;
+diff --git a/DNN Platform/Modules/Journal/ServicesController.cs b/DNN Platform/Modules/Journal/ServicesController.cs
+index 9cee1c1..1f66121 100644
+--- a/DNN Platform/Modules/Journal/ServicesController.cs	
++++ b/DNN Platform/Modules/Journal/ServicesController.cs	
+@@ -377,7 +377,7 @@ private void CheckGroupAccess(CreateDTO postData)
+ 
+         postData.ProfileId = -1;
+ 
+-        var roleInfo = RoleController.Instance.GetRoleById(this.ActiveModule.OwnerPortalID, postData.GroupId);
++        var roleInfo = RoleController.Instance.GetRoleById(this.ActiveModule.OwnerPortalID, postData.GroupId, false);
+         if (roleInfo == null)
+         {
+             return;
+diff --git a/DNN Platform/Modules/Journal/View.ascx.cs b/DNN Platform/Modules/Journal/View.ascx.cs
+index 4645af8..5e745f8 100644
+--- a/DNN Platform/Modules/Journal/View.ascx.cs	
++++ b/DNN Platform/Modules/Journal/View.ascx.cs	
+@@ -124,7 +124,7 @@ protected override void OnInit(EventArgs e)
+             this.clientResourceController.RegisterScript("~/DesktopModules/Journal/Scripts/journalcomments.js");
+             this.clientResourceController.RegisterScript("~/DesktopModules/Journal/Scripts/mentionsInput.js");
+ 
+-            var isAdmin = this.UserInfo.IsInRole(RoleController.Instance.GetRoleById(this.PortalId, this.PortalSettings.AdministratorRoleId).RoleName);
++            var isAdmin = this.UserInfo.IsInRole(RoleController.Instance.GetRoleById(this.PortalId, this.PortalSettings.AdministratorRoleId, false).RoleName);
+             if (!this.Request.IsAuthenticated || (!this.UserInfo.IsSuperUser && !isAdmin && this.UserInfo.IsInRole("Unverified Users")))
+             {
+                 this.ShowEditor = false;
+@@ -173,7 +173,7 @@ protected override void OnInit(EventArgs e)
+ 
+                     if (this.GroupId > 0)
+                     {
+-                        RoleInfo roleInfo = RoleController.Instance.GetRoleById(moduleInfo.OwnerPortalID, this.GroupId);
++                        RoleInfo roleInfo = RoleController.Instance.GetRoleById(moduleInfo.OwnerPortalID, this.GroupId, false);
+                         if (roleInfo != null)
+                         {
+                             if (this.UserInfo.IsInRole(roleInfo.RoleName))
+diff --git a/DNN Platform/Modules/ResourceManager/Components/ItemsManager.cs b/DNN Platform/Modules/ResourceManager/Components/ItemsManager.cs
+index 30598b6..b4fcaef 100644
+--- a/DNN Platform/Modules/ResourceManager/Components/ItemsManager.cs	
++++ b/DNN Platform/Modules/ResourceManager/Components/ItemsManager.cs	
+@@ -255,7 +255,7 @@ private bool IsGroupIcon(IFileInfo file)
+             }
+ 
+             var portalId = PortalSettings.Current.PortalId;
+-            var role = this.roleController.GetRoleById(portalId, groupId);
++            var role = this.roleController.GetRoleById(portalId, groupId, false);
+             return role?.IconFile?.Substring(7) == file.FileId.ToString();
+         }
+     }
+diff --git a/DNN Platform/Modules/ResourceManager/Components/PermissionHelper.cs b/DNN Platform/Modules/ResourceManager/Components/PermissionHelper.cs
+index 473e254..781e7a4 100644
+--- a/DNN Platform/Modules/ResourceManager/Components/PermissionHelper.cs	
++++ b/DNN Platform/Modules/ResourceManager/Components/PermissionHelper.cs	
+@@ -83,10 +83,10 @@ public static void AddRolePermission(this Permissions dto, IPermissionInfo permi
+         public static void EnsureDefaultRoles(this Permissions dto)
+         {
+             // Administrators Role always has implicit permissions, then it should be always in
+-            dto.EnsureRole(RoleController.Instance.GetRoleById(PortalSettings.Current.PortalId, PortalSettings.Current.AdministratorRoleId), true, true);
++            dto.EnsureRole(RoleController.Instance.GetRoleById(PortalSettings.Current.PortalId, PortalSettings.Current.AdministratorRoleId, false), true, true);
+ 
+             // Show also default roles
+-            dto.EnsureRole(RoleController.Instance.GetRoleById(PortalSettings.Current.PortalId, PortalSettings.Current.RegisteredRoleId), false, true);
++            dto.EnsureRole(RoleController.Instance.GetRoleById(PortalSettings.Current.PortalId, PortalSettings.Current.RegisteredRoleId, false), false, true);
+             dto.EnsureRole(new RoleInfo { RoleID = int.Parse(Globals.glbRoleAllUsers, CultureInfo.InvariantCulture), RoleName = Globals.glbRoleAllUsersName, }, false, true);
+         }
+ 
+diff --git a/DNN Platform/Modules/ResourceManager/Components/PermissionsManager.cs b/DNN Platform/Modules/ResourceManager/Components/PermissionsManager.cs
+index 76099f1..33fb517 100644
+--- a/DNN Platform/Modules/ResourceManager/Components/PermissionsManager.cs	
++++ b/DNN Platform/Modules/ResourceManager/Components/PermissionsManager.cs	
+@@ -160,7 +160,7 @@ private bool HasGroupFolderPublicOrMemberPermission(int folderId)
+             }
+ 
+             var portalId = PortalSettings.Current.PortalId;
+-            var folderGroup = this.roleController.GetRoleById(portalId, groupId);
++            var folderGroup = this.roleController.GetRoleById(portalId, groupId, false);
+ 
+             return folderGroup.IsPublic || this.UserIsGroupMember(groupId);
+         }
+diff --git a/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/CKEditorOptions.ascx.cs b/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/CKEditorOptions.ascx.cs
+index 3e16cff..ab773b6 100644
+--- a/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/CKEditorOptions.ascx.cs	
++++ b/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/CKEditorOptions.ascx.cs	
+@@ -550,7 +550,7 @@ private void FillFileUploadSettings(List<UploadSizeRoles> imporUploadSizeRoles)
+                 }
+                 else
+                 {
+-                    RoleInfo objRole = RoleController.Instance.GetRoleById(this.portalSettings?.PortalId ?? this.hostSettings.HostPortalId, uploadSizeRole.RoleId);
++                    RoleInfo objRole = RoleController.Instance.GetRoleById(this.portalSettings?.PortalId ?? this.hostSettings.HostPortalId, uploadSizeRole.RoleId, false);
+ 
+                     if (objRole == null)
+                     {
+diff --git a/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/Utilities/SettingsUtil.cs b/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/Utilities/SettingsUtil.cs
+index 0276e9c..5af16b2 100644
+--- a/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/Utilities/SettingsUtil.cs	
++++ b/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/Utilities/SettingsUtil.cs	
+@@ -406,9 +406,7 @@ internal static EditorProviderSettings LoadEditorSettingsByKey(
+                         {
+                             if (Utility.IsNumeric(sRoleName))
+                             {
+-                                RoleInfo roleInfo = RoleController.Instance.GetRoleById(
+-                                    portalSettings.PortalId,
+-                                    int.Parse(sRoleName));
++                                RoleInfo roleInfo = RoleController.Instance.GetRoleById(portalSettings.PortalId, int.Parse(sRoleName), false);
+ 
+                                 if (roleInfo != null)
+                                 {
+@@ -1226,7 +1224,7 @@ PropertyInfo info in
+                 {
+                     if (Utility.IsNumeric(sRoleName))
+                     {
+-                        RoleInfo roleInfo = RoleController.Instance.GetRoleById(portalSettings.PortalId, int.Parse(sRoleName));
++                        RoleInfo roleInfo = RoleController.Instance.GetRoleById(portalSettings.PortalId, int.Parse(sRoleName), false);
+ 
+                         if (roleInfo != null)
+                         {
+@@ -1589,7 +1587,7 @@ internal static EditorProviderSettings GetDefaultSettings(IPortalSettings portal
+                     {
+                         if (Utility.IsNumeric(sRoleName))
+                         {
+-                            RoleInfo roleInfo = RoleController.Instance.GetRoleById(portalSettings?.PortalId ?? hostSettings.HostPortalId, int.Parse(sRoleName));
++                            RoleInfo roleInfo = RoleController.Instance.GetRoleById(portalSettings?.PortalId ?? hostSettings.HostPortalId, int.Parse(sRoleName), false);
+ 
+                             if (roleInfo != null)
+                             {
+@@ -1874,7 +1872,7 @@ internal static int GetCurrentUserUploadSize(EditorProviderSettings settings, IP
+                 }
+ 
+                 // Role
+-                var role = RoleController.Instance.GetRoleById(portalSettings.PortalId, roleUploadSize.RoleId);
++                var role = RoleController.Instance.GetRoleById(portalSettings.PortalId, roleUploadSize.RoleId, false);
+ 
+                 if (role == null)
+                 {
+diff --git a/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/Web/EditorControl.cs b/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/Web/EditorControl.cs
+index 51ce07f..6c75967 100644
+--- a/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/Web/EditorControl.cs	
++++ b/DNN Platform/Providers/HtmlEditorProviders/DNNConnect.CKE/Web/EditorControl.cs	
+@@ -1138,7 +1138,7 @@ private string SetUserToolbar(string alternateConfigSubFolder)
+                 }
+ 
+                 // Role
+-                var role = RoleController.Instance.GetRoleById(this.portalSettings.PortalId, roleToolbar.RoleId);
++                var role = RoleController.Instance.GetRoleById(this.portalSettings.PortalId, roleToolbar.RoleId, false);
+ 
+                 if (role == null)
+                 {
+diff --git a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Pages/PagesControllerImpl.cs b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Pages/PagesControllerImpl.cs
+index 17ab03a..9a7bd06 100644
+--- a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Pages/PagesControllerImpl.cs
++++ b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Pages/PagesControllerImpl.cs
+@@ -966,7 +966,7 @@ public void SavePagePermissions(TabInfo tab, PagePermissions permissions)
+                 {
+                     if (rolePermission.RoleId.ToString(CultureInfo.InvariantCulture) == Globals.glbRoleAllUsers
+                         || rolePermission.RoleId.ToString(CultureInfo.InvariantCulture) == Globals.glbRoleUnauthUser
+-                        || RoleController.Instance.GetRoleById(portalSettings.PortalId, rolePermission.RoleId) != null)
++                        || RoleController.Instance.GetRoleById(portalSettings.PortalId, rolePermission.RoleId, false) != null)
+                     {
+                         foreach (var permission in rolePermission.Permissions)
+                         {
+diff --git a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Prompt/Utilities.cs b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Prompt/Utilities.cs
+index 0eac282..8a4a674 100644
+--- a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Prompt/Utilities.cs
++++ b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Prompt/Utilities.cs
+@@ -33,7 +33,7 @@ public static RoleInfo CreateRole(string roleName, int portalId, RoleStatus stat
+ 
+             var newRoleId = RoleController.Instance.AddRole(ri);
+ 
+-            return RoleController.Instance.GetRoleById(portalId, newRoleId);
++            return RoleController.Instance.GetRoleById(portalId, newRoleId, false);
+         }
+ 
+         public static RoleInfo UpdateRole(RoleInfo role)
+@@ -44,7 +44,7 @@ public static RoleInfo UpdateRole(RoleInfo role)
+ 
+         public static RoleInfo GetRoleById(int roleId, int portalId)
+         {
+-            return RoleController.Instance.GetRoleById(portalId, roleId);
++            return RoleController.Instance.GetRoleById(portalId, roleId, false);
+         }
+ 
+         public static bool RoleExists(string roleName, int portalId)
+diff --git a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/Prompt/Commands/NewRole.cs b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/Prompt/Commands/NewRole.cs
+index 6553c79..4a99e13 100644
+--- a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/Prompt/Commands/NewRole.cs
++++ b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/Prompt/Commands/NewRole.cs
+@@ -103,7 +103,7 @@ public override ConsoleResultModel Run()
+                     return new ConsoleErrorResultModel(message.Value);
+                 }
+ 
+-                lstResults.Add(new RoleModel(RoleController.Instance.GetRoleById(this.PortalId, roleDto.Id)));
++                lstResults.Add(new RoleModel(RoleController.Instance.GetRoleById(this.PortalId, roleDto.Id, false)));
+                 return new ConsoleResultModel(this.LocalizeString("RoleAdded.Message")) { Data = lstResults, Records = lstResults.Count };
+             }
+             catch (Exception ex)
+diff --git a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/Prompt/Commands/SetRole.cs b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/Prompt/Commands/SetRole.cs
+index 48baa30..4899514 100644
+--- a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/Prompt/Commands/SetRole.cs
++++ b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/Prompt/Commands/SetRole.cs
+@@ -93,7 +93,7 @@ public override ConsoleResultModel Run()
+         {
+             try
+             {
+-                var existingRole = RoleController.Instance.GetRoleById(this.PortalId, this.RoleId);
++                var existingRole = RoleController.Instance.GetRoleById(this.PortalId, this.RoleId, false);
+                 if (existingRole.IsSystemRole)
+                 {
+                     throw new SetRoleException("Cannot modify System Roles.");
+@@ -120,7 +120,7 @@ public override ConsoleResultModel Run()
+ 
+                 var lstResults = new List<RoleModel>
+                 {
+-                    new RoleModel(RoleController.Instance.GetRoleById(this.PortalId, roleDto.Id)),
++                    new RoleModel(RoleController.Instance.GetRoleById(this.PortalId, roleDto.Id, false)),
+                 };
+                 return new ConsoleResultModel(this.LocalizeString("RoleUpdated.Message")) { Data = lstResults, Records = lstResults.Count };
+             }
+diff --git a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/RolesController.cs b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/RolesController.cs
+index 111a74e..d2f2b2c 100644
+--- a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/RolesController.cs
++++ b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Roles/RolesController.cs
+@@ -73,7 +73,7 @@ public IList<RoleInfo> GetRolesByNames(PortalSettings portalSettings, int groupI
+         public RoleInfo GetRole(PortalSettings portalSettings, int roleId)
+         {
+             var isAdmin = IsAdmin(portalSettings);
+-            var role = RoleController.Instance.GetRoleById(portalSettings.PortalId, roleId);
++            var role = RoleController.Instance.GetRoleById(portalSettings.PortalId, roleId, false);
+             if (!isAdmin && role.RoleID == portalSettings.AdministratorRoleId)
+             {
+                 return null;
+@@ -111,7 +111,7 @@ public bool SaveRole(PortalSettings portalSettings, RoleDto roleDto, bool assign
+             }
+             else
+             {
+-                var existingRole = RoleController.Instance.GetRoleById(portalSettings.PortalId, roleDto.Id);
++                var existingRole = RoleController.Instance.GetRoleById(portalSettings.PortalId, roleDto.Id, false);
+                 if (existingRole == null)
+                 {
+                     message = new KeyValuePair<HttpStatusCode, string>(HttpStatusCode.NotFound, Localization.GetString("RoleNotFound", Constants.LocalResourcesFile));
+@@ -148,7 +148,7 @@ public bool SaveRole(PortalSettings portalSettings, RoleDto roleDto, bool assign
+         public string DeleteRole(PortalSettings portalSettings, int roleId, out KeyValuePair<HttpStatusCode, string> message)
+         {
+             message = default(KeyValuePair<HttpStatusCode, string>);
+-            var role = RoleController.Instance.GetRoleById(portalSettings.PortalId, roleId);
++            var role = RoleController.Instance.GetRoleById(portalSettings.PortalId, roleId, false);
+             if (role == null)
+             {
+                 message = new KeyValuePair<HttpStatusCode, string>(
+diff --git a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/RegisterController.cs b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/RegisterController.cs
+index bf45d5c..ab779de 100644
+--- a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/RegisterController.cs
++++ b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/RegisterController.cs
+@@ -290,7 +290,7 @@ protected override Func<IRegisterController> GetFactory()
+         private static void SendAdminNotification(UserInfo newUser, PortalSettings portalSettings)
+         {
+             var roleController = new RoleController();
+-            var adminrole = roleController.GetRoleById(portalSettings.PortalId, portalSettings.AdministratorRoleId);
++            var adminrole = roleController.GetRoleById(portalSettings.PortalId, portalSettings.AdministratorRoleId, false);
+             var roles = new List<RoleInfo> { adminrole };
+             SendNewUserNotifications(newUser, portalSettings, roles);
+         }
+diff --git a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/UsersController.cs b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/UsersController.cs
+index 3deaa81..4b07b04 100644
+--- a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/UsersController.cs
++++ b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Components/Users/UsersController.cs
+@@ -271,7 +271,7 @@ public UserRoleDto SaveUserRole(int portalId, UserInfo currentUserInfo, UserRole
+             }
+ 
+             var user = UserController.Instance.GetUserById(portalId, userRoleDto.UserId);
+-            var role = RoleController.Instance.GetRoleById(portalId, userRoleDto.RoleId);
++            var role = RoleController.Instance.GetRoleById(portalId, userRoleDto.RoleId, false);
+             if (role is not { Status: RoleStatus.Approved })
+             {
+                 throw new RoleNotApprovedException(Localization.GetString("RoleIsNotApproved", Constants.LocalResourcesFile));
+diff --git a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Services/RolesController.cs b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Services/RolesController.cs
+index 740844a..8b75e09 100644
+--- a/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Services/RolesController.cs
++++ b/Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Services/RolesController.cs
+@@ -226,7 +226,7 @@ public HttpResponseMessage GetRoleUsers(string keyword, int roleId, int pageInde
+         {
+             try
+             {
+-                var role = RoleController.Instance.GetRoleById(this.PortalId, roleId);
++                var role = RoleController.Instance.GetRoleById(this.PortalId, roleId, false);
+                 if (role == null)
+                 {
+                     return this.Request.CreateErrorResponse(HttpStatusCode.NotFound, Localization.GetString("RoleNotFound", Components.Constants.LocalResourcesFile));
+@@ -291,7 +291,7 @@ public HttpResponseMessage AddUserToRole(UserRoleDto userRoleDto, bool notifyUse
+                     return response;
+                 }
+ 
+-                var role = RoleController.Instance.GetRoleById(this.PortalId, userRoleDto.RoleId);
++                var role = RoleController.Instance.GetRoleById(this.PortalId, userRoleDto.RoleId, false);
+                 if (role.SecurityMode != SecurityMode.SocialGroup && role.SecurityMode != SecurityMode.Both)
+                 {
+                     isOwner = false;
+@@ -420,7 +420,7 @@ private bool AllowExpired(int userId, int roleId)
+ 
+         private RoleDto GetRole(int roleId)
+         {
+-            return RoleDto.FromRoleInfo(RoleController.Instance.GetRoleById(this.PortalId, roleId));
++            return RoleDto.FromRoleInfo(RoleController.Instance.GetRoleById(this.PortalId, roleId, false));
+         }
+ 
+         private bool IsAdmin()
+diff --git a/Dnn.AdminExperience/Library/Dnn.PersonaBar.Library/Helper/PermissionHelper.cs b/Dnn.AdminExperience/Library/Dnn.PersonaBar.Library/Helper/PermissionHelper.cs
+index aab2bb6..95e8ee8 100644
+--- a/Dnn.AdminExperience/Library/Dnn.PersonaBar.Library/Helper/PermissionHelper.cs
++++ b/Dnn.AdminExperience/Library/Dnn.PersonaBar.Library/Helper/PermissionHelper.cs
+@@ -79,10 +79,10 @@ public static void AddRolePermission(this Dto.Permissions dto, IPermissionInfo p
+         public static void EnsureDefaultRoles(this Dto.Permissions dto)
+         {
+             // Administrators Role always has implicit permissions, then it should be always in
+-            dto.EnsureRole(RoleController.Instance.GetRoleById(PortalSettings.Current.PortalId, PortalSettings.Current.AdministratorRoleId), true, true);
++            dto.EnsureRole(RoleController.Instance.GetRoleById(PortalSettings.Current.PortalId, PortalSettings.Current.AdministratorRoleId, false), true, true);
+ 
+             // Show also default roles
+-            dto.EnsureRole(RoleController.Instance.GetRoleById(PortalSettings.Current.PortalId, PortalSettings.Current.RegisteredRoleId), false, true);
++            dto.EnsureRole(RoleController.Instance.GetRoleById(PortalSettings.Current.PortalId, PortalSettings.Current.RegisteredRoleId, false), false, true);
+             dto.EnsureRole(new RoleInfo { RoleID = int.Parse(Globals.glbRoleAllUsers, CultureInfo.InvariantCulture), RoleName = Globals.glbRoleAllUsersName, }, false, true);
+         }
+ 

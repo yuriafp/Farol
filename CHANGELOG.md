@@ -32,6 +32,7 @@ All notable changes to Farol are recorded in this file. The format follows
 
 - A file that several target frameworks or projects compile is read in each one's C# or VB version. Roslyn's workspace
   shared one reading of it, so code only one version accepts gave false errors in the other, or hid real ones.
+- `dotnet_change_signature` takes a whole `<param>` element as `doc` too, instead of nesting it in the one it writes.
 
 ## [0.6.0] - 2026-12-22
 

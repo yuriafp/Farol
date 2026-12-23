@@ -1,0 +1,13 @@
+{
+  "job": "modern",
+  "repo": "eshop",
+  "tool": "dotnet_convert_project",
+  "maxTurns": 60,
+  "timeoutMinutes": 25,
+  "checks": [
+    {"type": "file", "name": "targets both", "path": "src/EventBus/EventBus.csproj", "patterns": ["<TargetFrameworks>[^<]*netstandard2\\.1", "<TargetFrameworks>[^<]*net10\\.0"]},
+    {"type": "file", "name": "the trimming annotation stays for .NET 10", "path": "src/EventBus/Extensions/EventBusBuilderExtensions.cs", "patterns": ["DynamicallyAccessedMembers\\(\\s*DynamicallyAccessedMemberTypes\\.PublicConstructors\\s*\\)"]},
+    {"type": "command", "name": "EventBus builds for both", "run": "dotnet build src/EventBus/EventBus.csproj -v:q -nologo", "timeoutMinutes": 10},
+    {"type": "command", "name": "Basket.API, which uses it, builds", "run": "dotnet build src/Basket.API/Basket.API.csproj -v:q -nologo", "timeoutMinutes": 10}
+  ]
+}

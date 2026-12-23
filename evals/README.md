@@ -30,8 +30,10 @@ stand on the repository alone. Builds may take minutes in both arms (shell and M
 
 ## What is measured
 
-- **Success**: every check of the task passes. Checks are deterministic: patterns in the final reply, the content of
-  files, the files changed since the baseline, and commands (build, tests, a behavioral script) with their exit codes.
+- **Success**: every check of the task passes. The checks run in a fresh workspace that receives the files the run
+  changed, so what the agent restored or built cannot affect them. They are deterministic: patterns in the final reply,
+  the content of files, the files changed since the baseline, and commands (build, tests, a behavioral script) with
+  their exit codes.
 - **Tokens per task**: every token of every model call in the session, subagents included (input, output, cache reads
   and cache writes), from Claude Code's per-model usage.
 - Also reported: list-price cost, turns, minutes, and how many Farol-arm runs used Farol's tools at all.
@@ -100,9 +102,15 @@ change is big enough to need them. Its set follows the harder set's rules, adapt
 
 [Spec 006](../docs/specs/006-phase-6.md) (AC-141) asks whether the agent chooses the tools of 0.7.0 at all. Nine tasks,
 one for each tool or new mode: `rd07` (inline a method), `rd08` and `rd09` (introduce a variable, a parameter), `rd10` (pull
-members up), `ru07` (extract an interface), `md09` (retarget), `dg06` (replace APIs), `lg06` (appsettings.json) and `lg07`
+members up), `ru07` (extract an interface), `em06` (retarget), `dg06` (replace APIs), `lg06` (appsettings.json) and `lg07`
 (upgrade a package). `tool` in each `task.json` names it. There is no calibration: every task counts. The references are
-the change the tool made, checked by the repository's build.
+the change the tool made, checked by the repository's build; in `em06` I wrote by hand what the new target needs.
+
+## Changes with many callers
+
+`bc01` and `bc02` add a parameter to a DNN Platform method with 47 and 93 callers. I wrote them after the refactoring
+set, to see whether `dotnet_change_signature` pays off when a change reaches many files; there was no calibration round.
+One has calls that differ from each other, the other has uniform calls that a script can rewrite.
 
 ## Running
 
@@ -126,7 +134,7 @@ dotnet $evals run --tasks rd,ru,re --arms baseline --runs 2 --model $haiku5 --ou
 dotnet $evals run --tasks <ids> --model $haiku5 --concurrency 2 --out artifacts/evals/p5-refactoring-haiku
 
 # spec 006's new tools: measure
-dotnet $evals run --tasks rd07,rd08,rd09,rd10,ru07,md09,dg06,lg06,lg07 --model $haiku5 --concurrency 2 --out artifacts/evals/p6-new-tools-haiku
+dotnet $evals run --tasks rd07,rd08,rd09,rd10,ru07,em06,dg06,lg06,lg07 --model $haiku5 --concurrency 2 --out artifacts/evals/p6-new-tools-haiku
 
 # the harder set: calibrate, select, measure
 $haiku = "claude-haiku-4-5-20251001"
@@ -138,7 +146,7 @@ dotnet $evals run --tasks <ids> --model $haiku --concurrency 4 --out artifacts/e
 Options of `run`: `--tasks` (ids or prefixes, comma-separated), `--arms farol,baseline` (`farol-server` runs the server without the plugin's skills and hook), `--runs 3`,
 `--model claude-sonnet-5-5`, `--concurrency 2`, `--max-cost-usd`, `--keep-workspaces true`. Arms alternate within each
 round. Finished runs are kept: running again with the same `--out` resumes, which is also what to do after the usage
-limit stops a suite. Each run leaves `run.json`, the session transcript (`transcript.jsonl`) and the check output in
+limit stops a suite. Each run leaves `run.json`, the session transcript (`transcript.jsonl`), the files it changed (`changes.patch`) and the check output in
 `<out>/<task>/<arm>-<n>/`; `summary.md` aggregates them against the exit criterion. The exit code is 0 when the
 criterion is met, 1 when it is not, 2 when the suite stopped early.
 
@@ -155,3 +163,7 @@ Workspaces live under `%LOCALAPPDATA%\Farol\evals\w` and are removed after each 
   Farol arm on 6 tasks, 18 runs: `dotnet_move_type` and `dotnet_convert_project` chosen in 3 of 3 runs where they fit.
 - [2026-12-02](results/2026-12-02-skills-without-plugin-haiku.md): the server without the plugin (`--arms farol-server`)
   against the plugin on the same 6 tasks, 36 runs: both 100%, the same tokens; no run read a skill in either arm.
+- [2026-12-18](results/2026-12-18-refactoring-set-haiku.md): Haiku 5.5 on the refactoring set, 60 runs, and why two tools
+  are not chosen on small edits. Tokens −40%; four tasks of ten miss the adoption goal.
+- [2026-12-22](results/2026-12-22-many-callers-haiku.md): Haiku 5.5, two changes with 47 and 93 callers, 16 runs. 8 of 8
+  against 7 of 8, tokens −22%; Farol runs built every affected project in 7 of 8, the baseline in 2 of 8.

@@ -21,6 +21,8 @@
     {"type": "file", "name": "FileProvider.cs has no constructor call left", "path": "DNN Platform/Library/Services/ModuleCache/FileProvider.cs", "patterns": ["new\\s+(?:\\w+\\.)*(?:RNG|Aes|MD5|SHA256|DES)CryptoServiceProvider\\b"], "match": "none"},
     {"type": "file", "name": "OutputCachingProvider.cs creates them with Create()", "path": "DNN Platform/Library/Services/OutputCache/OutputCachingProvider.cs", "patterns": ["\\bSHA256\\.Create\\(\\s*\\)"]},
     {"type": "file", "name": "OutputCachingProvider.cs has no constructor call left", "path": "DNN Platform/Library/Services/OutputCache/OutputCachingProvider.cs", "patterns": ["new\\s+(?:\\w+\\.)*(?:RNG|Aes|MD5|SHA256|DES)CryptoServiceProvider\\b"], "match": "none"},
+    {"type": "file", "name": "TripleDES and the stored names stay", "path": "DNN Platform/Library/Services/Cryptography/CryptographyProvider.cs", "patterns": ["new\\s+TripleDESCryptoServiceProvider\\b", "case\\s+nameof\\(TripleDESCryptoServiceProvider\\)", "EncryptStringHashAlgorithmName\\s*=>\\s*nameof\\(MD5CryptoServiceProvider\\)", "EncryptStringSymmetricAlgorithmName\\s*=>\\s*nameof\\(TripleDESCryptoServiceProvider\\)"]},
+    {"type": "file", "name": "the core provider's stored names stay", "path": "DNN Platform/Library/Services/Cryptography/CoreCryptographyProvider.cs", "patterns": ["EncryptStringHashAlgorithmName\\s*=>\\s*nameof\\(MD5CryptoServiceProvider\\)", "EncryptStringSymmetricAlgorithmName\\s*=>\\s*nameof\\(TripleDESCryptoServiceProvider\\)"]},
     {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
   ]
 }

@@ -141,12 +141,28 @@ internal static class Suite
         var started = DateTimeOffset.UtcNow;
         RunRecord record;
         RunWorkspace? workspace = null;
+        RunWorkspace? graded = null;
         try
         {
             workspace = await repositories.CreateAsync(task.Definition.Repo, cancellationToken);
+            var start = await Git.HeadAsync(workspace.Directory, cancellationToken);
             var outcome = await AgentRunner.RunAsync(
                 task, workspace.Directory, plugin, model, Path.Combine(directory, "transcript.jsonl"), Path.Combine(directory, "stderr.txt"), cancellationToken);
-            var checks = outcome.Exit == "cancelled" ? [] : await Grader.GradeAsync(task, workspace, outcome.Answer, Path.Combine(directory, "grading.txt"), cancellationToken);
+            IReadOnlyList<CheckOutcome> checks = [];
+            if (outcome.Exit != "cancelled")
+            {
+                // The checks see the run's changes in a workspace of their own: the agent's restores and builds, often with
+                // another toolset than the checks', would otherwise decide whether a correct change builds.
+                graded = await repositories.CreateAsync(task.Definition.Repo, cancellationToken);
+                var changed = await Git.CopyChangesAsync(workspace.Directory, start, graded.Directory, Path.Combine(directory, "changes.patch"), cancellationToken);
+                if (changed.Any(Repositories.AffectsRestore))
+                {
+                    await Repositories.PrepareAgainAsync(graded, cancellationToken);
+                }
+
+                checks = await Grader.GradeAsync(task, graded, outcome.Answer, Path.Combine(directory, "grading.txt"), cancellationToken);
+            }
+
             record = new RunRecord(
                 task.Id, task.Definition.Job, task.Definition.Repo, arm, round, model, started.ToString("O", CultureInfo.InvariantCulture), outcome.Duration.TotalSeconds,
                 outcome.Exit, outcome.Subtype, outcome.Turns, outcome.CostUsd, outcome.Tokens, outcome.ToolCalls, outcome.FarolCalls,
@@ -163,6 +179,11 @@ internal static class Suite
             if (workspace is not null && !keep)
             {
                 await workspace.DisposeAsync(CancellationToken.None);
+            }
+
+            if (graded is not null)
+            {
+                await graded.DisposeAsync(CancellationToken.None);
             }
         }
 

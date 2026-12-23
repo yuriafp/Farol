@@ -1,0 +1,20 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_change_signature",
+  "maxTurns": 100,
+  "timeoutMinutes": 45,
+  "checks": [
+    {"type": "file", "name": "the method takes, documents and uses the parameter", "path": "DNN Platform/Library/Common/Requires.cs", "patterns": ["<param\\s+name=\"allowWhiteSpace\">\\s*\\S", "void\\s+NotNullOrEmpty\\s*\\(\\s*string\\s+argName\\s*,\\s*string\\s+argValue\\s*,\\s*bool\\s+allowWhiteSpace\\s*\\)\\s*\\{[\\s\\S]{0,400}?allowWhiteSpace"]},
+    {"type": "file", "name": "its twins keep their parameters", "path": "DNN Platform/Library/Common/Requires.cs", "patterns": ["void\\s+PropertyNotNullOrEmpty\\s*\\(\\s*string\\s+argName\\s*,\\s*string\\s+argProperty\\s*,\\s*string\\s+propertyValue\\s*\\)", "void\\s+NotNullOrHasNoWhiteSpace\\s*\\(\\s*string\\s+argName\\s*,\\s*string\\s+argValue\\s*\\)"]},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "Dnn.PersonaBar.Extensions builds", "run": "{msbuild} \"Dnn.AdminExperience/Dnn.PersonaBar.Extensions/Dnn.PersonaBar.Extensions.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DotNetNuke.Web builds", "run": "{msbuild} \"DNN Platform/DotNetNuke.Web/DotNetNuke.Web.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DotNetNuke.Web.Mvc builds", "run": "{msbuild} \"DNN Platform/DotNetNuke.Web.Mvc/DotNetNuke.Web.Mvc.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "Dnn.Modules.ResourceManager builds", "run": "{msbuild} \"DNN Platform/Modules/ResourceManager/Dnn.Modules.ResourceManager.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DotNetNuke.Providers.AspNetCCP builds", "run": "{msbuild} \"DNN Platform/Providers/ClientCapabilityProviders/Provider.AspNetCCP/DotNetNuke.Providers.AspNetCCP.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "DotNetNuke.Providers.FolderProviders builds", "run": "{msbuild} \"DNN Platform/Providers/FolderProviders/DotNetNuke.Providers.FolderProviders.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "Dnn.EditBar.UI builds", "run": "{msbuild} \"Dnn.AdminExperience/EditBar/Dnn.EditBar.UI/Dnn.EditBar.UI.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "Dnn.PersonaBar.Library builds", "run": "{msbuild} \"Dnn.AdminExperience/Library/Dnn.PersonaBar.Library/Dnn.PersonaBar.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

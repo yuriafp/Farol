@@ -406,6 +406,10 @@ public static partial class ChangeSignatureRefactoring
         }
     }
 
+    // Some agents give the whole <param> element: only what it holds counts, since the element is written here.
+    [System.Text.RegularExpressions.GeneratedRegex("""</?param(?=[\s/>])[^<>]*>""", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ParamMark();
+
     // The text goes into XML: kept as given when it is well formed (it may hold <c>null</c>), escaped otherwise.
     private static string? Documentation(string? doc)
     {
@@ -414,7 +418,15 @@ public static partial class ChangeSignatureRefactoring
             return null;
         }
 
-        var text = string.Join(' ', new string([.. doc.Where(c => System.Xml.XmlConvert.IsXmlChar(c) || char.IsSurrogate(c))]).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        // Comment marks copied along with the text go too, line by line.
+        var unmarked = string.Join('\n', doc.Split('\n').Select(l => l.TrimStart()).Select(l => l.StartsWith("///", StringComparison.Ordinal) || l.StartsWith("'''", StringComparison.Ordinal) ? l[3..] : l));
+        var valid = new string([.. unmarked.Where(c => System.Xml.XmlConvert.IsXmlChar(c) || char.IsSurrogate(c))]);
+        var text = string.Join(' ', ParamMark().Replace(valid, " ").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
         try
         {
             _ = System.Xml.Linq.XElement.Parse($"<param>{text}</param>");
