@@ -75,7 +75,7 @@ public sealed class UsageLogTests : IDisposable
 
         Assert.Equal((UsageEvent.HashName("Modern.slnx"), UsageOutcome.Ok, 0), (load.Workspace, load.Outcome, load.LoadErrors));
         Assert.True(load.Projects > 0 && load.Ms > 0, $"projects {load.Projects}, {load.Ms} ms");
-        Assert.Equal((load.Workspace, UsageOutcome.Ok, null), (warm.Workspace, warm.Outcome, warm.Error));
+        Assert.Equal((load.Workspace, UsageOutcome.Ok, null, null), (warm.Workspace, warm.Outcome, warm.Error, warm.Exception));
         Assert.DoesNotContain("modern", text, StringComparison.OrdinalIgnoreCase);
     }
 

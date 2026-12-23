@@ -2,6 +2,7 @@ using Farol.Core;
 using Farol.Engine.CodeActions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Host;
+using Microsoft.CodeAnalysis.Host.Mef;
 using Xunit;
 
 namespace Farol.Engine.Tests;
@@ -22,17 +23,49 @@ public sealed class RoslynHostTests
         Assert.Contains(LanguageNames.VisualBasic, workspace.Services.SupportedLanguages);
     }
 
-    /// <summary>Slice 9: Roslyn's SQLite cache threw "database table is locked" out of dotnet_symbol, under load.</summary>
+    /// <summary>
+    /// Slice 9: outside Windows, Roslyn's caches of two solutions share one in-memory database, whose locks threw
+    /// "database table is locked" out of dotnet_symbol.
+    /// </summary>
     [Fact]
-    public void Roslyn_gets_no_place_for_a_cache_on_disk()
+    public void Outside_Windows_only_one_solution_of_the_process_gets_Roslyns_cache_on_disk()
     {
-        using var workspace = new AdhocWorkspace(RoslynHost.Services);
-        var type = RoslynHost.TypeOf(typeof(Workspace), "Microsoft.CodeAnalysis.Host.IPersistentStorageConfiguration");
-        var service = typeof(HostWorkspaceServices).GetMethod(nameof(HostWorkspaceServices.GetService))!.MakeGenericMethod(type).Invoke(workspace.Services, null);
+        Assert.Null(RoslynHost.StorageProblem);
 
-        Assert.NotNull(service);
-        Assert.Null(type.GetMethod("TryGetStorageLocation")!.Invoke(service, [null]));
-        Assert.Equal(false, type.GetProperty("ThrowOnFailure")!.GetValue(service));
+        string?[] roslyn = [LocationOf("one", MefHostServices.DefaultHost), LocationOf("two", MefHostServices.DefaultHost)];
+        string?[] farol = [LocationOf("one", RoslynHost.Services), LocationOf("two", RoslynHost.Services)];
+
+        Assert.All(roslyn, Assert.NotNull);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(roslyn, farol);
+        }
+        else
+        {
+            Assert.InRange(farol.Count(l => l is not null), 0, 1); // 0 when another test's solution came first.
+        }
+    }
+
+    [Fact]
+    public void The_first_solution_that_asks_for_a_cache_keeps_it()
+    {
+        var claim = new RoslynHost.FirstClaim();
+
+        Assert.False(claim.Take(null));
+        Assert.True(claim.Take("/src/A.sln"));
+        Assert.False(claim.Take("/src/B.sln"));
+        Assert.True(claim.Take(string.Concat("/src/", "A.sln")));
+    }
+
+    /// <summary>Where Roslyn would keep the cache of a solution with that name; it creates nothing.</summary>
+    private static string? LocationOf(string name, HostServices services)
+    {
+        using var workspace = new AdhocWorkspace(services);
+        var solution = workspace.AddSolution(SolutionInfo.Create(SolutionId.CreateNewId(), VersionStamp.Create(), Path.Combine(Path.GetTempPath(), "farol-storage", $"{name}.sln")));
+        var key = RoslynHost.TypeOf(typeof(Workspace), "Microsoft.CodeAnalysis.Storage.SolutionKey").GetMethod("ToSolutionKey", [typeof(Solution)])!.Invoke(null, [solution]);
+        var type = RoslynHost.TypeOf(typeof(Workspace), "Microsoft.CodeAnalysis.Host.IPersistentStorageConfiguration");
+        var configuration = typeof(HostWorkspaceServices).GetMethod(nameof(HostWorkspaceServices.GetService))!.MakeGenericMethod(type).Invoke(workspace.Services, null);
+        return (string?)type.GetMethod("TryGetStorageLocation")!.Invoke(configuration, [key]);
     }
 
     [Fact]
