@@ -5,6 +5,11 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+The second release of [spec 006](docs/specs/006-phase-6.md): four more refactorings, and four steps of a modernization
+done by a tool: target frameworks, `appsettings.json`, package versions and obsolete APIs.
+
 ### Added
 
 - Four refactoring tools, each with a preview, `apply=true` and a check of what changed:
@@ -400,7 +405,8 @@ The first alpha.
 - A Claude Code plugin: the server, a hook that checks every `.cs` and `.vb` edit, and a .NET Framework modernization
   skill.
 
-[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/yuriafp/Farol/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/yuriafp/Farol/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yuriafp/Farol/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yuriafp/Farol/compare/v0.3.0...v0.4.0
