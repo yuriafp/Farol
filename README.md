@@ -159,7 +159,7 @@ Settings can also come from `appsettings.json` next to the executable and from e
 
 ### Over HTTP
 
-By default each client starts a Farol of its own, over stdio. With `--http`, one Farol stays up, with its solution loaded, for every client and session of yours:
+By default each client starts a Farol of its own, over stdio. With `--http`, one Farol stays up, with its solution loaded, for every client and session of yours that works on that repository:
 
 ```bash
 dotnet dnx Farol.Mcp --yes -- --http --root path/to/repository
@@ -179,7 +179,17 @@ It serves Streamable HTTP at `http://127.0.0.1:7400/mcp`, on the loopback addres
 }
 ```
 
-`${FAROL_TOKEN}` is read from the client's environment by clients that expand variables, such as Claude Code. Do not commit the token itself. Whoever has it can read and change your code through Farol, and run builds. Requests that carry an `Origin` header, as browsers send, are refused.
+Clients that expand variables, such as Claude Code, read `${FAROL_TOKEN}` from their environment. Set it before you start the client, in PowerShell on Windows, or in a shell on Linux (on macOS the folder is `~/Library/Application Support/Farol/http`):
+
+```powershell
+$env:FAROL_TOKEN = Get-Content "$env:LOCALAPPDATA\Farol\http\token"
+```
+
+```bash
+export FAROL_TOKEN="$(cat "${XDG_DATA_HOME:-$HOME/.local/share}/Farol/http/token")"
+```
+
+Do not commit the token itself. Whoever has it can read and change your code through Farol, and run builds. Requests that carry an `Origin` header, as browsers send, are refused.
 
 ## Build and test
 
@@ -197,7 +207,7 @@ Changes by version: [CHANGELOG.md](CHANGELOG.md). Releasing: [docs/release.md](d
 ## Architecture
 
 ```
-Farol.Host    stdio today, HTTP later · configuration · server instructions
+Farol.Host    stdio and local HTTP · configuration · server instructions
   └─ Farol.Tools    one vertical slice per tool, grouped by toolset
        └─ Farol.Engine    Roslyn/MSBuild workspaces, discovery, analysis
             └─ Farol.Core    no Roslyn: token budgets, paths, errors, process execution

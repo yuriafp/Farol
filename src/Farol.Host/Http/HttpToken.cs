@@ -36,7 +36,7 @@ internal static class HttpToken
             HttpOptions.Check(token, $"The token in {path}");
             return token;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException or PrivilegeNotHeldException)
         {
             throw new StartupException($"Farol cannot keep its HTTP token in {path}: {ex.Message} Fix that, or set the token in Farol__HttpToken.");
         }
@@ -97,7 +97,9 @@ internal static class HttpToken
         // An elevated process may leave its files to the administrators.
         if (owner != identity.User && owner != identity.Owner && owner?.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) != true)
         {
-            throw new StartupException($"{path} belongs to another user, who could read the token. Delete it, or choose another Farol:HttpDirectory.");
+            throw new StartupException(
+                $"{path} belongs to another user, who could read the token, or is on a drive that does not say whose it is. " +
+                "Delete it, or choose another Farol:HttpDirectory, on a local drive.");
         }
     }
 

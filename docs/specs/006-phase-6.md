@@ -739,10 +739,26 @@
   - I kept the header rather than dropping it: AC-29 of spec 001 asks for it, and with the right type clients send it.
   - A contract test holds the type for every tool, and AC-143 now makes a call that carries the header.
   - Run again, two Claude Code sessions on one server listed the 30 tools, found references and built.
-- 2026-12-24 — **Slice 11: the HTTP benchmark** runs the warm symbol queries on a second server, started with `--http`
-  after the first has stopped, and allows their p95 20 ms over the one just measured over stdio. They are the fastest
-  calls, where a transport shows; the slow ones take the same time in the engine. It runs on the two corpora, not on
-  the fixtures as the NFR says: their answers are larger, so this asks for more.
+- 2026-12-24 — **Slice 11: the HTTP benchmark** runs the warm symbol queries over HTTP and allows their p95 20 ms over
+  stdio. They are the fastest calls, where a transport shows; the slow ones take the same time in the engine, so I don't
+  repeat them, though the scope says "the same calls". It runs on the two corpora, not on the fixtures as the NFR says:
+  their answers are larger, so this asks for more.
+  - The first run failed on Umbraco: 50 ms, where 45 were allowed. The servers' logs put the transport at about 1 ms a
+    call at p95; the rest was the engine's own time. The stdio server had written the index and the HTTP one had found
+    it. HTTP is now held against a new stdio server that finds the same index.
+- 2026-12-24 — **Second review of 0.8.0 (Sonnet), nothing above medium.** Fixed:
+  1. The README never said how the token gets into `FAROL_TOKEN`, nor that one server works on one repository.
+  2. A listen could end on a state older than the task's last, if the task ended between two reads.
+  3. A `Farol:HttpDirectory` that ends in a separator was created with the default permissions.
+  4. Where a drive has no owner or permissions, Farol now says so and stops, rather than crash.
+  5. AC-148 asks for the legacy fixture on Windows, and no test used it: one builds it in both forms.
+  6. The benchmark's artifact no longer carries the token of its server.
+
+  Left: on Linux, a build of the same user can read Farol's first environment in `/proc`, as it can read the token file.
+  A build already runs with all the user's rights.
+- 2026-12-24 — **The SDK's .NET client can fail against a slow server.** When its first request takes over 5 s it falls
+  back to `initialize`, but keeps the header of 2026-07-28, and the server refuses the mismatch. It failed AC-143 once on
+  a busy runner. The test now waits; Farol has nothing to change.
 
 ## Problem
 

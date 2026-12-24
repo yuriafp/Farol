@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using Farol.Core.Execution;
+using Farol.Engine.Toolchain;
 using Farol.Testing;
 using Farol.Tools.Tests.Tasks;
 using Xunit;
@@ -80,6 +82,33 @@ public sealed class HttpTaskTests
 
         // Every request is a server of its own; the log still counts one client.
         Assert.Single(Events(log), e => (string?)e["event"] == "session");
+    }
+
+    [Fact]
+    public async Task AC148_the_legacy_fixture_builds_as_a_task_in_both_forms()
+    {
+        using var copy = FixtureCopy.Create(TestPaths.LegacyDirectory);
+        Assert.SkipUnless(
+            OperatingSystem.IsWindows() && (await new ToolchainProbe(new LocalProcessRunner()).ProbeAsync(copy.Root, Ct)).PreferredVisualStudio is not null,
+            "Needs Windows with Visual Studio or Build Tools.");
+        using var directory = new TempDirectory();
+        await using var server = await StartAsync(copy, directory, "0", directory.PathOf("usage"));
+        using var modern = new RawHttpMcpClient(server, modern: true);
+        using var classic = new RawHttpMcpClient(server, modern: false);
+        await classic.InitializeAsync(Ct);
+        await modern.ResultAsync("tools/call", RawMcpClient.Call("dotnet_workspace", new JsonObject { ["action"] = "load" }), Ct, declaresTasks: false);
+
+        var build = await CreateAsync(modern, "dotnet_build");
+        using var listen = await modern.OpenAsync("subscriptions/listen", Listen(build), Ct);
+        await listen.AnswerAsync(Ct);
+        var ended = listen.Messages[^2];
+        Assert.Equal("completed", (string?)ended["params"]?["status"]);
+        Assert.True((bool?)ended["params"]?["result"]?["structuredContent"]?["succeeded"], ended.ToJsonString());
+
+        // tasks/result waits for the end.
+        var again = await CreateClassicAsync(classic, "dotnet_build");
+        var result = await classic.ResultAsync("tasks/result", Id(again), Ct);
+        Assert.True((bool?)result["structuredContent"]?["succeeded"], result.ToJsonString());
     }
 
     [Fact]

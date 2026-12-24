@@ -65,7 +65,9 @@ internal sealed record HttpOptions(int Port, string? Token, string Directory)
             Check(token, "Farol:HttpToken");
         }
 
-        var directory = configuration[$"{HostConfiguration.Section}:HttpDirectory"] is { Length: > 0 } d ? System.IO.Path.GetFullPath(d) : DefaultDirectory;
+        var directory = configuration[$"{HostConfiguration.Section}:HttpDirectory"] is { Length: > 0 } d
+            ? System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(d))
+            : DefaultDirectory;
         return new HttpOptions(port, token, directory);
     }
 

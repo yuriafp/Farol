@@ -48,6 +48,9 @@ public sealed class HttpTransportTests(ModernCopyFixture fixture) : IClassFixtur
                     Endpoint = new Uri($"http://{host}:{server.Url.Port}{server.Url.AbsolutePath}"),
                     AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {server.Token}" },
                 }),
+                // On a busy machine the first answer may take over the default 5 s; the SDK's client then falls back to
+                // initialize but keeps sending the newer protocol's header, which the server refuses.
+                new McpClientOptions { DiscoverProbeTimeout = Timeout.InfiniteTimeSpan },
                 cancellationToken: Ct);
             Assert.Equal(expected, await SurfaceAsync(client));
         }
@@ -192,8 +195,9 @@ public sealed class HttpTransportTests(ModernCopyFixture fixture) : IClassFixtur
             ["Logging__Console__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics"] = "Trace",
         };
         string token;
-        await using (var first = await FarolHttpServer.StartAsync(fixture.Copy.Root, http, Ct, verbose))
+        await using (var first = await FarolHttpServer.StartAsync(fixture.Copy.Root, http + Path.DirectorySeparatorChar, Ct, verbose))
         {
+            AssertPrivateDirectory(http);
             token = first.Token;
             Assert.Matches("^[A-Za-z0-9_-]{43}$", token);
             AssertPrivate(Path.Combine(http, "token"));
@@ -215,6 +219,18 @@ public sealed class HttpTransportTests(ModernCopyFixture fixture) : IClassFixtur
         File.Delete(Path.Combine(http, "token"));
         await using var third = await FarolHttpServer.StartAsync(fixture.Copy.Root, http, Ct);
         Assert.NotEqual(token, third.Token);
+    }
+
+    private static void AssertPrivateDirectory(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.True(new DirectoryInfo(path).GetAccessControl().AreAccessRulesProtected);
+        }
+        else
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(path));
+        }
     }
 
     private static void AssertPrivate(string path)

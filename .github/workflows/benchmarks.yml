@@ -51,4 +51,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: benchmark-${{ matrix.corpus }}
-          path: artifacts/benchmarks/${{ matrix.corpus }}
+          path: |
+            artifacts/benchmarks/${{ matrix.corpus }}
+            !artifacts/benchmarks/${{ matrix.corpus }}/http/token

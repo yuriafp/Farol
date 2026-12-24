@@ -12,6 +12,12 @@ All notable changes to Farol are recorded in this file. The format follows
   read, or takes from `Farol__HttpToken`. `--http-port` sets the port (7400; `0` picks a free one and writes its URL to a
   file). Builds and tests run as MCP tasks over it too.
 
+### Changed
+
+- The schema of every tool's `workspace` argument is a plain string, where it was a string or null: over HTTP, protocol
+  2026-07-28 has clients drop a tool that mirrors any other type into a header. It is still optional, and Farol still
+  takes a null as its absence.
+
 ## [0.7.0] - 2026-12-24
 
 The second release of [spec 006](docs/specs/006-phase-6.md): four more refactorings, and four steps of a modernization
