@@ -730,6 +730,19 @@
 
   Left as they are: a task that ends while its listen opens may be notified twice, which is harmless; and AC-143 compares
   the answer of one tool, as the tools do not know their transport.
+- 2026-12-24 — **Slice 11: Claude Code listed no tool over HTTP.** The first smoke run with a real client connected and
+  got zero tools. Each tool mirrors `workspace` into the `Mcp-Param-Workspace` header, and its type was string or null.
+  Protocol 2026-07-28 allows the header only on an argument of one primitive type, and has clients over HTTP drop a tool
+  that breaks this; over stdio they may ignore it, so nobody saw it before. The SDK's .NET client accepts the union, so
+  AC-143's test passed.
+  - The argument is now a plain string in the schema. It is still optional, and a null still counts as its absence.
+  - I kept the header rather than dropping it: AC-29 of spec 001 asks for it, and with the right type clients send it.
+  - A contract test holds the type for every tool, and AC-143 now makes a call that carries the header.
+  - Run again, two Claude Code sessions on one server listed the 30 tools, found references and built.
+- 2026-12-24 — **Slice 11: the HTTP benchmark** runs the warm symbol queries on a second server, started with `--http`
+  after the first has stopped, and allows their p95 20 ms over the one just measured over stdio. They are the fastest
+  calls, where a transport shows; the slow ones take the same time in the engine. It runs on the two corpora, not on
+  the fixtures as the NFR says: their answers are larger, so this asks for more.
 
 ## Problem
 

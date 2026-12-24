@@ -62,6 +62,10 @@ public sealed class HttpTransportTests(ModernCopyFixture fixture) : IClassFixtur
         var answer = await client.CallToolAsync("dotnet_overview", new Dictionary<string, object?>(), cancellationToken: Ct);
         Assert.NotEqual(true, answer.IsError);
         Assert.NotEmpty(tools);
+
+        // With a workspace, whose value the client mirrors into the Mcp-Param-Workspace header over HTTP.
+        var named = await client.CallToolAsync("dotnet_overview", new Dictionary<string, object?> { ["workspace"] = "Modern.slnx" }, cancellationToken: Ct);
+        Assert.NotEqual(true, named.IsError);
         return string.Join('\n',
             [client.ServerInstructions ?? "",
             .. tools.Select(t => JsonSerializer.Serialize(t.ProtocolTool, McpJsonUtilities.DefaultOptions)).Order(StringComparer.Ordinal),

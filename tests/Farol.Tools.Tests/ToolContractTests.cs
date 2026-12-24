@@ -54,6 +54,9 @@ public sealed class ToolContractTests
             Assert.NotNull(tool.ProtocolTool.Annotations?.ReadOnlyHint);
             var workspace = tool.JsonSchema.GetProperty("properties").GetProperty("workspace");
             Assert.Equal("Workspace", workspace.GetProperty("x-mcp-header").GetString());
+
+            // One primitive type: clients over HTTP drop a tool whose header argument also allows null (spec 006).
+            Assert.Equal("string", workspace.GetProperty("type").ToString());
         });
     }
 
