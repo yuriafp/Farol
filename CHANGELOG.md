@@ -5,6 +5,13 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `--http` serves MCP over Streamable HTTP instead of stdio, on this machine's loopback addresses only: one server that
+  stays up for several clients and sessions. Clients send a token, which Farol generates into a file only the user can
+  read, or takes from `Farol__HttpToken`. `--http-port` sets the port (7400; `0` picks a free one and writes its URL to a
+  file). Builds and tests run as MCP tasks over it too.
+
 ## [0.7.0] - 2026-12-24
 
 The second release of [spec 006](docs/specs/006-phase-6.md): four more refactorings, and four steps of a modernization

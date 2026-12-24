@@ -126,6 +126,10 @@ To run a local build instead, point the client at the host assembly:
 
 | Setting | Command line | Default | Meaning |
 |---|---|---|---|
+| `Farol:Transport` | `--http` | `stdio` | `http` serves MCP over HTTP; see [Over HTTP](#over-http). |
+| `Farol:HttpPort` | `--http-port <n>` | `7400` | The port over HTTP. `0` picks a free one. |
+| `Farol:HttpToken` | environment only: `Farol__HttpToken` | generated | The token clients send over HTTP, of 32 characters or more. |
+| `Farol:HttpDirectory` | `--Farol:HttpDirectory <dir>` | `Farol/http` in the local application data folder | Where the generated token (`token`) and the running servers' URLs (`<port>.url`) go. |
 | `Farol:RootDirectory` | `--root <dir>` | working directory | Where the default workspace is discovered. Farol trusts this directory. |
 | `Farol:DefaultWorkspace` | `--workspace <path>` | discovered | The solution or project used when a tool call names none. Without it, Farol uses the one it discovers in the root; in a root with several, a call about a file uses the workspace in use whose folder holds the file, else the solution nearest above it, and other calls use the one an earlier call named. |
 | `Farol:AutoLoad` | `--autoload false` | `true` | Start loading the default workspace at startup. |
@@ -152,6 +156,30 @@ Settings can also come from `appsettings.json` next to the executable and from e
 **Trust:** loading a solution runs its build logic (MSBuild evaluation, analyzers, source generators), including the code generators a design-time build runs, as Visual Studio does when it opens the solution: one that writes into the source tree, such as a gRPC client with its `OutputDir` there, rewrites those files. Analyzers and source generators load from copies under the temp directory (`farol/analyzers`), so a solution can rebuild its own generators while Farol runs; a later server removes the copies once the process that made them has exited. Farol only loads solutions, reads paths and writes files inside the root it was started in and `Farol:TrustedPaths`, after resolving `..` and symbolic links; anything else is refused with an error that says how to allow it. Source files a project names outside them (a `Compile` item or a project reference elsewhere) are left out of the workspace, with a load warning. The build configuration that `dotnet_build` and `dotnet_test` take is a plain name (letters, digits, `.`, `_` and `-`), since it reaches MSBuild as a property.
 
 **NuGet:** the package tools use the NuGet configuration restore uses (the `nuget.config` files from the solution up, package source mapping, `auditSources`), the HTTP cache, and credential providers such as Azure Artifacts' in non-interactive mode: if a private feed needs a sign-in, run `dotnet restore --interactive` once. A package `dotnet_package_api` downloads goes into the global packages folder, as restore would put it.
+
+### Over HTTP
+
+By default each client starts a Farol of its own, over stdio. With `--http`, one Farol stays up, with its solution loaded, for every client and session of yours:
+
+```bash
+dotnet dnx Farol.Mcp --yes -- --http --root path/to/repository
+```
+
+It serves Streamable HTTP at `http://127.0.0.1:7400/mcp`, on the loopback addresses only, and refuses any setting that asks for others. Clients send its token in the `Authorization: Bearer` header. Farol generates the token on its first start, keeps it in `Farol/http/token` in the local application data folder, which only you can read, and says where it is when it starts; delete the file to change the token. In a client that takes headers:
+
+```json
+{
+  "mcpServers": {
+    "farol": {
+      "type": "http",
+      "url": "http://127.0.0.1:7400/mcp",
+      "headers": { "Authorization": "Bearer ${FAROL_TOKEN}" }
+    }
+  }
+}
+```
+
+`${FAROL_TOKEN}` is read from the client's environment by clients that expand variables, such as Claude Code. Do not commit the token itself. Whoever has it can read and change your code through Farol, and run builds. Requests that carry an `Origin` header, as browsers send, are refused.
 
 ## Build and test
 

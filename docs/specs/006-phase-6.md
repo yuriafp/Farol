@@ -705,6 +705,31 @@
      pay that on Windows, where nothing is broken.
   4. The review (Sonnet) found that my first test passed without the fix, and that a failure to replace the storage
      would have taken the three dialog refactorings with it. Both are fixed.
+- 2026-12-24 — **Slice 10: MCP over HTTP.** What the contract left open, as built:
+  - **`Farol:HttpDirectory`** is new: tests, and two installations of one user, need a place of their own.
+  - **Session ids** are the SDK's: it already makes 128 random bits with `RandomNumberGenerator`. The contract said that
+    Farol makes them.
+  - **The sockets** are bound, and listen, before the server is built: a port in use is named before anything loads, and
+    port 0 gives one port that is free on both addresses. A port taken on either address counts as in use. Farol serves
+    on 127.0.0.1 alone where there is no IPv6; I did not build the reverse, a machine without 127.0.0.1.
+  - **Requests without a session** may use the same ids at once, so Farol keys them by their own connection. Closing a
+    call's request cancels it until it is a task; closing the request is also the only way to end a listen.
+  - **A session's end** cancels its running tasks, as nobody can reach them any more. Stopping the server ends the
+    listens and cancels every task, so that no open request holds it.
+  - **The usage log** counts one session per HTTP session, and one per client name and version for clients without one.
+- 2026-12-24 — **Review of slice 10 (Claude Sonnet, read-only): no blocker.** I applied:
+  1. A log setting for one provider (`Logging:Console:LogLevel`) turned ASP.NET Core's request lines back on, with a
+     token wrongly put in the URL. Farol's rules now replace those settings, whatever they are.
+  2. On Linux, `FAROL__HTTPTOKEN` was read as the token and stayed in the environment that builds inherit. Every
+     spelling and prefix is now removed, over stdio too, and a test builds a project that looks for it.
+  3. A token on the command line is refused.
+  4. Two servers that start together on Linux could both bind the port, and the second would crash later.
+  5. A cancelled task's listen ended at the cancellation, before the task's last state.
+  6. The folder is the user's alone when Farol creates it. On Windows, a token file that another user owns is refused.
+     The URL file appears whole.
+
+  Left as they are: a task that ends while its listen opens may be notified twice, which is harmless; and AC-143 compares
+  the answer of one tool, as the tools do not know their transport.
 
 ## Problem
 
@@ -908,6 +933,7 @@ Errors use the existing codes.
 | `Farol:Transport` | `--http` | `stdio` | `http` serves Streamable HTTP instead of stdio. |
 | `Farol:HttpPort` | `--http-port <n>` | 7400 *filled* | The port. Farol binds 127.0.0.1 and ::1 itself. `0` picks a free port. Farol writes the URL it serves and its process id to `Farol/http/<port>.url` in the local application data folder, and removes the file when it stops. At start it removes the files whose process is no longer running. |
 | `Farol:HttpToken` | — | generated | The bearer token, at least 32 characters. See the token rules below. |
+| `Farol:HttpDirectory` | `--Farol:HttpDirectory <dir>` | `Farol/http` in the local application data folder | Where the token and the URL files go. |
 
 - **Listening.** `ASPNETCORE_URLS`, `--urls` and Kestrel endpoint configuration are refused at start, with the
   reason. If only one of the two loopback addresses can be bound (no IPv6, for instance), Farol serves on the other
@@ -918,11 +944,13 @@ Errors use the existing codes.
     it.
   - The file is readable by the user only: on Windows, an ACL that grants the current user alone, with inheritance
     removed; elsewhere, mode 0600.
+  - A token given on the command line is refused at start: other users of the machine can read it there. One given in
+    the environment is taken out of it once read, so no build or test inherits it.
   - The token is accepted only in the `Authorization: Bearer` header, never in the URL, and compared in constant
     time.
 - **Sessions and tasks.** Requests are MCP Streamable HTTP, served in the SDK's `StatefulForInitializeClients` mode.
-  - **A client of 2025-11-25 or earlier** opens a session with `initialize`. Farol makes each `Mcp-Session-Id` itself:
-    128 bits from `RandomNumberGenerator`. Its tasks (the classic form) belong to the session, and
+  - **A client of 2025-11-25 or earlier** opens a session with `initialize`. Each `Mcp-Session-Id` is
+    128 bits from `RandomNumberGenerator`, as the SDK makes it. Its tasks (the classic form) belong to the session, and
     `notifications/tasks/status` goes out on the session's `GET` stream.
   - **A client of 2026-07-28** has no session: that revision has none over Streamable HTTP. Its tasks (the extension
     form) share one namespace by design, since one user holds the token: any such client may get, list and cancel
@@ -932,7 +960,7 @@ Errors use the existing codes.
     2. `notifications/tasks` go out through the `subscriptions/listen` request, not the `tools/call` that started the
        task.
     3. Farol's filter holds a listen open itself, as the SDK answers it at once. A listen ends when every task it
-       follows has ended and been notified, when the client cancels it or its request is aborted, or after
+       follows has ended and been notified, when the client closes its request, or after
        `Farol:TaskRetentionMinutes` with nothing to follow. At most 16 listens are open at once; the oldest ends when
        a 17th opens.
 - **Root and trust.** As over stdio: the root is `--root` or the directory Farol starts in, plus
