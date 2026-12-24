@@ -52,7 +52,7 @@ internal static class Report
             text.AppendLine();
         }
 
-        text.AppendLine(run.TargetsMet ? "**AC-35, AC-53, AC-59, AC-128 and the task targets of specs 003 and 004: every target met.**" : "**AC-35, AC-53, AC-59, AC-128 and the task targets of specs 003 and 004: not met.**");
+        text.AppendLine(run.TargetsMet ? "**AC-35, AC-53, AC-59, AC-128, AC-149 and the task targets of specs 003 and 004: every target met.**" : "**AC-35, AC-53, AC-59, AC-128, AC-149 and the task targets of specs 003 and 004: not met.**");
         if (run.Passed && !run.TargetsMet)
         {
             text.AppendLine();
@@ -107,7 +107,7 @@ internal static class Report
         var series = run.All;
         var results = string.Join("; ", series.Select(s => Invariant($"{s.Name} p95 {Ms(s.P95)} (target {Ms(s.TargetMilliseconds)})")))
             + Invariant($"; peak memory {Gb(run.PeakWorkingSet)}; load {run.Load.TotalSeconds:N0} s; first rename {run.FirstRename.TotalSeconds:N0} s; warm-up {run.WarmUp.TotalSeconds:N0} s; index {run.IndexWrite.TotalSeconds:N0} s; tools/list {Ms(server.ToolsListed.TotalMilliseconds)}; {Environment.ProcessorCount} logical processors.");
-        yield return Command("notice", Invariant($"AC-35, AC-53, AC-59, AC-128, specs 003 and 004 tasks on {corpus.Name}: {(run.TargetsMet ? "met" : "not met")}"), results);
+        yield return Command("notice", Invariant($"AC-35, AC-53, AC-59, AC-128, AC-149, specs 003 and 004 tasks on {corpus.Name}: {(run.TargetsMet ? "met" : "not met")}"), results);
 
         foreach (var missed in series.Where(s => s.Samples.Count > 0 && !s.Passed))
         {

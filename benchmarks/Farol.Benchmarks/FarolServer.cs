@@ -7,7 +7,7 @@ using ModelContextProtocol.Protocol;
 namespace Farol.Benchmarks;
 
 /// <summary>
-/// The Farol host as its own process, driven over stdio exactly as an MCP client drives it. Starting the process here,
+/// The Farol host as its own process, driven over stdio, or HTTP, exactly as an MCP client drives it. Starting the process here,
 /// rather than through the SDK's stdio transport, keeps a handle on it for memory readings.
 /// </summary>
 internal sealed class FarolServer : IAsyncDisposable
@@ -25,8 +25,11 @@ internal sealed class FarolServer : IAsyncDisposable
 
     private readonly Stopwatch _clock;
 
-    private FarolServer(Process process, Task stderr, McpClient client, TimeSpan toolsListed, int toolCount, Stopwatch clock)
+    private readonly bool _overHttp;
+
+    private FarolServer(Process process, Task stderr, McpClient client, TimeSpan toolsListed, int toolCount, Stopwatch clock, bool overHttp = false)
     {
+        _overHttp = overHttp;
         _clock = clock;
         _process = process;
         _stderr = stderr;
@@ -57,6 +60,61 @@ internal sealed class FarolServer : IAsyncDisposable
 
     public static async Task<FarolServer> StartAsync(string hostAssembly, string root, string workspace, string logPath, CancellationToken cancellationToken)
     {
+        var start = Command(hostAssembly, root, workspace);
+        var clock = Stopwatch.StartNew();
+        var process = Process.Start(start) ?? throw new InvalidOperationException("dotnet did not start.");
+        var stderr = CopyToFileAsync(process.StandardError, logPath);
+        var client = await McpClient.CreateAsync(
+            new StreamClientTransport(process.StandardInput.BaseStream, process.StandardOutput.BaseStream),
+            cancellationToken: cancellationToken);
+        var tools = await client.ListToolsAsync(cancellationToken: cancellationToken);
+        return new FarolServer(process, stderr, client, clock.Elapsed, tools.Count, clock);
+    }
+
+    /// <summary>The same server over HTTP (spec 006), on a free port and with its token and URL files next to the log.</summary>
+    public static async Task<FarolServer> StartHttpAsync(string hostAssembly, string root, string workspace, string logPath, CancellationToken cancellationToken)
+    {
+        var directory = Path.Combine(Path.GetDirectoryName(logPath)!, "http");
+        var start = Command(hostAssembly, root, workspace, "--http", "--http-port", "0", "--Farol:HttpDirectory", directory);
+        var clock = Stopwatch.StartNew();
+        var process = Process.Start(start) ?? throw new InvalidOperationException("dotnet did not start.");
+        var stderr = CopyToFileAsync(process.StandardError, logPath);
+        _ = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        try
+        {
+            string? url = null;
+            while (url is null)
+            {
+                if (process.HasExited || clock.Elapsed > TimeSpan.FromMinutes(1))
+                {
+                    throw new InvalidOperationException($"Farol does not serve over HTTP: see {logPath}.");
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
+                url = Directory.Exists(directory)
+                    ? Directory.EnumerateFiles(directory, "*.url").Select(File.ReadAllLines).FirstOrDefault(l => l.Length == 2 && l[1] == $"{process.Id}")?[0]
+                    : null;
+            }
+
+            var client = await McpClient.CreateAsync(
+                new HttpClientTransport(new HttpClientTransportOptions
+                {
+                    Endpoint = new Uri(url),
+                    AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {await File.ReadAllTextAsync(Path.Combine(directory, "token"), cancellationToken)}" },
+                }),
+                cancellationToken: cancellationToken);
+            var tools = await client.ListToolsAsync(cancellationToken: cancellationToken);
+            return new FarolServer(process, stderr, client, clock.Elapsed, tools.Count, clock, overHttp: true);
+        }
+        catch
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+    }
+
+    private static ProcessStartInfo Command(string hostAssembly, string root, string workspace, params string[] more)
+    {
         var start = new ProcessStartInfo("dotnet")
         {
             RedirectStandardInput = true,
@@ -67,19 +125,12 @@ internal sealed class FarolServer : IAsyncDisposable
         };
         // The default threshold, stated: a build outlasts it and becomes a task; a status call ends before it and
         // answers as without the extension (spec 004).
-        foreach (var argument in new[] { hostAssembly, "--root", root, "--workspace", workspace, "--Farol:TaskAfterSeconds", TaskAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) })
+        foreach (var argument in (string[])[hostAssembly, "--root", root, "--workspace", workspace, "--Farol:TaskAfterSeconds", TaskAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture), .. more])
         {
             start.ArgumentList.Add(argument);
         }
 
-        var clock = Stopwatch.StartNew();
-        var process = Process.Start(start) ?? throw new InvalidOperationException("dotnet did not start.");
-        var stderr = CopyToFileAsync(process.StandardError, logPath);
-        var client = await McpClient.CreateAsync(
-            new StreamClientTransport(process.StandardInput.BaseStream, process.StandardOutput.BaseStream),
-            cancellationToken: cancellationToken);
-        var tools = await client.ListToolsAsync(cancellationToken: cancellationToken);
-        return new FarolServer(process, stderr, client, clock.Elapsed, tools.Count, clock);
+        return start;
     }
 
     public async Task<ToolAnswer> CallAsync(string tool, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
@@ -141,6 +192,12 @@ internal sealed class FarolServer : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Client.DisposeAsync();
+        if (_overHttp)
+        {
+            // It stays up when its clients leave.
+            _process.Kill(entireProcessTree: true);
+        }
+
         using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
         {
             try

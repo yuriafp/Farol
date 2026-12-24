@@ -10,7 +10,7 @@ namespace Farol.Benchmarks;
 /// projects' analyzers (spec 002, AC-59); and, after the server stops, new servers answering from the index the first
 /// one wrote (AC-53); and tasks (specs 003 and 004) under the 2026-07-28 tasks extension, at the default threshold: a
 /// build answered with a task within the threshold plus 200 ms, tasks/get within 50 ms, and a call that ends before the
-/// threshold at most 50 ms slower than without the extension.
+/// threshold at most 50 ms slower than without the extension; and the symbol queries again over HTTP (spec 006).
 /// </summary>
 internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer server, int rounds, TextWriter progress)
 {
@@ -35,7 +35,15 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
 
     public Series ShortCallOverhead { get; } = new("A call that ends before the threshold: extra time under the tasks extension", 50);
 
-    public IReadOnlyList<Series> All => [SymbolQueries, FindReferences, Check, CheckWithAnalyzers, RenamePreview, TaskCreation, TaskGet, ShortCallOverhead, Startup];
+    /// <summary>
+    /// Spec 006: the same queries on a server over HTTP, at most <see cref="HttpAllowance"/> over the p95 this run
+    /// measured over stdio. The fast calls are where a transport shows.
+    /// </summary>
+    public Series HttpQueries { get; private set; } = new("Warm symbol queries over HTTP", 0);
+
+    private const double HttpAllowance = 20;
+
+    public IReadOnlyList<Series> All => [SymbolQueries, HttpQueries, FindReferences, Check, CheckWithAnalyzers, RenamePreview, TaskCreation, TaskGet, ShortCallOverhead, Startup];
 
     /// <summary>From the warm-up's end until dotnet_workspace reported the index written (the calls are timed after it).</summary>
     public TimeSpan IndexWrite { get; private set; }
@@ -59,7 +67,8 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
     /// <summary>Whether every target is met, known misses counted as the misses they are.</summary>
     public bool TargetsMet => Passed && All.All(s => s.Passed);
 
-    public async Task RunAsync(Stopwatch sinceStart, CancellationToken cancellationToken)
+    /// <summary>Loads the solution, waits until the server is warm and its index written, and times the symbol queries.</summary>
+    private async Task<bool> LoadAndQueryAsync(Stopwatch sinceStart, CancellationToken cancellationToken)
     {
         progress.WriteLine($"Loading {corpus.Workspace}...");
         var load = await server.CallAsync("dotnet_workspace", Arguments(("action", "load")), cancellationToken);
@@ -68,7 +77,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
         if (load.IsError)
         {
             Failures.Add($"dotnet_workspace load failed: {load.Text}");
-            return;
+            return false;
         }
 
         progress.WriteLine($"Loaded in {Load.TotalSeconds:N0} s; waiting for the server's background warm-up...");
@@ -92,6 +101,16 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
             {
                 await CallAsync(query.Tool, query.Arguments.ToDictionary(a => a.Key, a => (object?)a.Value), query.Label, SymbolQueries, cancellationToken);
             }
+        }
+
+        return true;
+    }
+
+    public async Task RunAsync(Stopwatch sinceStart, CancellationToken cancellationToken)
+    {
+        if (!await LoadAndQueryAsync(sinceStart, cancellationToken))
+        {
+            return;
         }
 
         // Each symbol once: a repeated search reuses the semantic models the first one built, and agents rarely repeat one.
@@ -238,6 +257,22 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
         if (answer.IsError || IsAmbiguous(answer.Text))
         {
             Failures.Add($"First rename of {corpus.Renames[0]}: {FirstLine(answer.Text)}");
+        }
+    }
+
+    /// <summary>Spec 006: the symbol queries on a server over HTTP, as warm as the stdio one was.</summary>
+    public async Task MeasureHttpAsync(Func<Task<FarolServer>> start, CancellationToken cancellationToken)
+    {
+        progress.WriteLine("The symbol queries over HTTP...");
+        var clock = Stopwatch.StartNew();
+        await using var http = await start();
+        var run = new BenchmarkRun(corpus, repository, http, rounds, progress);
+        await run.LoadAndQueryAsync(clock, cancellationToken);
+        Failures.AddRange(run.Failures.Select(f => $"Over HTTP: {f}"));
+        HttpQueries = new(HttpQueries.Name, SymbolQueries.P95 + HttpAllowance);
+        foreach (var sample in run.SymbolQueries.Samples)
+        {
+            HttpQueries.Add(sample.Label, TimeSpan.FromMilliseconds(sample.Milliseconds));
         }
     }
 

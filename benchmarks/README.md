@@ -1,13 +1,14 @@
 # Benchmarks
 
 AC-35 of [spec 001](../docs/specs/001-mvp.md), AC-53 and AC-59 of [spec 002](../docs/specs/002-phase-2.md) and the task
-targets of [spec 003](../docs/specs/003-phase-3.md) and [spec 004](../docs/specs/004-tasks-extension.md), and AC-128 of [spec 006](../docs/specs/006-phase-6.md):
+targets of [spec 003](../docs/specs/003-phase-3.md) and [spec 004](../docs/specs/004-tasks-extension.md), and AC-128 and AC-149 of [spec 006](../docs/specs/006-phase-6.md):
 Farol's latency and memory targets, measured on pinned open-source solutions. `Farol.Benchmarks` starts the host as its own process and talks MCP over stdio, the way clients do, so the
 numbers include the protocol and the rendering of every answer.
 
 | Measure | How | Target |
 |---|---|---|
 | Warm symbol queries | `dotnet_find_symbols`, `dotnet_symbol` and `dotnet_outline` from the corpus file; each query once to warm up, then five rounds | p95 under 100 ms |
+| Warm symbol queries over HTTP | the same queries and rounds on a second server, started with `--http` once the first has stopped, and as warm | p95 at most 20 ms over the one just measured over stdio |
 | `dotnet_find_references` | each symbol of the corpus file once (the first one only warms the solution up): a repeated search would reuse the semantic models of the first, and agents rarely repeat one | p95 under 1 s |
 | `dotnet_check` after editing one file | each edit of the corpus file written to disk and checked the way the plugin's hook does (`edited` set), then put back: bodies, new members, a changed interface signature, a rename that breaks callers in other projects | p95 under 2 s |
 | `dotnet_check` with analyzers after editing one file | the same edits checked with `analyzers=true`; the analyzers load once per session, so a first edit is checked untimed | p95 under 4 s |
