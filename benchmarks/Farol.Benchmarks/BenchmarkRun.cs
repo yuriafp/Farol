@@ -277,7 +277,7 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
     /// <summary>The p95 <see cref="HttpQueries"/> is held against, in milliseconds.</summary>
     public double StdioQueries { get; private set; }
 
-    private async Task<Series> QueriesOfAsync(string transport, Func<Task<FarolServer>> start, CancellationToken cancellationToken)
+    public async Task<Series> QueriesOfAsync(string transport, Func<Task<FarolServer>> start, CancellationToken cancellationToken)
     {
         progress.WriteLine($"The symbol queries over {transport}...");
         var clock = Stopwatch.StartNew();

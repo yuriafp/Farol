@@ -55,11 +55,22 @@ internal sealed class ArgumentCheck : DelegatingMcpServerTool
         if (Problem(request.Params?.Arguments) is not { } problem)
         {
             // A task call becomes a task when the tool admits it, after its own checks.
-            return TaskCall.RunAsync(request.JsonRpcRequest, () => base.InvokeAsync(request, cancellationToken));
+            return TaskCall.RunAsync(request.JsonRpcRequest, () => DiagAsync(() => base.InvokeAsync(request, cancellationToken)));
         }
 
         ToolCallOutcome.Current?.Fail(ErrorCodes.InvalidArgument);
         return ValueTask.FromResult(new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = problem }] });
+    }
+
+    private async ValueTask<CallToolResult> DiagAsync(Func<ValueTask<CallToolResult>> call)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var pause = GC.GetTotalPauseDuration();
+        var (g0, g1, g2, allocated) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes());
+        var result = await call();
+        await Console.Error.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+            $"DIAG {ProtocolTool.Name} ms={clock.Elapsed.TotalMilliseconds:F1} pause={(GC.GetTotalPauseDuration() - pause).TotalMilliseconds:F1} gc={GC.CollectionCount(0) - g0}/{GC.CollectionCount(1) - g1}/{GC.CollectionCount(2) - g2} mb={(GC.GetTotalAllocatedBytes() - allocated) / 1048576.0:F1} threads={ThreadPool.ThreadCount} heap={GC.GetTotalMemory(false) / 1048576}"));
+        return result;
     }
 
     private string? Problem(IDictionary<string, JsonElement>? arguments)

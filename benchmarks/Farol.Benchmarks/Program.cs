@@ -38,52 +38,20 @@ Console.CancelKeyPress += (_, e) =>
 };
 
 Console.WriteLine($"{corpus.Name}: {size.Lines:N0} lines in {size.Files:N0} files; server log in {options.Output}");
-var clock = Stopwatch.StartNew();
-var server = await FarolServer.StartAsync(options.Host, options.Repository, corpus.Workspace, Path.Combine(options.Output, "server.log"), cancel.Token);
-var run = new BenchmarkRun(corpus, options.Repository, server, options.Rounds, Console.Out);
-string version;
-try
+// Spike: which part of a slow call over HTTP is a collection.
+var run = new BenchmarkRun(corpus, options.Repository, null!, options.Rounds, Console.Out);
+var step = 0;
+foreach (var name in Environment.GetEnvironmentVariable("SPIKE")!.Split(' '))
 {
-    await run.RunAsync(clock, cancel.Token);
-    version = server.Client.ServerInfo?.Version ?? "?";
-}
-finally
-{
-    await server.DisposeAsync();
-}
-
-// Stopped, its index on disk: new servers answer from it while they load.
-await run.MeasureStartupAsync(
-    attempt => FarolServer.StartAsync(options.Host, options.Repository, corpus.Workspace, Path.Combine(options.Output, $"server-start-{attempt}.log"), cancel.Token),
-    starts: 5,
-    cancel.Token);
-await run.MeasureFirstRenameAsync(
-    () => FarolServer.StartAsync(options.Host, options.Repository, corpus.Workspace, Path.Combine(options.Output, "server-first-rename.log"), cancel.Token),
-    cancel.Token);
-await run.MeasureHttpAsync(
-    () => FarolServer.StartAsync(options.Host, options.Repository, corpus.Workspace, Path.Combine(options.Output, "server-stdio-again.log"), cancel.Token),
-    () => FarolServer.StartHttpAsync(options.Host, options.Repository, corpus.Workspace, Path.Combine(options.Output, "server-http.log"), cancel.Token),
-    cancel.Token);
-
-var markdown = Report.Markdown(corpus, size, version, server, run);
-await File.WriteAllTextAsync(Path.Combine(options.Output, "report.md"), markdown);
-await File.WriteAllTextAsync(Path.Combine(options.Output, "results.json"), Report.Json(corpus, size, version, server, run));
-await File.WriteAllTextAsync(Path.Combine(options.Output, "load-status.txt"), run.LoadStatus);
-Console.WriteLine();
-Console.WriteLine(markdown);
-
-// In GitHub Actions, the report also becomes the job summary, and the results annotations anyone can read.
-if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary)
-{
-    await File.AppendAllTextAsync(summary, markdown + Environment.NewLine);
+    var parts = name.Split('+');
+    var log = Path.Combine(options.Output, $"{step++}-{name.Replace("+", "-", StringComparison.Ordinal)}.log");
+    Environment.SetEnvironmentVariable("DOTNET_gcConcurrent", parts.Contains("noconc") ? "0" : null);
+    Environment.SetEnvironmentVariable("DOTNET_GCgen0size", parts.Contains("gen0") ? "0x10000000" : null);
+    var series = await run.QueriesOfAsync(name, () => parts[0] == "http"
+        ? FarolServer.StartHttpAsync(options.Host, options.Repository, corpus.Workspace, log, cancel.Token)
+        : FarolServer.StartAsync(options.Host, options.Repository, corpus.Workspace, log, cancel.Token), cancel.Token);
+    Console.WriteLine($"SPIKE {name} p95 {series.P95:F1} [{string.Join(' ', series.Samples.Select(s => $"{s.Milliseconds:F0}"))}]");
 }
 
-if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
-{
-    foreach (var annotation in Report.Annotations(corpus, server, run))
-    {
-        Console.WriteLine(annotation);
-    }
-}
-
-return run.Passed ? 0 : 1;
+run.Failures.ForEach(Console.WriteLine);
+return 0;

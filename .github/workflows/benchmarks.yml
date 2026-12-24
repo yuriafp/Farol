@@ -15,13 +15,16 @@ permissions:
 
 jobs:
   benchmark:
-    name: ${{ matrix.corpus }}
+    name: ${{ matrix.spike }}
     runs-on: windows-2025
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        corpus: [umbraco, dnn-platform]
+        corpus: [umbraco]
+        spike: ['stdio http stdio http stdio http', 'stdio http+noconc stdio+noconc http+gen0 stdio+gen0 http']
+    env:
+      SPIKE: ${{ matrix.spike }}
     steps:
       - uses: actions/checkout@v7
 
@@ -44,13 +47,13 @@ jobs:
 
       # Fails when a target is missed or a call fails; the report becomes the job summary.
       - name: Benchmark
-        run: dotnet benchmarks/Farol.Benchmarks/bin/Release/net10.0/Farol.Benchmarks.dll --corpus benchmarks/corpora/${{ matrix.corpus }}.json --repo "${{ runner.temp }}/corpus" --out artifacts/benchmarks/${{ matrix.corpus }}
+        run: dotnet benchmarks/Farol.Benchmarks/bin/Release/net10.0/Farol.Benchmarks.dll --corpus benchmarks/corpora/${{ matrix.corpus }}.json --repo "${{ runner.temp }}/corpus" --rounds 10 --out artifacts/benchmarks/${{ matrix.corpus }}
 
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: benchmark-${{ matrix.corpus }}
+          name: spike-${{ strategy.job-index }}
           path: |
             artifacts/benchmarks/${{ matrix.corpus }}
             !artifacts/benchmarks/${{ matrix.corpus }}/http/token
