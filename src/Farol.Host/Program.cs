@@ -47,6 +47,7 @@ catch (StartupException ex)
     return 1;
 }
 
+HttpToken.ForgetEnvironment();
 Configure(builder).WithStdioServerTransport();
 await builder.Build().RunAsync();
 return 0;

@@ -555,7 +555,9 @@ internal static class TaskFilters
         foreach (var subscription in only is null ? registry.SubscriptionsOf(task) : [only])
         {
             var notification = task.ToExtensionJson(withOutcome: true);
-            var ended = (string?)notification["status"] != FarolTask.Working;
+
+            // A cancelled task may still be undoing its writes: its last state comes when its call has returned.
+            var ended = task.IsTerminal && task.Finished.IsCompleted;
             notification["_meta"] = new JsonObject { [SubscriptionIdMeta] = subscription.Id.DeepClone() };
             try
             {

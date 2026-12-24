@@ -19,10 +19,15 @@ internal static class HttpToken
         var path = PathIn(directory);
         try
         {
-            Directory.CreateDirectory(directory);
+            CreateDirectory(directory);
             if (!File.Exists(path))
             {
                 Create(path);
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                CheckOwner(path);
             }
 
             // A file restored from a backup or written by hand may be open to others.
@@ -34,6 +39,65 @@ internal static class HttpToken
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new StartupException($"Farol cannot keep its HTTP token in {path}: {ex.Message} Fix that, or set the token in Farol__HttpToken.");
+        }
+    }
+
+    /// <summary>
+    /// Takes a configured token out of the environment, however its variable was written: builds and tests inherit it, run
+    /// the repository's code, and have no use for it.
+    /// </summary>
+    public static void ForgetEnvironment()
+    {
+        foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().ToList())
+        {
+            var key = name.Replace("__", ":", StringComparison.Ordinal);
+            if (EnvironmentPrefixes.Any(p => key.Equals($"{p}{HostConfiguration.Section}:HttpToken", StringComparison.OrdinalIgnoreCase)))
+            {
+                Environment.SetEnvironmentVariable(name, null);
+            }
+        }
+    }
+
+    // What the host's configuration reads variables with.
+    private static readonly string[] EnvironmentPrefixes = ["", "DOTNET_", "ASPNETCORE_"];
+
+    /// <summary>The directory, open to the user only when Farol is the one to create it.</summary>
+    public static void CreateDirectory(string directory)
+    {
+        if (Directory.Exists(directory))
+        {
+            return;
+        }
+
+        if (Path.GetDirectoryName(directory) is { Length: > 0 } parent)
+        {
+            Directory.CreateDirectory(parent);
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            new DirectoryInfo(directory).Create(UserOnlyDirectory());
+        }
+        else
+        {
+            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    /// <summary>
+    /// Refuses a token file that another user put there first: its owner can always read it again. Elsewhere, only the
+    /// owner can change a file's mode, so <see cref="Protect"/> fails.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static void CheckOwner(string path)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var owner = (SecurityIdentifier?)new FileInfo(path).GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
+
+        // An elevated process may leave its files to the administrators.
+        if (owner != identity.User && owner != identity.Owner && owner?.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) != true)
+        {
+            throw new StartupException($"{path} belongs to another user, who could read the token. Delete it, or choose another Farol:HttpDirectory.");
         }
     }
 
@@ -81,6 +145,17 @@ internal static class HttpToken
         {
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static DirectorySecurity UserOnlyDirectory()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(
+            identity.User!, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        return security;
     }
 
     [SupportedOSPlatform("windows")]

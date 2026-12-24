@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 using ModelContextProtocol.AspNetCore;
 
 namespace Farol.Host.Http;
@@ -28,9 +29,7 @@ internal static class HttpHost
         var server = configure(builder);
         var options = HttpOptions.Read(builder.Configuration);
 
-        // Builds and tests inherit the environment, and have no use for the token.
-        Environment.SetEnvironmentVariable($"{HostConfiguration.Section}__HttpToken", null);
-
+        HttpToken.ForgetEnvironment();
         var sockets = LoopbackSockets.Bind(options.Port);
         var token = options.Token ?? HttpToken.ReadOrCreate(options.Directory);
         builder.WebHost.ConfigureKestrel(kestrel =>
@@ -43,9 +42,7 @@ internal static class HttpHost
         });
         builder.Services.Configure<SocketTransportOptions>(transport => transport.CreateBoundListenSocket = endpoint => sockets[endpoint]);
 
-        // Its request lines would show a token that a client wrongly put in the URL.
-        builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
-        builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.None);
+        builder.Services.PostConfigure<LoggerFilterOptions>(QuietRequests);
 
         // An open request does not keep a stopping server longer than this.
         builder.Services.Configure<HostOptions>(host => host.ShutdownTimeout = TimeSpan.FromSeconds(10));
@@ -93,6 +90,25 @@ internal static class HttpHost
         }
 
         await app.WaitForShutdownAsync();
+    }
+
+    /// <summary>
+    /// ASP.NET Core's request lines would show a token that a client wrongly put in the URL. No setting turns them on:
+    /// a rule for one provider, as Logging:Console:LogLevel gives, would otherwise win over these.
+    /// </summary>
+    private static void QuietRequests(LoggerFilterOptions filters)
+    {
+        const string AspNetCore = "Microsoft.AspNetCore";
+        foreach (var rule in filters.Rules.Where(r => r.CategoryName?.StartsWith(AspNetCore, StringComparison.OrdinalIgnoreCase) == true).ToList())
+        {
+            filters.Rules.Remove(rule);
+        }
+
+        foreach (var provider in new[] { null, typeof(ConsoleLoggerProvider).FullName })
+        {
+            filters.Rules.Add(new LoggerFilterRule(provider, AspNetCore, LogLevel.Warning, null));
+            filters.Rules.Add(new LoggerFilterRule(provider, $"{AspNetCore}.Hosting.Diagnostics", LogLevel.None, null));
+        }
     }
 }
 

@@ -211,9 +211,9 @@ internal static partial class Signals
 /// A bare MCP client over Streamable HTTP, in either protocol: one POST per request, whose stream it reads message by
 /// message. The SDK's client has no task types.
 /// </summary>
-internal sealed class RawHttpMcpClient(FarolHttpServer server, bool modern) : IDisposable
+internal sealed class RawHttpMcpClient(FarolHttpServer server, bool modern, string? token = null) : IDisposable
 {
-    private readonly HttpClient _http = server.Client();
+    private readonly HttpClient _http = server.Client(token);
     private string? _session;
     private int _nextId;
 

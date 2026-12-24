@@ -17,15 +17,20 @@ internal sealed class UrlFile : IDisposable
     public static UrlFile Write(string directory, int port, string url)
     {
         var path = Path.Combine(directory, string.Create(CultureInfo.InvariantCulture, $"{port}.url"));
+        var draft = $"{path}.{Guid.NewGuid():N}";
         try
         {
-            Directory.CreateDirectory(directory);
+            HttpToken.CreateDirectory(directory);
             RemoveStale(directory);
-            File.WriteAllText(path, string.Create(CultureInfo.InvariantCulture, $"{url}\n{Environment.ProcessId}\n"));
+
+            // Whole at once: whoever waits for the file reads it as soon as it is there.
+            File.WriteAllText(draft, string.Create(CultureInfo.InvariantCulture, $"{url}\n{Environment.ProcessId}\n"));
+            File.Move(draft, path, overwrite: true);
             return new UrlFile(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            TryDelete(draft);
             throw new StartupException($"Farol cannot write {path}: {ex.Message}");
         }
     }

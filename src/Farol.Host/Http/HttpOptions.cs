@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.CommandLine;
 
 namespace Farol.Host.Http;
 
@@ -55,6 +56,12 @@ internal sealed record HttpOptions(int Port, string? Token, string Directory)
         var token = configuration[$"{HostConfiguration.Section}:HttpToken"];
         if (token is not null)
         {
+            if (configuration is IConfigurationRoot root
+                && root.Providers.OfType<CommandLineConfigurationProvider>().Any(p => p.TryGet($"{HostConfiguration.Section}:HttpToken", out _)))
+            {
+                throw new StartupException("Farol:HttpToken was given on the command line, which other users of this machine can read. Set Farol__HttpToken in the environment instead, or let Farol generate the token.");
+            }
+
             Check(token, "Farol:HttpToken");
         }
 

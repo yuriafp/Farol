@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -9,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Farol.Testing;
+using Farol.Tools.Tests.Tasks;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -139,6 +141,7 @@ public sealed class HttpTransportTests(ModernCopyFixture fixture) : IClassFixtur
             ("Kestrel:Endpoints:Any", new() { ["Kestrel__Endpoints__Any__Url"] = "http://*:5000" }, http),
             ("at least 32", new() { ["Farol__HttpToken"] = "short-secret" }, http),
             ("a space", new() { ["Farol__HttpToken"] = $"{OwnToken} {OwnToken}" }, http),
+            ("on the command line", null, [.. http, "--Farol:HttpToken", OwnToken]),
             ("0 to 65535", null, [.. http, "--http-port", "70000"]),
             ("stdio or http", null, [.. http, "--Farol:Transport", "https"]),
         ];
@@ -176,7 +179,14 @@ public sealed class HttpTransportTests(ModernCopyFixture fixture) : IClassFixtur
     {
         using var directory = new TempDirectory();
         var http = directory.PathOf("http");
-        var verbose = new Dictionary<string, string> { ["Logging__LogLevel__Default"] = "Trace", ["Logging__LogLevel__Microsoft"] = "Trace", ["Logging__LogLevel__Microsoft.AspNetCore"] = "Trace" };
+        var verbose = new Dictionary<string, string>
+        {
+            ["Logging__LogLevel__Default"] = "Trace",
+            ["Logging__LogLevel__Microsoft"] = "Trace",
+            ["Logging__LogLevel__Microsoft.AspNetCore"] = "Trace",
+            ["Logging__Console__LogLevel__Default"] = "Trace",
+            ["Logging__Console__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics"] = "Trace",
+        };
         string token;
         await using (var first = await FarolHttpServer.StartAsync(fixture.Copy.Root, http, Ct, verbose))
         {
@@ -241,6 +251,33 @@ public sealed class HttpTransportTests(ModernCopyFixture fixture) : IClassFixtur
         Assert.DoesNotContain(OwnToken, server.Log, StringComparison.Ordinal);
     }
 
+    /// <summary>A build runs the repository's code: it must not find the token, however its variable was written.</summary>
+    [Theory]
+    [InlineData("Farol__HttpToken")]
+    [InlineData("FAROL__HTTPTOKEN")]
+    [InlineData("DOTNET_Farol__HttpToken")]
+    public async Task AC146_a_build_does_not_inherit_the_configured_token(string variable)
+    {
+        using var directory = new TempDirectory();
+        using var copy = FixtureCopy.Create(TestPaths.ModernDirectory);
+        await FixtureRestore.EnsureRestoredAsync(copy.PathOf("Modern.slnx"), Ct);
+        var seen = directory.PathOf("seen.txt");
+        await File.WriteAllTextAsync(copy.PathOf("src", "Modern.Core", "Directory.Build.targets"), $"""
+            <Project>
+              <Target Name="TellEnvironment" AfterTargets="Build">
+                <WriteLinesToFile File="{seen}" Lines="control=$(FAROL_TEST_CONTROL) token=$({variable})" Overwrite="true" />
+              </Target>
+            </Project>
+            """, Ct);
+        await using var server = await FarolHttpServer.StartAsync(copy.Root, directory.PathOf("http"), Ct,
+            new Dictionary<string, string> { [variable] = OwnToken, ["FAROL_TEST_CONTROL"] = "inherited" });
+        using var client = new RawHttpMcpClient(server, modern: true, OwnToken);
+
+        await client.ResultAsync("tools/call", RawMcpClient.Call("dotnet_build", new JsonObject { ["project"] = "Modern.Core" }), Ct, declaresTasks: false);
+
+        Assert.Equal("control=inherited token=", (await File.ReadAllTextAsync(seen, Ct)).Trim());
+    }
+
     [Fact]
     public async Task AC147_the_url_file_lives_as_long_as_its_server()
     {
@@ -264,7 +301,13 @@ public sealed class HttpTransportTests(ModernCopyFixture fixture) : IClassFixtur
         using var client = new RawHttpMcpClient(stopped, modern: false);
         await client.InitializeAsync(Ct);
         using var stream = await client.ListenAsync(Ct);
+        using var modern = new RawHttpMcpClient(stopped, modern: true);
+        using var listen = await modern.OpenAsync(
+            "subscriptions/listen", new JsonObject { ["notifications"] = new JsonObject { ["taskIds"] = new JsonArray("0123456789abcdef0123456789abcdef") } }, Ct);
+        await listen.NextAsync(Ct);
+        var clock = Stopwatch.StartNew();
         Assert.SkipUnless(await stopped.StopAsync(Ct), "This run has no console to stop the server from.");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"The open streams held the server {clock.Elapsed}.");
         Assert.False(File.Exists(stopped.UrlFile), stopped.Log);
     }
 }

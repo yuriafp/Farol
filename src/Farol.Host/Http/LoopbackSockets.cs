@@ -83,6 +83,9 @@ internal sealed class LoopbackSockets
 
             var endpoint = new IPEndPoint(address, port);
             socket.Bind(endpoint);
+
+            // Listening at once: Linux lets two sockets that only bound share a port, and a second server would fail later.
+            socket.Listen();
             return socket;
         }
         catch (SocketException ex) when (ex.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)

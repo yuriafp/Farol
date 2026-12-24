@@ -109,7 +109,7 @@ public sealed class HttpTaskTests
     {
         using var copy = FixtureCopy.Create(TestPaths.ModernDirectory);
         using var directory = new TempDirectory();
-        await using var server = await StartAsync(copy, directory, "0", directory.PathOf("usage"));
+        await using var server = await StartAsync(copy, directory, "0", directory.PathOf("usage"), "--Farol:TaskRetentionMinutes", "1");
         using var client = new RawHttpMcpClient(server, modern: true);
         List<RawStream> open = [];
         try
@@ -133,6 +133,9 @@ public sealed class HttpTaskTests
             var secondOldest = open[1].AnswerAsync(Ct);
             await Task.Delay(1000, Ct);
             Assert.False(secondOldest.IsCompleted, "a second listen ended");
+
+            // With nothing to follow, a listen ends by itself after the time an ended task is kept: a minute here.
+            Assert.Equal("complete", (string?)(await secondOldest.WaitAsync(TimeSpan.FromSeconds(80), Ct))["result"]?["resultType"]);
         }
         finally
         {
@@ -150,9 +153,9 @@ public sealed class HttpTaskTests
         return listen;
     }
 
-    private static Task<FarolHttpServer> StartAsync(FixtureCopy copy, TempDirectory directory, string taskAfter, string log) =>
+    private static Task<FarolHttpServer> StartAsync(FixtureCopy copy, TempDirectory directory, string taskAfter, string log, params string[] more) =>
         FarolHttpServer.StartAsync(copy.Root, directory.PathOf("http"), Ct, null,
-            "--Farol:TaskAfterSeconds", taskAfter, "--usage-log", "true", "--Farol:UsageLogDirectory", log);
+            ["--Farol:TaskAfterSeconds", taskAfter, "--usage-log", "true", "--Farol:UsageLogDirectory", log, .. more]);
 
     private static JsonObject Id(string task) => new() { ["taskId"] = task };
 
