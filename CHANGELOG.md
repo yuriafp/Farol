@@ -5,7 +5,7 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
-## [0.7.0] - 2026-12-23
+## [0.7.0] - 2026-12-24
 
 The second release of [spec 006](docs/specs/006-phase-6.md): four more refactorings, and four steps of a modernization
 done by a tool: target frameworks, `appsettings.json`, package versions and obsolete APIs.
