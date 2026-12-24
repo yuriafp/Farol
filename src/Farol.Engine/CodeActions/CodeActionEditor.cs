@@ -15,10 +15,18 @@ namespace Farol.Engine.CodeActions;
 /// <see cref="ProjectFileUpdated"/> says the same change set edits the project file to match, so a classic project may
 /// gain or lose it (a rename that moves a file).
 /// </summary>
-public sealed record FileEdit(string FilePath, string? OldText, string? NewText, Encoding Encoding, string Project, bool InSdkStyleProject, bool ProjectFileUpdated = false);
+public sealed record FileEdit(string FilePath, string? OldText, string? NewText, Encoding Encoding, string Project, bool InSdkStyleProject, bool ProjectFileUpdated = false)
+{
+    /// <summary>The texts to show in a diff instead of the real ones, when the file holds values that must not be shown.</summary>
+    public (string? Old, string? New)? Shown { get; init; }
+}
 
 /// <summary>What an action would do: source file edits, plus the changes Farol does not apply (references, projects).</summary>
-public sealed record CodeActionChanges(IReadOnlyList<FileEdit> Files, IReadOnlyList<string> NotApplied);
+public sealed record CodeActionChanges(IReadOnlyList<FileEdit> Files, IReadOnlyList<string> NotApplied)
+{
+    /// <summary>Files the change was computed from but does not write: an apply is refused when one changed since the preview.</summary>
+    public IReadOnlyList<string> Inputs { get; init; } = [];
+}
 
 /// <summary>Turns a code action into file edits (for a diff) and writes them safely (for apply).</summary>
 public static partial class CodeActionEditor
@@ -214,6 +222,13 @@ public static partial class CodeActionEditor
         if (DominantLineBreak(oldText) is not { } lineBreak)
         {
             return oldText.WithChanges(changes).ToString();
+        }
+
+        // A file with one kind of line break keeps it throughout. Changes are not converted one by one here, as one can
+        // hold half of a CR LF, which would become a break of its own.
+        if (LineBreak().Matches(oldText.ToString()).All(m => m.Value == lineBreak))
+        {
+            return LineBreak().Replace(oldText.WithChanges(changes).ToString(), lineBreak);
         }
 
         return oldText.WithChanges(changes.Select(c => new TextChange(c.Span, LineBreak().Replace(c.NewText ?? string.Empty, lineBreak)))).ToString();

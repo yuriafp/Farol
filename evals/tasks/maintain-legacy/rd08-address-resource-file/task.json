@@ -1,0 +1,13 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_introduce",
+  "maxTurns": 60,
+  "timeoutMinutes": 30,
+  "checks": [
+    {"type": "file", "name": "one local holds the path", "path": "DNN Platform/Library/UI/UserControls/Address.cs", "patterns": ["(?:var|string)\\s+resourceFile\\s*=\\s*Localization\\.GetResourceFile\\(\\s*this\\s*,\\s*MyFileName\\s*\\)\\s*;"]},
+    {"type": "file", "name": "the seven messages use it", "path": "DNN Platform/Library/UI/UserControls/Address.cs", "patterns": ["\"StreetRequired\"\\s*,\\s*resourceFile\\s*\\)", "\"CityRequired\"\\s*,\\s*resourceFile\\s*\\)", "\"CountryRequired\"\\s*,\\s*resourceFile\\s*\\)", "\"PostalRequired\"\\s*,\\s*resourceFile\\s*\\)", "\"TelephoneRequired\"\\s*,\\s*resourceFile\\s*\\)", "\"CellRequired\"\\s*,\\s*resourceFile\\s*\\)", "\"FaxRequired\"\\s*,\\s*resourceFile\\s*\\)"]},
+    {"type": "file", "name": "Localize stays as it is", "path": "DNN Platform/Library/UI/UserControls/Address.cs", "patterns": ["\"StateRequired\"\\s*,\\s*Localization\\.GetResourceFile\\(\\s*this\\s*,\\s*MyFileName\\s*\\)", "\"ProvinceRequired\"\\s*,\\s*Localization\\.GetResourceFile\\(\\s*this\\s*,\\s*MyFileName\\s*\\)", "\"RegionRequired\"\\s*,\\s*Localization\\.GetResourceFile\\(\\s*this\\s*,\\s*MyFileName\\s*\\)", "\"plState\"\\s*,\\s*Localization\\.GetResourceFile\\(\\s*this\\s*,\\s*MyFileName\\s*\\)", "\"plZip\"\\s*,\\s*Localization\\.GetResourceFile\\(\\s*this\\s*,\\s*MyFileName\\s*\\)", "\"plProvince\"\\s*,\\s*Localization\\.GetResourceFile\\(\\s*this\\s*,\\s*MyFileName\\s*\\)", "\"plRegion\"\\s*,\\s*Localization\\.GetResourceFile\\(\\s*this\\s*,\\s*MyFileName\\s*\\)", "\"plPostal\"\\s*,\\s*Localization\\.GetResourceFile\\(\\s*this\\s*,\\s*MyFileName\\s*\\)"]},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

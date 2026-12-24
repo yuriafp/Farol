@@ -62,4 +62,11 @@ public sealed class UnifiedDiffTests
             "--- a/a.vb\n+++ b/a.vb\n@@ -1,2 +1,3 @@\n Line1\n-Line2\n\\ No newline at end of file\n+Line2\n+Line3\n\\ No newline at end of file",
             diff);
     }
+
+    [Theory]
+    [InlineData("{\n    a\n\n    b\n}\n", "{\n\n    b\n}\n", "{\n    b\n}\n")]
+    [InlineData("{\n    a\n\n    b\n\n    c\n}\n", "{\n    a\n\n\n    c\n}\n", "{\n    a\n\n    c\n}\n")]
+    [InlineData("a\n\n\nb\nc\n", "a\n\n\nb\nd\n", "a\n\n\nb\nd\n")]
+    public void Blank_lines_a_removed_member_leaves_go_and_the_others_stay(string before, string after, string expected) =>
+        Assert.Equal(expected, UnifiedDiff.WithoutExtraBlankLines(before, after, keepTrailing: true));
 }

@@ -652,6 +652,59 @@
   - `dotnet_rename` no longer plans to move a generated file named after the type.
   - Left: a new declaration that clashes with generated code is not looked for by a check of the changed files, and a
     name nothing declares costs a compile of every project that has a generator.
+- 2026-12-22 — **Slice 9, the nine tasks.** I tried each tool on the corpora before writing its task, and built the
+  result with the repository's own build. The builds found what the unit tests had not:
+  - `dotnet_introduce` lost the indentation, and a comment, of an expression that starts its line. Each use now gets
+    back what stood around the expression.
+  - With `allOccurrences`, Roslyn replaces the occurrences of the innermost block only. In DNN's
+    `CollectionEditorInfoAdapter` that was 1 of 9, and the answer said "every". It now says how many of the member's
+    occurrences were replaced.
+  - A new file had no license header and its usings above the namespace. DNN's build refuses both (StyleCop), which
+    `dotnet_check` does not see without `analyzers=true`. New files now follow the file the type comes from, in
+    `dotnet_move_type` too.
+  - `dotnet_upgrade_package` told me to remove the imports of MSTest.TestAdapter, whose props moved from `build/net45`
+    to one folder for each of several frameworks. It now takes the one NuGet would.
+  - `dotnet_config_inspect` shows an appsettings.json, and did not say that `dotnet_appsettings` writes it.
+- 2026-12-22 — **Slice 9, choices for the tasks.**
+  - The retarget runs on the modern fixture, not on DNN's `DotNetNuke.ContentSecurityPolicy`. With net10.0, NuGet audits
+    that project's transitive packages, and an advisory published since the corpus was pinned fails its restore.
+  - The appsettings task says that a connection string with a password goes in as an empty string, which is what the
+    tool does. `lg05` lets the agent keep the server's name, and the tool does not.
+  - There is no calibration or selection. AC-141 asks whether each tool is chosen, so each has its one task.
+- 2026-12-22 — **Review 18 (Sonnet), of slice 9's fixes and tasks.** Held and fixed: the blank line below a header was
+  lost; a comment about the first using was taken for a header; a header was written twice in a file with no namespace;
+  the note on `allOccurrences` claimed more than it knew. In the tasks, also changed:
+  - `md09` compiles after the one-line change, so it asks for nothing hard. eShop's `EventBus` to `netstandard2.1` does
+    break (language version, System.Text.Json, a trimming attribute) and takes its place, as `em06`.
+  - `dg06` checks that `TripleDESCryptoServiceProvider` and every `nameof` stay. `ru07` and `rd10` check the namespace,
+    and `rd08` the `pl*` lines of `Localize`.
+- 2026-12-22 — **A Roslyn defect the eShop retarget showed.** Farol listed 160 errors for net10.0 that the build does not
+  have. A Roslyn workspace shares the tree of a file that two target frameworks compile, and compares their symbols but
+  not their language versions, so `record` was read as C# 8 in both. The loaders now give such projects their own trees.
+- 2026-12-23 — **Review 19 (Sonnet), of what 0.7.0 says about itself.** Held and fixed:
+  - The server's instructions promised that every refactoring changes every C#, VB and markup use; only rename, change
+    signature and move do. They had also grown to 2,466 characters, and Claude Code before 2.1.296 reads 2,048. They are
+    now 1,931. The eval round of this slice ran with the longer text.
+  - `dotnet_upgrade_package` said a package has no `build/<framework>/X.props` when only its `build/X.props`, for any
+    framework, applies.
+  - The changelog left out the new masking of `dotnet_config_inspect`; five tools run as tasks, not four; the
+    maintain-legacy skill did not name `dotnet_upgrade_package`; nine wiki pages were behind.
+- 2026-12-23 — **AC-141 is half met, and 0.7.0 ships.** The [round](../../evals/results/2026-12-23-new-tools-haiku.md) has
+  the same success in both arms (27 of 27), but the agent chooses three of the nine tasks' tools (`dotnet_appsettings`,
+  `dotnet_upgrade_package`, `dotnet_extract_interface`). On the other six it edits by hand, and gets it right. I keep the
+  criterion as written and record the miss: spec 005 shipped with one too, and the tools are for people who ask for them
+  and for larger changes as well.
+- 2026-12-23 — **Slice 9, an intermittent failure on Linux.** About one full suite in 16 failed on Linux, in different
+  tests. The harness now shows the server's exception: `SqlException: database table is locked`, from Roslyn's own cache
+  on disk. Outside Windows, Roslyn collects what it will write for every solution of the process in one shared
+  in-memory database, so two open solutions lock each other out, and the write throws out of the search that made it.
+  1. Outside Windows, only the first solution of the process gets that cache. The others work without it.
+  2. Windows keeps Roslyn's behavior: each solution has its own database there, and I never saw the failure on it.
+  3. I first turned the cache off everywhere. Timings on Umbraco, on a busy machine, had the first rename of a second
+     session at 29 and 46 s with the cache and 47 and 103 s without. They are too noisy for a figure, and enough not to
+     pay that on Windows, where nothing is broken.
+  4. The review (Sonnet) found that my first test passed without the fix, and that a failure to replace the storage
+     would have taken the three dialog refactorings with it. Both are fixed.
 
 ## Problem
 

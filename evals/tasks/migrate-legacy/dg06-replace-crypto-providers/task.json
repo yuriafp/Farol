@@ -1,0 +1,28 @@
+{
+  "job": "migrate-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_replace_api",
+  "maxTurns": 70,
+  "timeoutMinutes": 35,
+  "checks": [
+    {"type": "file", "name": "MembershipPasswordController.cs creates them with Create()", "path": "DNN Platform/Library/Entities/Users/Membership/MembershipPasswordController.cs", "patterns": ["\\bRandomNumberGenerator\\.Create\\(\\s*\\)"]},
+    {"type": "file", "name": "MembershipPasswordController.cs has no constructor call left", "path": "DNN Platform/Library/Entities/Users/Membership/MembershipPasswordController.cs", "patterns": ["new\\s+(?:\\w+\\.)*(?:RNG|Aes|MD5|SHA256|DES)CryptoServiceProvider\\b"], "match": "none"},
+    {"type": "file", "name": "FIPSCompliant.cs creates them with Create()", "path": "DNN Platform/Library/Security/FIPSCompliant.cs", "patterns": ["(?:\\bAes\\.Create\\(\\s*\\)[\\s\\S]*){2}"]},
+    {"type": "file", "name": "FIPSCompliant.cs has no constructor call left", "path": "DNN Platform/Library/Security/FIPSCompliant.cs", "patterns": ["new\\s+(?:\\w+\\.)*(?:RNG|Aes|MD5|SHA256|DES)CryptoServiceProvider\\b"], "match": "none"},
+    {"type": "file", "name": "PortalSecurity.cs creates them with Create()", "path": "DNN Platform/Library/Security/PortalSecurity.cs", "patterns": ["\\bRandomNumberGenerator\\.Create\\(\\s*\\)"]},
+    {"type": "file", "name": "PortalSecurity.cs has no constructor call left", "path": "DNN Platform/Library/Security/PortalSecurity.cs", "patterns": ["new\\s+(?:\\w+\\.)*(?:RNG|Aes|MD5|SHA256|DES)CryptoServiceProvider\\b"], "match": "none"},
+    {"type": "file", "name": "GoogleAnalyticsController.cs creates them with Create()", "path": "DNN Platform/Library/Services/Analytics/GoogleAnalyticsController.cs", "patterns": ["\\bMD5\\.Create\\(\\s*\\)"]},
+    {"type": "file", "name": "GoogleAnalyticsController.cs has no constructor call left", "path": "DNN Platform/Library/Services/Analytics/GoogleAnalyticsController.cs", "patterns": ["new\\s+(?:\\w+\\.)*(?:RNG|Aes|MD5|SHA256|DES)CryptoServiceProvider\\b"], "match": "none"},
+    {"type": "file", "name": "FBCachingProvider.cs creates them with Create()", "path": "DNN Platform/Library/Services/Cache/FBCachingProvider.cs", "patterns": ["\\bSHA256\\.Create\\(\\s*\\)"]},
+    {"type": "file", "name": "FBCachingProvider.cs has no constructor call left", "path": "DNN Platform/Library/Services/Cache/FBCachingProvider.cs", "patterns": ["new\\s+(?:\\w+\\.)*(?:RNG|Aes|MD5|SHA256|DES)CryptoServiceProvider\\b"], "match": "none"},
+    {"type": "file", "name": "CryptographyProvider.cs creates them with Create()", "path": "DNN Platform/Library/Services/Cryptography/CryptographyProvider.cs", "patterns": ["\\bDES\\.Create\\(\\s*\\)", "\\bMD5\\.Create\\(\\s*\\)", "nameof\\(DESCryptoServiceProvider\\)\\s*=>\\s*(?:\\w+\\.)*DES\\.Create", "nameof\\(MD5CryptoServiceProvider\\)\\s*=>\\s*(?:\\w+\\.)*MD5\\.Create", "EncryptParameterAlgorithmName\\s*=>\\s*nameof\\(DESCryptoServiceProvider\\)"]},
+    {"type": "file", "name": "CryptographyProvider.cs has no constructor call left", "path": "DNN Platform/Library/Services/Cryptography/CryptographyProvider.cs", "patterns": ["new\\s+(?:\\w+\\.)*(?:RNG|Aes|MD5|SHA256|DES)CryptoServiceProvider\\b"], "match": "none"},
+    {"type": "file", "name": "FileProvider.cs creates them with Create()", "path": "DNN Platform/Library/Services/ModuleCache/FileProvider.cs", "patterns": ["\\bSHA256\\.Create\\(\\s*\\)"]},
+    {"type": "file", "name": "FileProvider.cs has no constructor call left", "path": "DNN Platform/Library/Services/ModuleCache/FileProvider.cs", "patterns": ["new\\s+(?:\\w+\\.)*(?:RNG|Aes|MD5|SHA256|DES)CryptoServiceProvider\\b"], "match": "none"},
+    {"type": "file", "name": "OutputCachingProvider.cs creates them with Create()", "path": "DNN Platform/Library/Services/OutputCache/OutputCachingProvider.cs", "patterns": ["\\bSHA256\\.Create\\(\\s*\\)"]},
+    {"type": "file", "name": "OutputCachingProvider.cs has no constructor call left", "path": "DNN Platform/Library/Services/OutputCache/OutputCachingProvider.cs", "patterns": ["new\\s+(?:\\w+\\.)*(?:RNG|Aes|MD5|SHA256|DES)CryptoServiceProvider\\b"], "match": "none"},
+    {"type": "file", "name": "TripleDES and the stored names stay", "path": "DNN Platform/Library/Services/Cryptography/CryptographyProvider.cs", "patterns": ["new\\s+TripleDESCryptoServiceProvider\\b", "case\\s+nameof\\(TripleDESCryptoServiceProvider\\)", "EncryptStringHashAlgorithmName\\s*=>\\s*nameof\\(MD5CryptoServiceProvider\\)", "EncryptStringSymmetricAlgorithmName\\s*=>\\s*nameof\\(TripleDESCryptoServiceProvider\\)"]},
+    {"type": "file", "name": "the core provider's stored names stay", "path": "DNN Platform/Library/Services/Cryptography/CoreCryptographyProvider.cs", "patterns": ["EncryptStringHashAlgorithmName\\s*=>\\s*nameof\\(MD5CryptoServiceProvider\\)", "EncryptStringSymmetricAlgorithmName\\s*=>\\s*nameof\\(TripleDESCryptoServiceProvider\\)"]},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

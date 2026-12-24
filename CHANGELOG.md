@@ -5,8 +5,46 @@ All notable changes to Farol are recorded in this file. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
+The second release of [spec 006](docs/specs/006-phase-6.md): four more refactorings, and four steps of a modernization
+done by a tool: target frameworks, `appsettings.json`, package versions and obsolete APIs.
+
+### Added
+
+- Four refactoring tools, each with a preview, `apply=true` and a check of what changed:
+  - `dotnet_inline_method` puts a method's body in the place of its calls and removes it, or inlines one call;
+  - `dotnet_introduce` turns an expression, given as `text`, into a local variable or a parameter; with `overload=true`
+    the old signature stays as an overload;
+  - `dotnet_extract_interface` writes an interface with a type's public instance members to a new file, and implements it;
+  - `dotnet_pull_members_up` moves members to a base class or interface, or to a new base class (C# only).
+- `dotnet_convert_project` takes `kind=target`: it sets the target frameworks of an SDK-style project, restores, reloads,
+  and lists the new errors by framework.
+- `dotnet_appsettings` writes `appsettings.json` from a `web.config` or `app.config`, and `appsettings.<Name>.json` from
+  its transforms. A value it takes for a secret is left empty and listed for user secrets. The config file never changes.
+- `dotnet_upgrade_package` changes a package's version where it is set (`PackageReference`, `Directory.Packages.props`, or
+  `packages.config` with the project's paths and the binding redirects), and lists the new errors and the API the code
+  uses that changed. It runs as an MCP task too.
+- `dotnet_replace_api` replaces uses of obsolete .NET APIs whose replacement is direct, from a catalog that starts with the
+  cryptography classes of SYSLIB0021 and SYSLIB0023, and lists the uses it leaves.
+
+### Changed
+
+- A new file that `dotnet_move_type` writes takes the style of the file the type comes from: the comment at its top (with
+  the file's name changed, where it has it), usings inside the namespace, and blank lines between groups of usings.
+- `dotnet_legacy_inventory` and `dotnet_portability` mark the uses `dotnet_replace_api` can replace, the migration plan's
+  tasks name the tool that does each, and the `upgrade_package` prompt uses `dotnet_upgrade_package`.
+- The instructions the server sends are shorter and name the new tools.
+
 ### Fixed
 
+- `dotnet_config_inspect` masks more secrets: the user and password in a URL, a `sig=` in a query string, and `Bearer` and
+  `Basic` values. An error about malformed XML gives the position and no longer quotes the file.
+- On Linux and macOS, a server with more than one solution open no longer fails a call now and then with "An error
+  occurred" ("database table is locked"). Roslyn's caches of the solutions shared one in-memory database there; now
+  only the first solution keeps such a cache.
+- A file that several target frameworks or projects compile is read in each one's C# or VB version. Roslyn's workspace
+  shared one reading of it, so code only one version accepts gave false errors in the other, or hid real ones.
 - `dotnet_change_signature` takes a whole `<param>` element as `doc` too, instead of nesting it in the one it writes.
 
 ## [0.6.0] - 2026-12-22
@@ -367,7 +405,8 @@ The first alpha.
 - A Claude Code plugin: the server, a hook that checks every `.cs` and `.vb` edit, and a .NET Framework modernization
   skill.
 
-[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/yuriafp/Farol/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/yuriafp/Farol/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/yuriafp/Farol/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yuriafp/Farol/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yuriafp/Farol/compare/v0.3.0...v0.4.0

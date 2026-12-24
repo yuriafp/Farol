@@ -54,7 +54,8 @@ public static class CodeActionFinder
         if (diagnosticId is null)
         {
             var span = column is { } c ? new TextSpan(lineSpan.Start + Math.Clamp(c - 1, 0, lineSpan.Length), 0) : Trimmed(text, lineSpan);
-            foreach (var provider in CodeActionProviders.RefactoringsFor(document.Project.Language))
+            // Roslyn's pull-up has no check of what the members then mean: dotnet_pull_members_up is the one to use.
+            foreach (var provider in CodeActionProviders.RefactoringsFor(document.Project.Language).Where(p => !p.GetType().Name.Contains("PullMemberUp", StringComparison.Ordinal)))
             {
                 var actions = new List<CodeAction>();
                 if (await TryAsync(() => provider.ComputeRefactoringsAsync(new CodeRefactoringContext(document, span, actions.Add, cancellationToken)), cancellationToken))

@@ -26,6 +26,12 @@ public sealed record TextSelectionHints(string Empty, string NoMatch, string Sev
         "Pass startLine with the line of the occurrence you mean.",
         "Pass a longer text that occurs once on that line, or line and column.");
 
+    public static TextSelectionHints Introduce { get; } = new(
+        "Pass the expression as the file writes it.",
+        "Copy the expression as the file writes it (whitespace may differ).",
+        "Pass startLine with the line of the occurrence you mean.",
+        "Pass a longer expression that occurs once on that line, or change the code by hand.");
+
     public static TextSelectionHints Symbol { get; } = new(
         "Pass path:text with the code as the file writes it, or path:line.",
         "Copy the code as the file writes it (whitespace may differ), or pass path:line.",
@@ -42,8 +48,8 @@ public static class TextSelection
 {
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(2);
 
-    /// <summary>The span of <paramref name="text"/> in <paramref name="source"/>: the only occurrence, or the one that starts on <paramref name="startLine"/>.</summary>
-    public static TextSpan Find(SourceText source, string text, int? startLine, string language, string displayPath, TextSelectionHints? hints = null)
+    /// <summary>The span of <paramref name="text"/> in <paramref name="source"/>: the only occurrence, or the one that starts on <paramref name="startLine"/>. With <paramref name="sameMember"/>, the first of several in one member.</summary>
+    public static TextSpan Find(SourceText source, string text, int? startLine, string language, string displayPath, TextSelectionHints? hints = null, Func<int, object?>? sameMember = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         hints ??= TextSelectionHints.Extract;
@@ -62,6 +68,16 @@ public static class TextSelection
                 ErrorCodes.InvalidArgument,
                 $"The text matches nothing in {displayPath}.{Closest(source, wanted)}",
                 hints.NoMatch);
+        }
+
+        // When every occurrence in a member is meant, the first one stands for them.
+        if (sameMember is not null)
+        {
+            var candidates = matches.Where(m => startLine is not { } at || source.Lines.GetLineFromPosition(m.Index).LineNumber + 1 == at).ToList();
+            if (candidates.Count > 0 && candidates.Select(m => sameMember(m.Index)).Distinct().Count() == 1)
+            {
+                return new TextSpan(candidates[0].Index, candidates[0].Length);
+            }
         }
 
         int LineOf(Match m) => source.Lines.GetLineFromPosition(m.Index).LineNumber + 1;

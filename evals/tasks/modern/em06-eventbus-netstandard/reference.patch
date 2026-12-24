@@ -1,0 +1,56 @@
+diff --git a/Directory.Packages.props b/Directory.Packages.props
+index 96c96bd..b7fc51f 100644
+--- a/Directory.Packages.props
++++ b/Directory.Packages.props
+@@ -46,6 +46,7 @@
+     <PackageVersion Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
+     <!-- Version together with runtime -->
+     <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.12" />
++    <PackageVersion Include="System.Text.Json" Version="10.0.12" />
+     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.12" />
+     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
+     <!-- dotnet/extensions packages -->
+diff --git a/src/EventBus/EventBus.csproj b/src/EventBus/EventBus.csproj
+index b3a006b..e452a4e 100644
+--- a/src/EventBus/EventBus.csproj
++++ b/src/EventBus/EventBus.csproj
+@@ -1,13 +1,19 @@
+ ﻿<Project Sdk="Microsoft.NET.Sdk">
+ 
+   <PropertyGroup>
+-    <TargetFramework>net10.0</TargetFramework>
++    <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
+     <RootNamespace>eShop.EventBus</RootNamespace>
+-    <IsAotCompatible>true</IsAotCompatible>
++    <LangVersion>latest</LangVersion>
++    <IsAotCompatible Condition="'$(TargetFramework)' == 'net10.0'">true</IsAotCompatible>
+   </PropertyGroup>
+ 
+   <ItemGroup>
+     <PackageReference Include="Microsoft.Extensions.Options" />
+   </ItemGroup>
+ 
++  <!-- .NET Standard has no built-in System.Text.Json; .NET 10 does. -->
++  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.1'">
++    <PackageReference Include="System.Text.Json" />
++  </ItemGroup>
++
+ </Project>
+\ No newline at end of file
+diff --git a/src/EventBus/Extensions/EventBusBuilderExtensions.cs b/src/EventBus/Extensions/EventBusBuilderExtensions.cs
+index 5fea83f..9e8f453 100644
+--- a/src/EventBus/Extensions/EventBusBuilderExtensions.cs
++++ b/src/EventBus/Extensions/EventBusBuilderExtensions.cs
+@@ -17,7 +17,11 @@ public static class EventBusBuilderExtensions
+         return eventBusBuilder;
+     }
+ 
+-    public static IEventBusBuilder AddSubscription<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TH>(this IEventBusBuilder eventBusBuilder)
++    public static IEventBusBuilder AddSubscription<T,
++#if NET
++        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
++#endif
++        TH>(this IEventBusBuilder eventBusBuilder)
+         where T : IntegrationEvent
+         where TH : class, IIntegrationEventHandler<T>
+     {

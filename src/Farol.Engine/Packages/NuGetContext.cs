@@ -87,6 +87,23 @@ public sealed class NuGetContext
         return null;
     }
 
+    /// <summary>The versions of a package in the global packages folder, the fallback folders and the packages.config folder.</summary>
+    public IReadOnlyList<NuGetVersion> InstalledVersions(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        var versions = FallbackFolders.Prepend(GlobalPackagesFolder)
+            .Select(root => new VersionFolderPathResolver(root).GetVersionListPath(id)).Where(System.IO.Directory.Exists)
+            .SelectMany(System.IO.Directory.EnumerateDirectories)
+            .Select(d => NuGetVersion.TryParse(Path.GetFileName(d), out var version) ? version : null).OfType<NuGetVersion>()
+            .Where(v => FindInstalled(id, v) is not null);
+        var repository = RepositoryPath ?? Path.Combine(Directory, "packages");
+        var classic = System.IO.Directory.Exists(repository)
+            ? System.IO.Directory.EnumerateDirectories(repository, id + ".*")
+                .Select(d => NuGetVersion.TryParse(Path.GetFileName(d)[(id.Length + 1)..], out var version) ? version : null).OfType<NuGetVersion>()
+            : [];
+        return [.. versions.Concat(classic).Distinct().Order()];
+    }
+
     /// <summary>The packages.config folder of a package ("packages/Id.Version"), looked up from the project's directory.</summary>
     public string? FindInRepository(string projectDirectory, PackageIdentity identity)
     {

@@ -1,0 +1,12 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_introduce",
+  "maxTurns": 60,
+  "timeoutMinutes": 30,
+  "checks": [
+    {"type": "file", "name": "the method takes the time last", "path": "DNN Platform/Library/Common/Utilities/Config.cs", "patterns": ["string\\s+GetTimestampedBackupPath\\(\\s*IApplicationStatusInfo\\s+appStatus\\s*,\\s*string\\s+fileName\\s*,\\s*DateTime\\s+timestamp\\s*\\)", "Backup_\\{\\s*timestamp\\s*:yyyyMMddHHmm\\}"]},
+    {"type": "file", "name": "the four callers pass the current time", "path": "DNN Platform/Library/Common/Utilities/Config.cs", "patterns": ["GetTimestampedBackupPath\\(\\s*statusInfo\\s*,\\s*\"web_old\\.config\"\\s*,\\s*(?:timestamp:\\s*)?DateTime\\.Now\\s*\\)", "(?:GetTimestampedBackupPath\\(\\s*appStatus\\s*,\\s*\"web_\\.config\"\\s*,\\s*(?:timestamp:\\s*)?DateTime\\.Now\\s*\\)[\\s\\S]*){3}"]},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

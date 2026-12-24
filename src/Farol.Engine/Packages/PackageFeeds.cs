@@ -96,6 +96,23 @@ public sealed partial class PackageFeeds(IOptions<FarolEngineOptions> options, I
         return (latest, [.. problems.Select(p => $"{p.Key}: {p.Value}")]);
     }
 
+    /// <summary>The listed versions of a package on the feeds, each with the frameworks its dependency groups name (none when it has none).</summary>
+    public async Task<(IReadOnlyList<(NuGetVersion Version, IReadOnlyList<NuGet.Frameworks.NuGetFramework> Groups)> Versions, IReadOnlyList<string> Problems)> VersionsAsync(
+        NuGetContext context, string id, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        Initialize();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(Timeout);
+        using var cache = new SourceCacheContext();
+        var problems = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var metadata = await MetadataAsync(context, id, cache, problems, timeout.Token);
+        return (
+            [.. metadata.Where(m => m.IsListed).DistinctBy(m => m.Identity.Version)
+                .Select(m => (m.Identity.Version, (IReadOnlyList<NuGet.Frameworks.NuGetFramework>)[.. m.DependencySets?.Select(d => d.TargetFramework) ?? []]))],
+            [.. problems.Select(p => $"{p.Key}: {p.Value}")]);
+    }
+
     /// <summary>
     /// Downloads and extracts a package into the global packages folder, as restore would, from the first source that
     /// has it. Returns the extracted folder and the source's name, or the problems met.
@@ -126,6 +143,13 @@ public sealed partial class PackageFeeds(IOptions<FarolEngineOptions> options, I
                 }
 
                 using var result = await download.GetDownloadResourceResultAsync(identity, downloadContext, context.GlobalPackagesFolder, _nuget, timeout.Token);
+                if (result is { Status: DownloadResourceResultStatus.Available, PackageStream: { } stream } && context.FindInstalled(identity.Id, identity.Version) is null)
+                {
+                    // A feed that is a folder opens the package where it is, and leaves the global packages folder as it was.
+                    using var added = await GlobalPackagesFolderUtility.AddPackageAsync(
+                        source.Source, identity, stream, context.GlobalPackagesFolder, Guid.Empty, downloadContext.ClientPolicyContext, _nuget, timeout.Token);
+                }
+
                 if (result.Status is DownloadResourceResultStatus.Available or DownloadResourceResultStatus.AvailableWithoutStream
                     && context.FindInstalled(identity.Id, identity.Version) is { } folder)
                 {

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Xml;
 using System.Xml.Linq;
 using Farol.Core.Paths;
+using Farol.Engine.CodeActions;
 using Farol.Engine.Packages;
 using Farol.Engine.Workspaces;
 using Microsoft.CodeAnalysis;
@@ -115,7 +116,7 @@ public sealed partial class HeuristicWorkspaceLoader(MSBuildWorkspaceLoader msbu
             }
             else
             {
-                workspace = new AdhocWorkspace();
+                workspace = new AdhocWorkspace(RoslynHost.Services);
                 solution = workspace.CurrentSolution;
             }
 

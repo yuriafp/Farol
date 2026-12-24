@@ -17,7 +17,9 @@ description: >
   fails. `dotnet_test` with `affectedBy='changes'` runs only the tests that reach your edits, MSTest and vstest
   included.
 - `dotnet_packages` shows resolved versions and vulnerable or deprecated packages; `dotnet_package_api` gives a
-  version's exact API before you call it.
+  version's exact API before you call it. `dotnet_upgrade_package` changes a version everywhere it is set, the paths and
+  binding redirects of a packages.config project included, and lists the API it breaks.
+- To rename, change a signature, move, extract, inline or pull up, use Farol's refactoring tools (the `refactor` skill).
 - `dotnet_config_inspect` reads web.config/app.config with secrets masked; never copy masked values back.
 
 A long build, test run or load can run as an MCP task when the client supports tasks: start it, keep working, and

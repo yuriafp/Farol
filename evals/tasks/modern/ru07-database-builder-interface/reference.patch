@@ -1,0 +1,42 @@
+diff --git a/src/Umbraco.Infrastructure/Migrations/Install/DatabaseBuilder.cs b/src/Umbraco.Infrastructure/Migrations/Install/DatabaseBuilder.cs
+index 3a78a9fbf..f97ab766e 100644
+--- a/src/Umbraco.Infrastructure/Migrations/Install/DatabaseBuilder.cs
++++ b/src/Umbraco.Infrastructure/Migrations/Install/DatabaseBuilder.cs
+@@ -24,7 +24,7 @@ namespace Umbraco.Cms.Infrastructure.Migrations.Install
+     /// <summary>
+     /// Supports building and configuring the database.
+     /// </summary>
+-    public class DatabaseBuilder
++    public class DatabaseBuilder : IDatabaseBuilder
+     {
+         private readonly IUmbracoDatabaseFactory _databaseFactory;
+         private readonly ICoreScopeProvider _scopeProvider;
+diff --git a/src/Umbraco.Infrastructure/Migrations/Install/IDatabaseBuilder.cs b/src/Umbraco.Infrastructure/Migrations/Install/IDatabaseBuilder.cs
+new file mode 100644
+index 000000000..f1d069fd6
+--- /dev/null
++++ b/src/Umbraco.Infrastructure/Migrations/Install/IDatabaseBuilder.cs
+@@ -0,0 +1,23 @@
++using Umbraco.Cms.Core;
++using Umbraco.Cms.Core.Install.Models;
++using Umbraco.Cms.Core.Services.OperationStatus;
++using Umbraco.Cms.Infrastructure.Migrations.Upgrade;
++
++namespace Umbraco.Cms.Infrastructure.Migrations.Install
++{
++    public interface IDatabaseBuilder
++    {
++        bool IsDatabaseConfigured { get; }
++        bool CanConnectToDatabase { get; }
++
++        bool CanConnect(string? connectionString, string providerName);
++        bool ConfigureDatabaseConnection(DatabaseModel databaseSettings, bool isTrialRun);
++        void CreateDatabase();
++        DatabaseBuilder.Result? CreateSchemaAndData();
++        bool HasSomeNonDefaultUser();
++        Task<DatabaseBuilder.Result?> UpgradeSchemaAndDataAsync(UmbracoPlan plan);
++        Task<DatabaseBuilder.Result?> UpgradeSchemaAndDataAsync(MigrationPlan plan);
++        Task<Attempt<InstallOperationStatus>> ValidateDatabaseConnectionAsync(DatabaseModel databaseSettings);
++        DatabaseSchemaResult? ValidateSchema();
++    }
++}

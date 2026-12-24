@@ -82,7 +82,7 @@ public sealed class LegacyInventoryTool(WorkspaceManager workspaces)
         {
             var group = technologies[index];
             var perProject = group.OrderBy(i => i.Project, StringComparer.OrdinalIgnoreCase)
-                .Select(i => $"{i.Project}: {string.Join(", ", i.Counts)} ({LegacyText.Places(i.Locations, root)})");
+                .Select(i => $"{i.Project}: {string.Join(", ", i.Counts)} ({LegacyText.Places(i.Locations, root)}){(i.Entries.Count == 0 ? string.Empty : $", dotnet_replace_api entries={string.Join(',', i.Entries)}")}");
             if (!text.TryLine($"- {group.Key.Technology} · {string.Join(" · ", perProject)}"))
             {
                 text.More(technologies.Count - index, "pass project, or raise maxTokens");
@@ -93,7 +93,7 @@ public sealed class LegacyInventoryTool(WorkspaceManager workspaces)
                 group.Key.Technology,
                 group.Key.Area,
                 [.. group.OrderBy(i => i.Project, StringComparer.OrdinalIgnoreCase)
-                    .Select(i => new TechnologyUseItem(i.Project, [.. i.Counts.Select(c => c.ToString())], i.Locations.Count, LegacyText.Located(i.Locations, root)))]));
+                    .Select(i => new TechnologyUseItem(i.Project, [.. i.Counts.Select(c => c.ToString())], i.Locations.Count, LegacyText.Located(i.Locations, root)) { Entries = i.Entries.Count == 0 ? null : i.Entries })]));
         }
 
         var hotspots = inventory.Projects.SelectMany(p => p.Hotspots)
@@ -138,6 +138,10 @@ public sealed record PackagesConfigItem(string Project, int Packages);
 public sealed record TechnologyItem(string Technology, string Area, IReadOnlyList<TechnologyUseItem> Projects);
 
 /// <summary>One technology in one project; <see cref="Locations"/> holds the first places of <see cref="LocationCount"/>.</summary>
-public sealed record TechnologyUseItem(string Project, IReadOnlyList<string> Counts, int LocationCount, IReadOnlyList<string> Locations);
+public sealed record TechnologyUseItem(string Project, IReadOnlyList<string> Counts, int LocationCount, IReadOnlyList<string> Locations)
+{
+    [Description("Set when dotnet_replace_api covers some of the uses: the entry ids to pass it.")]
+    public IReadOnlyList<string>? Entries { get; init; }
+}
 
 public sealed record HotspotItem(string File, int Uses, IReadOnlyList<string> Technologies);

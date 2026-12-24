@@ -22,6 +22,9 @@ public sealed record UsageLocation(string FilePath, int Line);
 public sealed record ApiUsage(string Id, string FullName, string Namespace, string Display, ApiOrigin Origin, IReadOnlyList<UsageLocation> Locations)
 {
     public LegacyTechnology? Technology => LegacyCatalog.Match(FullName);
+
+    /// <summary>The entry of dotnet_replace_api that covers it.</summary>
+    public ApiReplacement? Replacement => ApiReplacements.For(FullName);
 }
 
 /// <summary>

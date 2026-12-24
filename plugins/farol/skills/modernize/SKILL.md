@@ -23,8 +23,16 @@ Then, step by step:
 - Convert project files with `dotnet_convert_project`: `kind=sdk_style` keeps the .NET Framework target,
   `kind=package_reference` moves packages.config. It previews a diff; `apply=true` writes it, restores, reloads and
   compares the project with before (same files, references and packages, no new error).
+- Then change its target with `kind=target`: by default the plan's, `net48;net10.0` for a library, so what still runs
+  on .NET Framework keeps using it. The new errors, by target framework, are the code left to port.
+- Move settings with `dotnet_appsettings` into the new project (`project=`). It leaves secrets out and names them: give
+  the user the `dotnet user-secrets` commands, never the values.
 - Move code with the refactoring tools (see the `refactor` skill), and check each step with `dotnet_check`,
   `dotnet_build` and `dotnet_test` with `affectedBy='changes'`.
+- Replace what `dotnet_portability` marks with a `dotnet_replace_api` entry with that tool, before the target changes:
+  the new code runs on .NET Framework too. It lists the uses it leaves, with the reason.
+- Upgrade a package with `dotnet_upgrade_package`: the preview lists the API the code uses that the new version removed
+  or changed, and `apply=true` the new errors. `packages.config` projects get their paths and redirects changed too.
 - Before calling a package API you are not certain about, read it with `dotnet_package_api` (the exact version's
   signatures and docs).
 

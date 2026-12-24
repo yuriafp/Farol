@@ -1,0 +1,59 @@
+diff --git a/DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs b/DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs
+index 43db45b..2c006e7 100644
+--- a/DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs	
++++ b/DNN Platform/Library/Entities/Content/Workflow/WorkflowEngine.cs	
+@@ -461,25 +461,20 @@ private static WorkflowState GetPreviousWorkflowState(Workflow workflow, int sta
+     private void PerformWorkflowActionOnStateChanged(StateTransaction stateTransaction, WorkflowActionTypes actionType)
+     {
+         var contentItem = this.contentController.GetContentItem(stateTransaction.ContentItemId);
+-        var workflowAction = this.GetWorkflowActionInstance(contentItem, actionType);
++        var workflowAction = this.workflowActionManager.GetWorkflowActionInstance(contentItem.ContentTypeId, actionType);
+         workflowAction?.DoActionOnStateChanged(stateTransaction);
+     }
+ 
+     private void PerformWorkflowActionOnStateChanging(StateTransaction stateTransaction, WorkflowActionTypes actionType)
+     {
+         var contentItem = this.contentController.GetContentItem(stateTransaction.ContentItemId);
+-        var workflowAction = this.GetWorkflowActionInstance(contentItem, actionType);
++        var workflowAction = this.workflowActionManager.GetWorkflowActionInstance(contentItem.ContentTypeId, actionType);
+         if (workflowAction != null)
+         {
+             workflowAction.DoActionOnStateChanging(stateTransaction);
+         }
+     }
+ 
+-    private IWorkflowAction GetWorkflowActionInstance(ContentItem contentItem, WorkflowActionTypes actionType)
+-    {
+-        return this.workflowActionManager.GetWorkflowActionInstance(contentItem.ContentTypeId, actionType);
+-    }
+-
+     private void UpdateContentItemWorkflowState(int stateId, ContentItem item)
+     {
+         item.StateID = stateId;
+@@ -555,7 +550,7 @@ private void SendNotificationToAuthor(StateTransaction stateTransaction, Workflo
+                 return;
+             }
+ 
+-            var workflowAction = this.GetWorkflowActionInstance(contentItem, workflowActionType);
++            var workflowAction = this.workflowActionManager.GetWorkflowActionInstance(contentItem.ContentTypeId, workflowActionType);
+             if (workflowAction == null)
+             {
+                 return;
+@@ -582,7 +577,7 @@ private void SendNotificationToWorkflowStarter(StateTransaction stateTransaction
+                 return;
+             }
+ 
+-            var workflowAction = this.GetWorkflowActionInstance(contentItem, workflowActionType);
++            var workflowAction = this.workflowActionManager.GetWorkflowActionInstance(contentItem.ContentTypeId, workflowActionType);
+             if (workflowAction == null)
+             {
+                 return;
+@@ -618,7 +613,7 @@ private void SendNotificationsToReviewers(ContentItem contentItem, WorkflowState
+                 return; // If there are no receivers, the notification is avoided
+             }
+ 
+-            var workflowAction = this.GetWorkflowActionInstance(contentItem, workflowActionType);
++            var workflowAction = this.workflowActionManager.GetWorkflowActionInstance(contentItem.ContentTypeId, workflowActionType);
+             if (workflowAction == null)
+             {
+                 return;

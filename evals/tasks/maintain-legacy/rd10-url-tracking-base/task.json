@@ -1,0 +1,13 @@
+{
+  "job": "maintain-legacy",
+  "repo": "dnn-platform",
+  "tool": "dotnet_pull_members_up",
+  "maxTurns": 60,
+  "timeoutMinutes": 30,
+  "checks": [
+    {"type": "file", "name": "the base class has the three members", "path": "DNN Platform/Library/Common/Utilities/UrlTrackingController.cs", "patterns": ["namespace\\s+DotNetNuke\\.Common\\.Utilities\\b", "public\\s+class\\s+UrlTrackingController\\b", "public\\s+UrlTrackingInfo\\s+GetUrlTracking\\s*\\(\\s*int\\s+portalID\\s*,\\s*string\\s+url\\s*,\\s*int\\s+moduleId\\s*\\)", "public\\s+void\\s+UpdateUrlTracking\\s*\\(\\s*int\\s+portalID\\s*,\\s*string\\s+url\\s*,\\s*int\\s+moduleId\\s*,\\s*int\\s+userID\\s*\\)", "public\\s+ArrayList\\s+GetUrlLog\\s*\\("]},
+    {"type": "file", "name": "UrlController derives from it", "path": "DNN Platform/Library/Common/Utilities/UrlController.cs", "patterns": ["public\\s+class\\s+UrlController\\s*:\\s*UrlTrackingController\\b", "public\\s+void\\s+DeleteUrl\\s*\\(", "public\\s+ArrayList\\s+GetUrls\\s*\\("]},
+    {"type": "file", "name": "and no longer declares them", "path": "DNN Platform/Library/Common/Utilities/UrlController.cs", "patterns": ["UrlTrackingInfo\\s+GetUrlTracking\\s*\\(", "void\\s+UpdateUrlTracking\\s*\\(", "ArrayList\\s+GetUrlLog\\s*\\("], "match": "none"},
+    {"type": "command", "name": "DotNetNuke.Library builds", "run": "{msbuild} \"DNN Platform/Library/DotNetNuke.Library.csproj\" -t:Build -p:Configuration=Debug -v:q -nologo -m", "timeoutMinutes": 15}
+  ]
+}

@@ -129,7 +129,7 @@ public sealed class BuildAndTestTaskTests
 
         Assert.Equal("working", (string?)created["status"]);
         // The 200 ms target (spec 003) is measured by the exit benchmark; here the suite runs hundreds of tests at once.
-        Assert.True(creation < TimeSpan.FromSeconds(2), $"the task came back after {creation.TotalMilliseconds:0} ms");
+        Assert.True(creation < TimeSpan.FromSeconds(5), $"the task came back after {creation.TotalMilliseconds:0} ms");
         Assert.Equal("completed", (string?)task["status"]);
         Assert.False(string.IsNullOrEmpty(message ?? (string?)task["statusMessage"]), "no progress message while the task built");
         var result = await client.ResultAsync("tasks/result", new JsonObject { ["taskId"] = id }, Ct);
@@ -152,7 +152,9 @@ public sealed class BuildAndTestTaskTests
                 [Fact]
                 public void Waits_two_minutes()
                 {
-                    System.IO.File.WriteAllText("{{pidFile}}", System.Environment.ProcessId.ToString());
+                    // Whole at once: the test that waits for the file reads it as soon as it is there.
+                    System.IO.File.WriteAllText("{{pidFile}}.draft", System.Environment.ProcessId.ToString());
+                    System.IO.File.Move("{{pidFile}}.draft", "{{pidFile}}");
                     System.Threading.Thread.Sleep(System.TimeSpan.FromMinutes(2));
                 }
             }

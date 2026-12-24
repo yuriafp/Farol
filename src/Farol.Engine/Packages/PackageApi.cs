@@ -119,6 +119,36 @@ public sealed class PackageApi
         return [.. types.OrderBy(t => t.ToDisplayString(), StringComparer.Ordinal)];
     }
 
+    /// <summary>
+    /// Every public type and member by its documentation id. A type the package forwards to another assembly counts as
+    /// there: code that names it still compiles.
+    /// </summary>
+    public IReadOnlyDictionary<string, ISymbol> ById()
+    {
+        var types = PublicTypes().Concat(_assemblies.SelectMany(a => a.GetForwardedTypes()).Where(t => t.TypeKind != TypeKind.Error));
+        var found = new Dictionary<string, ISymbol>(StringComparer.Ordinal);
+        foreach (var symbol in types.SelectMany(t => Members(t).Prepend(t)))
+        {
+            found.TryAdd(SymbolFormatter.NormalizeId(SymbolFormatter.Id(symbol)), symbol);
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The full metadata names of the types the package forwards to an assembly that is not here: a dependency has them.
+    /// </summary>
+    public IReadOnlySet<string> ForwardedAway() =>
+        _assemblies.SelectMany(a => a.GetForwardedTypes()).Where(t => t.TypeKind == TypeKind.Error).Select(FullName).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>A type's name with its namespace and containing types, as metadata writes it.</summary>
+    public static string FullName(INamedTypeSymbol type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return type.ContainingType is { } outer ? $"{FullName(outer)}+{type.MetadataName}"
+            : type.ContainingNamespace is { IsGlobalNamespace: false } space ? $"{space.ToDisplayString()}.{type.MetadataName}" : type.MetadataName;
+    }
+
     /// <summary>Public and protected members a caller can use, without accessors and compiler-generated ones.</summary>
     public static IEnumerable<ISymbol> Members(INamedTypeSymbol type)
     {

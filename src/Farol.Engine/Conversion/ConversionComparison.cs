@@ -33,7 +33,8 @@ public sealed record ConversionDelta(
 /// <summary>Captures a project before and after a conversion, from the loaded workspace, and compares the two.</summary>
 public static class ConversionComparison
 {
-    public static async Task<ProjectState> CaptureAsync(WorkspaceSnapshot snapshot, NuGetContext context, string projectFile, CancellationToken cancellationToken)
+    /// <summary>The project's state. With <paramref name="byFramework"/>, for a change of target, each error names its target framework.</summary>
+    public static async Task<ProjectState> CaptureAsync(WorkspaceSnapshot snapshot, NuGetContext context, string projectFile, CancellationToken cancellationToken, bool byFramework = false)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(context);
@@ -49,6 +50,13 @@ public static class ConversionComparison
             documents.UnionWith(project.Documents.Select(d => d.FilePath).OfType<string>()
                 .Where(p => !Path.GetRelativePath(directory, p).Split(Path.DirectorySeparatorChar).Any(s => s.Equals("obj", StringComparison.OrdinalIgnoreCase)))
                 .Select(p => Path.GetRelativePath(directory, p)));
+            if (byFramework)
+            {
+                // Each target framework has its own assemblies: only the projects it references say something.
+                references.UnionWith(project.ProjectReferences.Select(r => solution.GetProject(r.ProjectId)?.FilePath).OfType<string>().Select(p => "project " + Path.GetFileNameWithoutExtension(p)));
+                continue;
+            }
+
             references.UnionWith(project.MetadataReferences.OfType<PortableExecutableReference>().Select(r => r.FilePath).OfType<string>().Select(Path.GetFileName).OfType<string>());
             references.UnionWith(project.ProjectReferences.Select(r => solution.GetProject(r.ProjectId)?.FilePath).OfType<string>().Select(p => "project " + Path.GetFileNameWithoutExtension(p)));
         }
@@ -74,10 +82,11 @@ public static class ConversionComparison
             }
 
             var name = ProjectNames.StripTargetFramework(project.Name);
+            var framework = byFramework && snapshot.Projects.Get(id)?.TargetFramework is { } known ? $"{known} · " : string.Empty;
             foreach (var diagnostic in compilation.GetDiagnostics(cancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error))
             {
                 var file = diagnostic.Location.SourceTree?.FilePath is { } path ? Path.GetFileName(path) : name;
-                errors.Add($"{diagnostic.Id} {name}/{file}: {diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}");
+                errors.Add($"{framework}{diagnostic.Id} {name}/{file}: {diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}");
             }
         }
 

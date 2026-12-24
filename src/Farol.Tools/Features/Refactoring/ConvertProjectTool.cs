@@ -4,10 +4,13 @@ using Farol.Core;
 using Farol.Core.Files;
 using Farol.Core.Paths;
 using Farol.Core.Text;
+using Farol.Engine.Analysis;
 using Farol.Engine.Building;
 using Farol.Engine.CodeActions;
 using Farol.Engine.Conversion;
+using Farol.Engine.Legacy;
 using Farol.Engine.Packages;
+using Farol.Engine.Toolchain;
 using Farol.Engine.Workspaces;
 using Farol.Tools.Infrastructure;
 using Farol.Tools.Infrastructure.Tasks;
@@ -19,20 +22,21 @@ using ModelContextProtocol.Server;
 namespace Farol.Tools.Features.Refactoring;
 
 [McpServerToolType]
-public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, BuildRunner builds, ServerPermissions permissions, CallerContext caller, ILogger<ConvertProjectTool> logger)
+public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, BuildRunner builds, ToolchainProbe toolchain, ServerPermissions permissions, CallerContext caller, ILogger<ConvertProjectTool> logger)
 {
     private const string Tool = "dotnet_convert_project";
 
-    [McpServerTool(Name = Tool, Title = "Convert a project file to SDK-style or PackageReference", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true, UseStructuredContent = true, OutputSchemaType = typeof(ConvertOutput))]
+    [McpServerTool(Name = Tool, Title = "Convert a project file to SDK-style or PackageReference, or change its target", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true, UseStructuredContent = true, OutputSchemaType = typeof(ConvertOutput))]
     [Description(
-        "Changes a project file's format, not what it builds. kind=sdk_style turns a classic .csproj/.vbproj into an SDK-style one with the same " +
-        ".NET Framework target, files, references and settings (packages.config becomes PackageReference with it); kind=package_reference moves " +
-        "packages.config into PackageReference items and keeps the classic format. Returns the diff of the project file and the removed files, and " +
-        "what it could not convert; changes no file. With apply=true it writes them, restores, reloads the workspace and compares the project's " +
-        "files, references, packages and errors with before. Retargeting (net48 to net10.0) is not done here: see dotnet_migration_plan.")]
+        "Changes a project file. kind=sdk_style turns a classic .csproj/.vbproj into an SDK-style one with the same .NET Framework target, files, " +
+        "references and settings (packages.config becomes PackageReference with it); kind=package_reference moves packages.config into " +
+        "PackageReference items and keeps the classic format; kind=target sets an SDK-style project's target frameworks, e.g. net48;net10.0. " +
+        "Returns the diff of the project file and the removed files, and what it could not convert; changes no file. With apply=true it writes " +
+        "them, restores, reloads the workspace and compares the project's files, references, packages and errors with before.")]
     public Task<CallToolResult> Run(
         [Description("The project, by name as dotnet_overview lists it.")] string project,
-        [Description("sdk_style (classic project file to SDK-style, same target framework) or package_reference (packages.config to PackageReference).")] string kind,
+        [Description("sdk_style (classic project file to SDK-style, same target framework), package_reference (packages.config to PackageReference), or target (the target frameworks of an SDK-style project).")] string kind,
+        [Description("For kind=target: the target frameworks to set, all of them, e.g. net48;net10.0. Default: the ones dotnet_migration_plan gives the project.")] string? targetFramework = null,
         [Description("Write the change, restore, reload and compare. Refused when Farol runs with --read-only, or when a file changed since the diff was shown.")] bool apply = false,
         [McpHeader(ToolParameters.WorkspaceHeader), Description(ToolParameters.WorkspaceDescription)] string? workspace = null,
         [Description(ToolParameters.MaxTokensDescription)] int maxTokens = TokenBudget.DefaultTokens,
@@ -45,8 +49,15 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             {
                 "sdk_style" or "sdk-style" or "sdk" => ConversionKind.SdkStyle,
                 "package_reference" or "packagereference" or "package-reference" => ConversionKind.PackageReference,
-                _ => throw new FarolException(ErrorCodes.InvalidArgument, $"'{kind}' is not a conversion.", "Pass kind=sdk_style or kind=package_reference."),
+                "target" or "retarget" => ConversionKind.Target,
+                _ => throw new FarolException(ErrorCodes.InvalidArgument, $"'{kind}' is not a conversion.", "Pass kind=sdk_style, kind=package_reference or kind=target."),
             };
+            var retarget = conversionKind == ConversionKind.Target;
+            if (!retarget && !string.IsNullOrWhiteSpace(targetFramework))
+            {
+                throw new FarolException(ErrorCodes.InvalidArgument, $"kind={kind} keeps the target framework.", "Leave out targetFramework, or pass kind=target.");
+            }
+
             if (apply)
             {
                 permissions.Demand("write files", "Call again without apply=true to get the change as a diff.");
@@ -64,13 +75,13 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
                 ?? throw new FarolException(ErrorCodes.InvalidArgument, $"No project named '{project}'.", $"Projects: {string.Join(", ", snapshot.Projects.Names.Take(40))}.");
             workspaces.Paths.Demand(entry.FilePath, $"Project '{entry.Name}'");
 
-            var conversion = ProjectConverter.Convert(entry.FilePath, conversionKind);
-            var encoding = EncodingOf(entry.FilePath);
+            var (conversion, targets) = retarget ? await RetargetAsync(session, snapshot, entry, targetFramework, cancellationToken) : (ProjectConverter.Convert(entry.FilePath, conversionKind), null);
+            var encoding = TextFiles.EncodingOf(entry.FilePath);
             var files = new List<FileEdit> { new(entry.FilePath, conversion.OldText, conversion.NewText, encoding, entry.Name, entry.IsSdkStyle, ProjectFileUpdated: true) };
-            files.AddRange(conversion.DeletedFiles.Select(path => new FileEdit(path, File.ReadAllText(path, EncodingOf(path)), null, EncodingOf(path), entry.Name, entry.IsSdkStyle, ProjectFileUpdated: true)));
+            files.AddRange(conversion.DeletedFiles.Select(path => new FileEdit(path, File.ReadAllText(path, TextFiles.EncodingOf(path)), null, TextFiles.EncodingOf(path), entry.Name, entry.IsSdkStyle, ProjectFileUpdated: true)));
             var changes = new CodeActionChanges(files, []);
-            var title = $"convert {entry.Name} to {(conversionKind == ConversionKind.SdkStyle ? "an SDK-style project" : "PackageReference")}";
-            var key = ChangeResponse.PreviewKey(session, $"{Tool}|{entry.FilePath}|{conversionKind}");
+            var title = retarget ? $"retarget {entry.Name} to {targets}" : $"convert {entry.Name} to {(conversionKind == ConversionKind.SdkStyle ? "an SDK-style project" : "PackageReference")}";
+            var key = ChangeResponse.PreviewKey(session, $"{Tool}|{entry.FilePath}|{conversionKind}|{targets}");
             var root = workspaces.RootDirectory;
             var text = new ResponseBuilder(maxTokens);
             var fileItems = ChangeResponse.Files(changes, [], root);
@@ -88,108 +99,66 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
             ChangeResponse.EnsureAsPreviewed(key, changes, Tool, root);
             var reporter = new ToolProgress(progress);
             var context = NuGetContext.Load(session.Target.Directory);
-            var before = await ConversionComparison.CaptureAsync(snapshot, context, entry.FilePath, cancellationToken);
+            var before = await ConversionComparison.CaptureAsync(snapshot, context, entry.FilePath, cancellationToken, retarget);
 
-            // The bytes as they are now, so a cancelled conversion puts back exactly these, whatever their encoding.
-            var originals = files.Where(f => f.OldText is not null).ToDictionary(f => f.FilePath, f => File.ReadAllBytes(f.FilePath), StringComparer.OrdinalIgnoreCase);
+            var result = await ProjectChange.ApplyAsync(
+                workspaces, builds, session, files, Tool, owner, entry.FilePath, useSdk: retarget,
+                updated => ConversionComparison.CaptureAsync(updated, context, entry.FilePath, cancellationToken, retarget), reporter, cancellationToken);
+            LogApplied(logger, title, result.Written.Count, caller.User, caller.Origin);
+            var (restored, restoreOutput) = (result.Restored, result.RestoreOutput);
+            var delta = ConversionComparison.Compare(before, result.After);
 
-            // The workspace reloads once, after the restore, rather than when the watcher sees the files change.
-            session.ExpectProjectWrites(files.Select(f => (f.FilePath, f.NewText ?? string.Empty)));
-            IReadOnlyList<string> written;
-            var reloading = Task.CompletedTask;
-            bool restored;
-            string? restoreOutput;
-            ConversionDelta delta;
-            try
-            {
-                try
-                {
-                    written = await CodeActionEditor.ApplyAsync(files, workspaces.Paths, Tool, cancellationToken);
-                    LogApplied(logger, title, written.Count, caller.User, caller.Origin);
-                    (restored, restoreOutput) = await builds.RestoreAsync(session.Target, entry.FilePath, reporter, cancellationToken, owner);
-                }
-                finally
-                {
-                    // Whatever was written, or failed to be, the workspace reads the project files again.
-                    reporter.Report("reloading the workspace");
-                    reloading = session.ReloadFreshAsync();
-                }
-
-                await reloading.WaitAsync(cancellationToken);
-                var updated = await session.GetSnapshotAsync(wait: true, cancellationToken);
-                var after = await ConversionComparison.CaptureAsync(updated, context, entry.FilePath, cancellationToken);
-                delta = ConversionComparison.Compare(before, after);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                // Cancelled once writing started: the project goes back to how it was (spec 003, AC-77).
-                var (undone, failed) = await UndoAsync(session, originals, root);
-                TaskCall.Current?.EndAfterCancel(undone, failed);
-                throw;
-            }
-
-            text.Line($"applied {title}: wrote {string.Join(", ", written.Select(p => DisplayPath.From(root, p)))}");
+            text.Line($"applied {title}: wrote {string.Join(", ", result.Written.Select(p => DisplayPath.From(root, p)))}");
             ChangeResponse.Notes(text, conversion.Notes, []);
-            if (!restored)
+            if (!restored || restoreOutput is not null)
             {
-                text.Line("restore failed, so packages may be missing from the reload:");
+                text.Line(restored ? "the restore warns:" : "restore failed, so packages may be missing from the reload:");
                 foreach (var line in (restoreOutput ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 {
                     text.Line("  " + line.TrimEnd());
                 }
             }
 
-            var reload = Render(text, delta, restored);
+            var reload = Render(text, delta, restored, targets);
             text.Line("diff written:");
             var diff = ChangeResponse.Diff(text, changes, root);
             return ToolOutput.Of(text.ToString(), new ConvertOutput(title, "applied", fileItems, conversion.Notes, diff, reload));
         });
 
-    /// <summary>
-    /// Puts back the original content of every file the conversion writes or deletes, then reloads the workspace. Says
-    /// which files could not be restored; those make the result an error.
-    /// </summary>
-    private static async Task<(CallToolResult Result, bool Failed)> UndoAsync(WorkspaceSession session, IReadOnlyDictionary<string, byte[]> originals, string root)
+    private async Task<(ProjectConversion Conversion, string? Targets)> RetargetAsync(WorkspaceSession session, WorkspaceSnapshot snapshot, ProjectEntry entry, string? targetFramework, CancellationToken cancellationToken)
     {
-        var restored = new List<string>();
-        var failed = new List<string>();
-        foreach (var (path, bytes) in originals)
+        var overview = SolutionOverviewBuilder.Build(session.Target, snapshot.Solution, session.Report).Projects.FirstOrDefault(p => string.Equals(p.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase));
+        var wanted = targetFramework;
+        if (string.IsNullOrWhiteSpace(wanted) && entry.IsSdkStyle && overview is not null)
         {
-            try
-            {
-                if (!File.Exists(path) || !(await File.ReadAllBytesAsync(path, CancellationToken.None)).AsSpan().SequenceEqual(bytes))
-                {
-                    await AtomicFile.WriteAllBytesAsync(path, bytes, CancellationToken.None);
-                    restored.Add(DisplayPath.From(root, path));
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                failed.Add($"{DisplayPath.From(root, path)} ({ex.Message})");
-            }
+            wanted = MigrationPlanner.TargetsOf(overview, TargetSurface.ParseTarget(string.Empty))
+                ?? throw new FarolException(ErrorCodes.InvalidArgument, $"{entry.Name} is a web application on System.Web, which .NET does not have: the plan is a new ASP.NET Core project beside it.", "See dotnet_migration_plan, or pass targetFramework to change it anyway.");
         }
 
-        // A reload started while the converted files were on disk may still run: let it end, then load what is there now.
-        try
+        var frameworks = ProjectRetarget.Parse(string.IsNullOrWhiteSpace(wanted) ? "net10.0" : wanted);
+        var conversion = ProjectRetarget.Retarget(entry.FilePath, frameworks, overview?.AppModels ?? []);
+        ProjectRetarget.DemandSdk(frameworks, (await toolchain.ProbeAsync(Path.GetDirectoryName(entry.FilePath)!, cancellationToken)).DotnetSdkVersion);
+        var ids = snapshot.Solution.Projects.Where(p => string.Equals(p.FilePath, entry.FilePath, StringComparison.OrdinalIgnoreCase)).Select(p => p.Id).ToHashSet();
+        var dependents = snapshot.Solution.Projects.Where(p => !ids.Contains(p.Id) && p.ProjectReferences.Any(r => ids.Contains(r.ProjectId)))
+            .Select(p => snapshot.Projects.Get(p.Id)).OfType<ProjectEntry>().Where(p => p.TargetFramework is not null).Select(p => (p.Name, p.TargetFramework!));
+        if (ProjectRetarget.LostDependents(dependents, frameworks) is { Count: > 0 } lost)
         {
-            await session.ReloadFreshAsync();
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            failed.Add($"the workspace reload ({ex.Message}); call dotnet_workspace with action='reload'");
+            conversion = conversion with
+            {
+                Notes = [.. conversion.Notes, $"{string.Join(", ", lost)} reference(s) {entry.Name} and cannot use it for {string.Join(", ", frameworks.Select(f => f.GetShortFolderName()))} (NU1201): their new errors come from that. Keep a target framework they accept, or retarget them too"],
+            };
         }
 
-        var text = failed.Count == 0
-            ? $"cancelled: {(restored.Count == 0 ? "no file had been written" : $"restored {string.Join(", ", restored)}")}; the project is as it was, and the workspace reloaded."
-            : $"cancelled, but not everything was undone: {string.Join(", ", failed)}. Restore what is left from version control.";
-        return (new CallToolResult { IsError = failed.Count > 0, Content = [new TextContentBlock { Text = text }] }, failed.Count > 0);
+        return (conversion, string.Join(';', frameworks.Select(f => f.GetShortFolderName())));
     }
 
-    private static ReloadOutput Render(ResponseBuilder text, ConversionDelta delta, bool restored)
+    private static ReloadOutput Render(ResponseBuilder text, ConversionDelta delta, bool restored, string? targets)
     {
         var same = delta.Same && restored;
         text.Line(same
-            ? "after reloading: same source files, references and packages, and no new error"
+            ? targets is null
+                ? "after reloading: same source files, references and packages, and no new error"
+                : $"after reloading for {targets}: same source files and packages, and no new error"
             : !delta.Loaded
                 ? "after reloading, the workspace has no source files for the project: the comparison proves nothing (see dotnet_workspace for load errors)"
                 : "after reloading, the project differs from before:");
@@ -214,25 +183,6 @@ public sealed partial class ConvertProjectTool(WorkspaceManager workspaces, Buil
 
         text.More(delta.NewErrors.Count - Math.Min(20, delta.NewErrors.Count), "new errors");
         return new ReloadOutput(same, restored, delta.MissingDocuments, delta.AddedDocuments, delta.MissingReferences, delta.AddedReferences, delta.MissingPackages, delta.AddedPackages, delta.NewErrors);
-    }
-
-    // The file's own encoding, by its byte order mark: a UTF-16 project file stays UTF-16, as its XML declaration says.
-    private static Encoding EncodingOf(string path)
-    {
-        var bytes = new byte[3];
-        int read;
-        using (var stream = File.OpenRead(path))
-        {
-            read = stream.ReadAtLeast(bytes, 3, throwOnEndOfStream: false);
-        }
-
-        return bytes.AsSpan(0, read) switch
-        {
-            [0xFF, 0xFE, ..] => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
-            [0xFE, 0xFF, ..] => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
-            [0xEF, 0xBB, 0xBF] => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
-            _ => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-        };
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Applied {Change} in {Files} file(s) for {User} via {Origin}")]

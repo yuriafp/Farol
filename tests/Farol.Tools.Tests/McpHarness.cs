@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.IO.Pipelines;
 using Farol.Core;
 using Farol.Engine;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -16,10 +18,12 @@ namespace Farol.Tools.Tests;
 public sealed class McpHarness : IAsyncDisposable
 {
     private readonly IHost _host;
+    private readonly ServerErrors _errors;
 
     private McpHarness(IHost host, McpClient client)
     {
         _host = host;
+        _errors = host.Services.GetServices<ILoggerProvider>().OfType<ServerErrors>().Single();
         Client = client;
     }
 
@@ -42,6 +46,7 @@ public sealed class McpHarness : IAsyncDisposable
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
+        builder.Logging.Services.AddSingleton<ILoggerProvider, ServerErrors>();
         builder.Services.AddSingleton(CallerContext.LocalProcess);
         builder.Services.AddFarolEngine(o =>
         {
@@ -66,6 +71,12 @@ public sealed class McpHarness : IAsyncDisposable
     {
         var result = await Client.CallToolAsync(tool, arguments, cancellationToken: cancellationToken);
         var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(t => t.Text));
+        if (result.IsError is true && text.Contains("An error occurred invoking", StringComparison.Ordinal))
+        {
+            // The client never sees the exception of an unexpected failure; whoever reads the test's output needs it.
+            text = string.Join('\n', [text, .. _errors.Exceptions.Select(e => e.ToString())]);
+        }
+
         return (result.IsError is true, text);
     }
 
@@ -74,5 +85,30 @@ public sealed class McpHarness : IAsyncDisposable
         await Client.DisposeAsync();
         await _host.StopAsync();
         _host.Dispose();
+    }
+
+    /// <summary>Keeps the exceptions the server logs.</summary>
+    private sealed class ServerErrors : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<Exception> Exceptions { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (exception is not (null or McpException)) // An McpException is a refusal the client reads in full.
+            {
+                Exceptions.Enqueue(exception);
+            }
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }

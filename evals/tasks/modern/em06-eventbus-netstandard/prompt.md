@@ -1,0 +1,1 @@
+A service that cannot move to .NET 10 yet needs eShop's EventBus library (src/EventBus/EventBus.csproj). Make the project target .NET Standard 2.1 as well as .NET 10, and fix whatever stops it from compiling there. On .NET 10 it must keep its public API and its trimming annotations. EventBus must build for both targets, and Basket.API, which uses it, must still build.

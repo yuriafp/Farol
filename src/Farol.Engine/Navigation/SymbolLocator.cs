@@ -83,6 +83,13 @@ public static partial class SymbolLocator
     public static bool IsTextPosition(string reference) =>
         LocationPath(reference) is not null && !Location().IsMatch(reference.Trim());
 
+    /// <summary>The parts of a "path:line[:column]" or "path:text" reference; null for any other form.</summary>
+    internal static (string Path, int Line, int? Column, string? Text)? Position(string reference) =>
+        DocumentationId().IsMatch(reference) ? null
+        : TryParseLocation(reference, out var path, out var line, out var column) ? (path, line, column, null)
+        : TextPosition().Match(reference) is { Success: true } match ? (match.Groups["path"].Value, 0, null, match.Groups["text"].Value)
+        : null;
+
     /// <summary>Recognizes the "path:line[:column]" form.</summary>
     private static bool TryParseLocation(string reference, out string path, out int line, out int? column)
     {

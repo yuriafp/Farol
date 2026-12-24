@@ -1,0 +1,14 @@
+{
+  "job": "migrate-legacy",
+  "repo": "legacy",
+  "tool": "dotnet_upgrade_package",
+  "maxTurns": 50,
+  "timeoutMinutes": 20,
+  "checks": [
+    {"type": "file", "name": "both packages at 3.1.1", "path": "Legacy.Tests/packages.config", "patterns": ["id=\"MSTest\\.TestFramework\"\\s+version=\"3\\.1\\.1\"", "id=\"MSTest\\.TestAdapter\"\\s+version=\"3\\.1\\.1\"", "id=\"Newtonsoft\\.Json\"\\s+version=\"12\\.0\\.3\""]},
+    {"type": "file", "name": "the project uses the new version's files", "path": "Legacy.Tests/Legacy.Tests.csproj", "patterns": ["MSTest\\.TestFramework\\.3\\.1\\.1\\\\lib\\\\net462\\\\Microsoft\\.VisualStudio\\.TestPlatform\\.TestFramework\\.dll", "Project=\"[^\"]*MSTest\\.TestAdapter\\.3\\.1\\.1\\\\build\\\\net462\\\\MSTest\\.TestAdapter\\.props\"", "Project=\"[^\"]*MSTest\\.TestAdapter\\.3\\.1\\.1\\\\build\\\\net462\\\\MSTest\\.TestAdapter\\.targets\""]},
+    {"type": "file", "name": "nothing points at the old version", "path": "Legacy.Tests/Legacy.Tests.csproj", "patterns": ["MSTest\\.Test\\w+\\.2\\.2\\.10"], "match": "none"},
+    {"type": "command", "name": "the solution builds", "run": "{msbuild} Legacy.sln -restore -t:Build -p:Configuration=Debug -p:RestorePackagesConfig=true -v:q -nologo -m", "timeoutMinutes": 15},
+    {"type": "command", "name": "the tests pass", "run": "{vstest} Legacy.Tests/bin/Debug/Legacy.Tests.dll", "timeoutMinutes": 10, "patterns": ["Passed:\\s*3"]}
+  ]
+}

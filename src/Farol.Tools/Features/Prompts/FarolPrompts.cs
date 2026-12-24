@@ -44,10 +44,10 @@ public sealed class FarolPrompts
         Plan the upgrade of the NuGet package {package.Trim()} to {(string.IsNullOrWhiteSpace(version) ? "its newest stable version" : $"version {version.Trim()}")} with Farol:
 
         1. dotnet_packages: which projects use it, the versions they resolve (directly or transitively), and whether the current version is vulnerable or deprecated.
-        2. Find the code that uses the package: dotnet_find_symbols and dotnet_find_references on its main types.
-        3. dotnet_package_api for the current and the target version on those types and members: compare signatures, removed members and [Obsolete] markers instead of assuming the API is unchanged.
+        2. dotnet_upgrade_package package={package.Trim()}{(string.IsNullOrWhiteSpace(version) ? string.Empty : $" version={version.Trim()}")}: the preview changes no file. It gives the version, where it is set, and the package's API the code uses that the new version removed, changed or made obsolete, with path:line.
+        3. dotnet_package_api for the target version on the types those differences name: read the signatures to use instead of assuming them.
         4. List each breaking difference with the path:line of the code it affects, and the edit each one needs.
-        5. Only after that, change the version (Directory.Packages.props, the project file or packages.config, wherever dotnet_packages says it lives) and run dotnet_check, dotnet_build and dotnet_test with affectedBy='changes'.
+        5. Only after that, call dotnet_upgrade_package again with the preview's version and apply=true, fix the new errors it lists, and run dotnet_check, dotnet_build and dotnet_test with affectedBy='changes'.
         """;
 
     [McpServerPrompt(Name = "modernize", Title = "Plan a .NET Framework modernization")]

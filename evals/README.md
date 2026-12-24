@@ -98,6 +98,14 @@ change is big enough to need them. Its set follows the harder set's rules, adapt
 - **Measurement:** 3 fresh runs per arm on Haiku 5.5. The summary also says, per task, in how many Farol runs the
   agent chose the task's tool.
 
+## The new tools' set
+
+[Spec 006](../docs/specs/006-phase-6.md) (AC-141) asks whether the agent chooses the tools of 0.7.0 at all. Nine tasks,
+one for each tool or new mode: `rd07` (inline a method), `rd08` and `rd09` (introduce a variable, a parameter), `rd10` (pull
+members up), `ru07` (extract an interface), `em06` (retarget), `dg06` (replace APIs), `lg06` (appsettings.json) and `lg07`
+(upgrade a package). `tool` in each `task.json` names it. There is no calibration: every task counts. The references are
+the change the tool made, checked by the repository's build; in `em06` I wrote by hand what the new target needs.
+
 ## Changes with many callers
 
 `bc01` and `bc02` add a parameter to a DNN Platform method with 47 and 93 callers. I wrote them after the refactoring
@@ -124,6 +132,9 @@ $haiku5 = "claude-haiku-5-5"
 dotnet $evals run --tasks rd,ru,re --arms baseline --runs 2 --model $haiku5 --out artifacts/evals/p5-calibration-haiku
 ./evals/select-refactoring.ps1 -Calibration artifacts/evals/p5-calibration-haiku   # ends with "selected: <ids>"
 dotnet $evals run --tasks <ids> --model $haiku5 --concurrency 2 --out artifacts/evals/p5-refactoring-haiku
+
+# spec 006's new tools: measure
+dotnet $evals run --tasks rd07,rd08,rd09,rd10,ru07,em06,dg06,lg06,lg07 --model $haiku5 --concurrency 2 --out artifacts/evals/p6-new-tools-haiku
 
 # the harder set: calibrate, select, measure
 $haiku = "claude-haiku-4-5-20251001"
@@ -156,3 +167,5 @@ Workspaces live under `%LOCALAPPDATA%\Farol\evals\w` and are removed after each 
   are not chosen on small edits. Tokens −40%; four tasks of ten miss the adoption goal.
 - [2026-12-22](results/2026-12-22-many-callers-haiku.md): Haiku 5.5, two changes with 47 and 93 callers, 16 runs. 8 of 8
   against 7 of 8, tokens −22%; Farol runs built every affected project in 7 of 8, the baseline in 2 of 8.
+- [2026-12-23](results/2026-12-23-new-tools-haiku.md): Haiku 5.5 on the tools of 0.7.0, 54 runs, 100% success in both arms,
+  tokens −7%. Three of the nine tasks' tools are chosen; the goal is missed.

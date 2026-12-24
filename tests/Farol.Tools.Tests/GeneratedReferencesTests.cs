@@ -115,12 +115,17 @@ public sealed class GeneratedReferencesTests
             ("dotnet_rename", new() { ["symbol"] = "Fixed.It", ["newName"] = "That" }, "is declared only in code a source generator writes (Fixed.g.cs)"),
             ("dotnet_change_signature", new() { ["symbol"] = "Fixed.It", ["parameters"] = new object[] { new { name = "n", type = "int", value = "1" } } }, "is declared only in code a source generator writes (Fixed.g.cs)"),
             ("dotnet_move_type", new() { ["symbol"] = "Fixed", ["toNamespace"] = "Elsewhere" }, "is declared only in code a source generator writes (Fixed.g.cs)"),
+            ("dotnet_inline_method", new() { ["symbol"] = "Shop.Open" }, "in code a source generator writes, so it cannot be removed"),
         })
         {
             var refused = await harness.CallAsync(tool, arguments, Ct);
             Assert.True(refused.IsError, $"{tool}: {refused.Text}");
             Assert.Contains(reason, refused.Text, StringComparison.Ordinal);
         }
+
+        var introduced = await harness.CallAsync("dotnet_introduce", new() { ["kind"] = "parameter", ["path"] = "src/Shops/Shop.cs", ["text"] = "1 + 2", ["name"] = "count" }, Ct);
+        Assert.False(introduced.IsError, introduced.Text);
+        Assert.Contains("code a source generator writes (Fixed.g.cs)", introduced.Text, StringComparison.Ordinal);
 
         // The generator follows the new name: the load's output, which has the old one, is not what is checked.
         var followed = await harness.CallAsync("dotnet_rename", new() { ["symbol"] = "Bell.Ring", ["newName"] = "Chime", ["apply"] = true }, Ct);

@@ -121,7 +121,7 @@ public sealed class MigrationDocumentsToolTests
 
         var first = await server.CallAsync("dotnet_migration_plan", new() { ["write"] = true, ["maxTokens"] = 500 });
         var tasks = await File.ReadAllTextAsync(Path.Combine(folder, "tasks.md"), TestContext.Current.CancellationToken);
-        const string Ticked = "- [ ] Set `<TargetFrameworks>net48;net10.0</TargetFrameworks>`.";
+        const string Ticked = "- [ ] Set `<TargetFrameworks>net48;net10.0</TargetFrameworks>` (dotnet_convert_project with kind=target).";
         await File.WriteAllTextAsync(Path.Combine(folder, "tasks.md"), tasks.Replace(Ticked, Ticked.Replace("[ ]", "[x]", StringComparison.Ordinal), StringComparison.Ordinal), TestContext.Current.CancellationToken);
         var second = await server.CallAsync("dotnet_migration_plan", new() { ["write"] = true, ["maxTokens"] = 500 });
         var rewritten = await File.ReadAllTextAsync(Path.Combine(folder, "tasks.md"), TestContext.Current.CancellationToken);

@@ -59,7 +59,7 @@ public sealed class SkillResources
     public static string MaintainLegacy() => FarolSkills.Text(FarolSkills.MaintainLegacy);
 
     [McpServerResource(UriTemplate = "farol://skills/refactor", Name = "skill-refactor", Title = "Skill: refactor C# and VB", MimeType = Markdown)]
-    [Description("Playbook for Farol's refactoring tools: rename, change a signature, move a type, extract a method, previewed and checked.")]
+    [Description("Playbook for Farol's refactoring tools: rename, change a signature, move a type, extract or inline a method, introduce a variable or parameter, extract an interface, pull members up, previewed and checked.")]
     public static string Refactor() => FarolSkills.Text(FarolSkills.Refactor);
 }
 

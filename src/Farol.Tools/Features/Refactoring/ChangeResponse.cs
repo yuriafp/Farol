@@ -209,7 +209,7 @@ internal static class ChangeResponse
     public static PreviewPage Preview(ResponseBuilder text, CodeActionChanges changes, string root, int offset)
     {
         var files = changes.Files
-            .Select(f => (Path: DisplayPath.From(root, f.FilePath), f.Project, Lines: UnifiedDiff.Create(DisplayPath.From(root, f.FilePath), f.OldText, f.NewText).Split('\n')))
+            .Select(f => (Path: DisplayPath.From(root, f.FilePath), f.Project, Lines: UnifiedDiff.Create(DisplayPath.From(root, f.FilePath), f.Shown?.Old ?? f.OldText, f.Shown?.New ?? f.NewText).Split('\n')))
             .ToList();
         var whole = text.Fits([.. files.SelectMany(f => f.Lines)]);
         if (whole && offset <= 0)
@@ -275,7 +275,7 @@ internal static class ChangeResponse
     public static string Diff(ResponseBuilder text, CodeActionChanges changes, string root)
     {
         var lines = changes.Files
-            .SelectMany(f => UnifiedDiff.Create(DisplayPath.From(root, f.FilePath), f.OldText, f.NewText).Split('\n'))
+            .SelectMany(f => UnifiedDiff.Create(DisplayPath.From(root, f.FilePath), f.Shown?.Old ?? f.OldText, f.Shown?.New ?? f.NewText).Split('\n'))
             .ToList();
         var written = 0;
         foreach (var line in lines)
@@ -344,7 +344,10 @@ internal static class ChangeResponse
             f.Project))];
 
     private static Dictionary<string, string> Fingerprint(CodeActionChanges changes) =>
-        changes.Files.ToDictionary(f => f.FilePath, f => Hash(f.OldText), StringComparer.OrdinalIgnoreCase);
+        changes.Files.Select(f => (f.FilePath, Hash: Hash(f.OldText)))
+            .Concat(changes.Inputs.Select(path => (FilePath: path, Hash: Hash(File.Exists(path) ? File.ReadAllText(path) : null))))
+            .DistinctBy(f => f.FilePath, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(f => f.FilePath, f => f.Hash, StringComparer.OrdinalIgnoreCase);
 
     private static List<string> Changed(IReadOnlyDictionary<string, string> previewed, IReadOnlyDictionary<string, string> now) =>
         [.. previewed.Keys.Union(now.Keys, StringComparer.OrdinalIgnoreCase)
