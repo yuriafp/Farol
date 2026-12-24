@@ -47,6 +47,7 @@ foreach (var name in Environment.GetEnvironmentVariable("SPIKE")!.Split(' '))
     var log = Path.Combine(options.Output, $"{step++}-{name.Replace("+", "-", StringComparison.Ordinal)}.log");
     Environment.SetEnvironmentVariable("DOTNET_gcConcurrent", parts.Contains("noconc") ? "0" : null);
     Environment.SetEnvironmentVariable("DOTNET_GCgen0size", parts.Contains("gen0") ? "0x10000000" : null);
+    Environment.SetEnvironmentVariable("SPIKE_CLASSIC", parts.Contains("classic") ? "1" : null);
     var series = await run.QueriesOfAsync(name, () => parts[0] == "http"
         ? FarolServer.StartHttpAsync(options.Host, options.Repository, corpus.Workspace, log, cancel.Token)
         : FarolServer.StartAsync(options.Host, options.Repository, corpus.Workspace, log, cancel.Token), cancel.Token);

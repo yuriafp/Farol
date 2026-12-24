@@ -64,6 +64,7 @@ internal sealed class ArgumentCheck : DelegatingMcpServerTool
 
     private async ValueTask<CallToolResult> DiagAsync(Func<ValueTask<CallToolResult>> call)
     {
+        _ = GcDiag.Instance;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var pause = GC.GetTotalPauseDuration();
         var (g0, g1, g2, allocated) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes());

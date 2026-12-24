@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         corpus: [umbraco]
-        spike: ['stdio http stdio http stdio http', 'stdio http+noconc stdio+noconc http+gen0 stdio+gen0 http']
+        spike: ['stdio http http+classic stdio']
     env:
       SPIKE: ${{ matrix.spike }}
     steps:

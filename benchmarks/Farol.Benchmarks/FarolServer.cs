@@ -102,6 +102,7 @@ internal sealed class FarolServer : IAsyncDisposable
                     Endpoint = new Uri(url),
                     AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {await File.ReadAllTextAsync(Path.Combine(directory, "token"), cancellationToken)}" },
                 }),
+                new McpClientOptions { ProtocolVersion = Environment.GetEnvironmentVariable("SPIKE_CLASSIC") is null ? null : "2025-11-25" },
                 cancellationToken: cancellationToken);
             var tools = await client.ListToolsAsync(cancellationToken: cancellationToken);
             return new FarolServer(process, stderr, client, clock.Elapsed, tools.Count, clock, overHttp: true);
