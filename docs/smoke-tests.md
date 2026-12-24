@@ -3,6 +3,7 @@
 AC-36 of [spec 001](specs/001-mvp.md): before each release, these checks pass on the candidate, on a Windows machine with Visual Studio installed, and their results are recorded at the end of this file. The automated suite covers the tools; these checks cover what a real client starts and shows: installation, discovery, the hook, prompts and agent behavior.
 
 - **Claude Code, C1–C9:** run by a person, or headless (`claude -p`) with each check that needs the interface verified through its headless equivalent.
+- **Over HTTP, H1–H5:** as Claude Code's, by a person or headless, from 0.8.0 on.
 - **Visual Studio, scripted:** [`tests/smoke/visual-studio.ps1`](#scripted), for every release.
 - **Visual Studio, V1–V6 by a person:** when what the client shows has changed since the last version a person checked there: the MCP surface (`tests/Farol.Tools.Tests/Snapshots/mcp-surface.json`), the server instructions, the README's Visual Studio setup, or the client (a new Visual Studio major version or another agent).
 
@@ -97,6 +98,20 @@ agent mode in the chat. Record the versions of VS Code and Copilot.
 | K6 | Ask: "Build the solution with dotnet_build." | The build runs. Record whether VS Code declares the tasks extension (a `task` in Farol's usage log). |
 
 K1–K4 must pass before the README says VS Code is validated. K5 and K6 are recorded as they are.
+
+## Over HTTP
+
+Setup: in a copy of `tests/fixtures/modern`, start `dotnet dnx Farol.Mcp@<version> --yes -- --http --root <the copy>`. Put
+the token of the file it names in `FAROL_TOKEN`, and start Claude Code there with the README's HTTP configuration. Agents
+answer the same as over stdio; these checks are about the connection.
+
+| # | Do | Expect |
+|---|---|---|
+| H1 | `/mcp` | The `farol` server is connected over HTTP, with 30 tools. A client that rejects a tool's schema drops it without an error, so count them. |
+| H2 | Ask: "Who calls PriceCalculator's methods?" | Claude calls Farol's navigation tools and names callers with path:line. |
+| H3 | In a second session, at the same time, ask for a build with `dotnet_build`. | Both sessions get their answers from one server, which loaded the solution once. |
+| H4 | Start Claude Code with a wrong `FAROL_TOKEN`. | The server isn't connected. |
+| H5 | Stop Farol with Ctrl+C, and search what it wrote to the terminal for the token. | It stops at once, and the token isn't there. |
 
 ## Results
 
