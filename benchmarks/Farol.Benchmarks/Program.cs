@@ -61,6 +61,7 @@ await run.MeasureFirstRenameAsync(
     () => FarolServer.StartAsync(options.Host, options.Repository, corpus.Workspace, Path.Combine(options.Output, "server-first-rename.log"), cancel.Token),
     cancel.Token);
 await run.MeasureHttpAsync(
+    () => FarolServer.StartAsync(options.Host, options.Repository, corpus.Workspace, Path.Combine(options.Output, "server-stdio-again.log"), cancel.Token),
     () => FarolServer.StartHttpAsync(options.Host, options.Repository, corpus.Workspace, Path.Combine(options.Output, "server-http.log"), cancel.Token),
     cancel.Token);
 

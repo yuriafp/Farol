@@ -8,7 +8,7 @@ numbers include the protocol and the rendering of every answer.
 | Measure | How | Target |
 |---|---|---|
 | Warm symbol queries | `dotnet_find_symbols`, `dotnet_symbol` and `dotnet_outline` from the corpus file; each query once to warm up, then five rounds | p95 under 100 ms |
-| Warm symbol queries over HTTP | the same queries and rounds on a second server, started with `--http` once the first has stopped, and as warm | p95 at most 20 ms over the one just measured over stdio |
+| Warm symbol queries over HTTP | the same queries and rounds on a new server started with `--http`, and on a new one over stdio to compare it with: both find the index the first server wrote, and are as warm as it was | p95 at most 20 ms over the new stdio server's |
 | `dotnet_find_references` | each symbol of the corpus file once (the first one only warms the solution up): a repeated search would reuse the semantic models of the first, and agents rarely repeat one | p95 under 1 s |
 | `dotnet_check` after editing one file | each edit of the corpus file written to disk and checked the way the plugin's hook does (`edited` set), then put back: bodies, new members, a changed interface signature, a rename that breaks callers in other projects | p95 under 2 s |
 | `dotnet_check` with analyzers after editing one file | the same edits checked with `analyzers=true`; the analyzers load once per session, so a first edit is checked untimed | p95 under 4 s |

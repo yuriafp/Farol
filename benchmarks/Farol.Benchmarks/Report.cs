@@ -26,6 +26,7 @@ internal static class Report
         }
 
         text.AppendLine(Invariant($"| Peak memory of the server | | | | {Gb(run.PeakWorkingSet)} | under {Gb(BenchmarkRun.MemoryTarget)} | {Verdict(run.PeakWorkingSet < BenchmarkRun.MemoryTarget)} |"));
+        text.AppendLine(Invariant($"| Warm symbol queries over stdio, on a server started like the HTTP one | | | {Ms(run.StdioQueries)} | | | |"));
         text.AppendLine(Invariant($"| tools/list after the process started | | | | {Ms(server.ToolsListed.TotalMilliseconds)} | before the load ends | {Verdict(server.ToolsListed < run.Load)} |"));
         text.AppendLine(Invariant($"| Workspace load | | | | {run.Load.TotalSeconds:N0} s | | |"));
         text.AppendLine(Invariant($"| Server start to the first dotnet_rename preview | | | | {run.FirstRename.TotalSeconds:N0} s | | |"));
@@ -81,6 +82,7 @@ internal static class Report
             ["warmUpSeconds"] = Math.Round(run.WarmUp.TotalSeconds, 1),
             ["indexWriteSeconds"] = Math.Round(run.IndexWrite.TotalSeconds, 1),
             ["peakWorkingSetBytes"] = run.PeakWorkingSet,
+            ["stdioQueriesAgainP95"] = Math.Round(run.StdioQueries, 1),
             ["passed"] = run.Passed,
             ["targetsMet"] = run.TargetsMet,
             ["failures"] = new JsonArray([.. run.Failures.Select(f => (JsonNode)f)]),

@@ -36,8 +36,8 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
     public Series ShortCallOverhead { get; } = new("A call that ends before the threshold: extra time under the tasks extension", 50);
 
     /// <summary>
-    /// Spec 006: the same queries on a server over HTTP, at most <see cref="HttpAllowance"/> over the p95 this run
-    /// measured over stdio. The fast calls are where a transport shows.
+    /// Spec 006: the same queries on a server over HTTP, at most <see cref="HttpAllowance"/> over the p95 of a stdio
+    /// server started the same way, on the workspace the first server indexed. The fast calls are where a transport shows.
     /// </summary>
     public Series HttpQueries { get; private set; } = new("Warm symbol queries over HTTP", 0);
 
@@ -261,19 +261,31 @@ internal sealed class BenchmarkRun(Corpus corpus, string repository, FarolServer
     }
 
     /// <summary>Spec 006: the symbol queries on a server over HTTP, as warm as the stdio one was.</summary>
-    public async Task MeasureHttpAsync(Func<Task<FarolServer>> start, CancellationToken cancellationToken)
+    public async Task MeasureHttpAsync(Func<Task<FarolServer>> stdio, Func<Task<FarolServer>> http, CancellationToken cancellationToken)
     {
-        progress.WriteLine("The symbol queries over HTTP...");
-        var clock = Stopwatch.StartNew();
-        await using var http = await start();
-        var run = new BenchmarkRun(corpus, repository, http, rounds, progress);
-        await run.LoadAndQueryAsync(clock, cancellationToken);
-        Failures.AddRange(run.Failures.Select(f => $"Over HTTP: {f}"));
-        HttpQueries = new(HttpQueries.Name, SymbolQueries.P95 + HttpAllowance);
-        foreach (var sample in run.SymbolQueries.Samples)
+        // Not against this run's first server: it wrote the index, and the queries take other times on one that found it.
+        var baseline = await QueriesOfAsync("stdio, on the indexed workspace", stdio, cancellationToken);
+        var overHttp = await QueriesOfAsync("HTTP", http, cancellationToken);
+        StdioQueries = baseline.P95;
+        HttpQueries = new(HttpQueries.Name, baseline.P95 + HttpAllowance);
+        foreach (var sample in overHttp.Samples)
         {
             HttpQueries.Add(sample.Label, TimeSpan.FromMilliseconds(sample.Milliseconds));
         }
+    }
+
+    /// <summary>The p95 <see cref="HttpQueries"/> is held against, in milliseconds.</summary>
+    public double StdioQueries { get; private set; }
+
+    private async Task<Series> QueriesOfAsync(string transport, Func<Task<FarolServer>> start, CancellationToken cancellationToken)
+    {
+        progress.WriteLine($"The symbol queries over {transport}...");
+        var clock = Stopwatch.StartNew();
+        await using var restarted = await start();
+        var run = new BenchmarkRun(corpus, repository, restarted, rounds, progress);
+        await run.LoadAndQueryAsync(clock, cancellationToken);
+        Failures.AddRange(run.Failures.Select(f => $"Over {transport}: {f}"));
+        return run.SymbolQueries;
     }
 
     private static Dictionary<string, object?> Rename(string symbol)
