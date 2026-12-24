@@ -15,6 +15,7 @@ internal static class HostConfiguration
         ["--read-only"] = $"{Section}:ReadOnly",
         ["--offline"] = $"{Section}:Offline",
         ["--usage-log"] = $"{Section}:UsageLog",
+        ["--http-port"] = $"{Section}:HttpPort",
     };
 
     // Switches that may be passed bare: "--read-only" means "--read-only true".
@@ -33,6 +34,12 @@ internal static class HostConfiguration
         var expanded = new List<string>(args.Length);
         for (var i = 0; i < args.Length; i++)
         {
+            if (args[i].Equals("--http", StringComparison.OrdinalIgnoreCase))
+            {
+                expanded.Add($"--{Section}:Transport=http");
+                continue;
+            }
+
             var hasValue = i + 1 < args.Length && bool.TryParse(args[i + 1], out _);
             expanded.Add(Flags.Contains(args[i]) && !hasValue ? $"{args[i]}=true" : args[i]);
         }

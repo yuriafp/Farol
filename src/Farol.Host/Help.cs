@@ -57,6 +57,14 @@ internal static class Help
           --Farol:Index false              Read and write no persistent index. Default: true (navigation and
                                            dotnet_overview answer from the last index while a load runs).
           --Farol:IndexDirectory <dir>     Where indexes go. Default: Farol/index in local application data.
+          --http                           Serve MCP over HTTP on this machine's loopback addresses, not stdio:
+                                           a server that stays up for several clients and sessions. Clients
+                                           send its token in the Authorization: Bearer header.
+          --http-port <n>                  The port. Default: 7400; 0 picks a free one, and its URL is written to
+                                           <port>.url in Farol:HttpDirectory.
+          --Farol:HttpDirectory <dir>      Where the generated token and the URL file go. Default: Farol/http in
+                                           local application data. Farol__HttpToken in the environment gives a
+                                           token of your own, of 32 characters or more.
           -h, --help                       Show this help.
 
         Commands:

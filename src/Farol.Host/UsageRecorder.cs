@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Farol.Core;
@@ -52,17 +53,17 @@ internal static class UsageRecorder
     }
 
     /// <summary>
-    /// Measures every tool call; the first one also records the client the MCP handshake named. Only Farol's own tool
+    /// Measures every tool call; the first one of a client, or over HTTP of a session, also records the client. Only Farol's own tool
     /// names are kept: anything else a client sends is "other".
     /// </summary>
     public static McpRequestFilter<CallToolRequestParams, CallToolResult> CallFilter(IUsageLog usage)
     {
-        var sessionRecorded = 0;
+        var recorded = new ConcurrentDictionary<(string? Session, string? Name, string? Version), bool>();
         return next => async (context, cancellationToken) =>
         {
-            if (Interlocked.Exchange(ref sessionRecorded, 1) == 0)
+            var client = context.Server.ClientInfo;
+            if (recorded.TryAdd((context.Server.SessionId, client?.Name, client?.Version), true))
             {
-                var client = context.Server.ClientInfo;
                 usage.Write(new UsageEvent { Kind = UsageEventKind.Session, Client = client?.Name, ClientVersion = client?.Version });
             }
 

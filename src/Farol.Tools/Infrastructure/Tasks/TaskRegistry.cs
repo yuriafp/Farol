@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Farol.Engine;
@@ -13,15 +14,20 @@ namespace Farol.Tools.Infrastructure.Tasks;
 /// <c>ttl</c> after it ended, and each session keeps at most <see cref="MaxEndedPerSession"/> ended tasks; running
 /// tasks are never dropped. Disposed with the host, it cancels the tasks still running.
 /// </summary>
-internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimeProvider? time = null) : IDisposable
+internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimeProvider? time = null) : IServerTasks, IDisposable
 {
     public const int MaxEndedPerSession = 100;
     private const int MaxRememberedExpired = 1000;
+
+    /// <summary>How many listens without a session are open at once (spec 006).</summary>
+    public const int MaxHeldListens = 16;
 
     private readonly ConcurrentDictionary<string, FarolTask> _tasks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<RequestId, FarolTask> _runs = new();
     private readonly ConcurrentDictionary<string, FarolTask> _requests = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Subscription> _subscriptions = new(StringComparer.Ordinal);
+    private readonly List<Subscription> _held = [];
+    private bool _stopping;
     private readonly object _expiredGate = new();
     private readonly Queue<string> _expiredOrder = new();
     private readonly HashSet<string> _expired = new(StringComparer.Ordinal);
@@ -43,10 +49,24 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
         requested is > 0 && TimeSpan.FromMilliseconds(requested.Value) < Retention ? TimeSpan.FromMilliseconds(requested.Value) : Retention;
 
     /// <summary>
-    /// The key of a session's tasks: its id, or one key for the single session of a stdio server. A transport without
-    /// session ids serving several clients (stateless HTTP) would share that key; Farol serves stdio only.
+    /// The key of a session's tasks: its id, or one key for the single session of a stdio server. The clients that have no
+    /// session over HTTP (protocol 2026-07-28) share that key by design: all of them hold the one user's token (spec 006).
     /// </summary>
     public static string SessionOf(McpServer server) => server.SessionId ?? "";
+
+    /// <summary>Whether a request came over HTTP without a session: its connection is its own, and closes with it.</summary>
+    public static bool HasNoSession(MessageContext context) =>
+        context.Server.SessionId is null && context.JsonRpcMessage.Context?.RelatedTransport is not null;
+
+    /// <summary>
+    /// The key within which request ids are unique: the session's, or the request's own over HTTP without a session, where
+    /// two clients may use the same ids at once.
+    /// </summary>
+    public static string ConnectionOf(MessageContext context) => HasNoSession(context)
+        ? Connections.GetValue(context.JsonRpcMessage.Context!.RelatedTransport!, static _ => $"request {NewId()}")
+        : SessionOf(context.Server);
+
+    private static readonly ConditionalWeakTable<ITransport, string> Connections = [];
 
     /// <summary>A new task id: 128 random bits, hex.</summary>
     public static string NewId() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
@@ -74,46 +94,158 @@ internal sealed class TaskRegistry(IOptions<FarolEngineOptions> options, TimePro
     /// Remembers an extension call by its original request id until it becomes a task or ends, so that cancelling the
     /// request stops it until then (spec 004).
     /// </summary>
-    public void TrackRequest(string session, string requestId, FarolTask task) => _requests[Key(session, requestId, TaskForm.Extension)] = task;
+    public void TrackRequest(string connection, string requestId, FarolTask task) => _requests[Key(connection, requestId, TaskForm.Extension)] = task;
 
-    public void UntrackRequest(string session, string requestId) => _requests.TryRemove(Key(session, requestId, TaskForm.Extension), out _);
+    public void UntrackRequest(string connection, string requestId) => _requests.TryRemove(Key(connection, requestId, TaskForm.Extension), out _);
 
-    public FarolTask? FindRequest(string session, string requestId) =>
-        _requests.TryGetValue(Key(session, requestId, TaskForm.Extension), out var task) ? task : null;
+    public FarolTask? FindRequest(string connection, string requestId) =>
+        _requests.TryGetValue(Key(connection, requestId, TaskForm.Extension), out var task) ? task : null;
 
     /// <summary>
     /// A <c>subscriptions/listen</c> asking for task notifications (spec 004, AC-98), by its request id, which the SDK
     /// writes as the <c>subscriptionId</c> of its acknowledgement. It keeps the ids of this session's extension tasks
     /// it named, known when it was acknowledged.
     /// </summary>
-    public sealed record Subscription(string Session, string Key, JsonNode Id, IReadOnlyList<string> Requested)
+    public sealed class Subscription(string session, string connection, string key, JsonNode id, McpServer server, IReadOnlyList<string> requested)
     {
-        public HashSet<string> TaskIds { get; } = new(StringComparer.Ordinal);
-    }
+        private readonly object _gate = new();
+        private readonly HashSet<string> _taskIds = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _notified = new(StringComparer.Ordinal);
+        private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public void Subscribe(Subscription subscription) => _subscriptions[Key(subscription.Session, subscription.Key, TaskForm.Extension)] = subscription;
+        public string Session => session;
 
-    public Subscription? FindSubscription(string session, string key) =>
-        _subscriptions.TryGetValue(Key(session, key, TaskForm.Extension), out var subscription) ? subscription : null;
+        public string Connection => connection;
 
-    public bool Unsubscribe(string session, string key) => _subscriptions.TryRemove(Key(session, key, TaskForm.Extension), out _);
+        public string Key => key;
 
-    /// <summary>The subscriptions that follow a task.</summary>
-    public IReadOnlyList<Subscription> SubscriptionsOf(FarolTask task)
-    {
-        var found = new List<Subscription>();
-        foreach (var subscription in _subscriptions.Values)
+        public JsonNode Id => id;
+
+        /// <summary>The server bound to the listen's own request, whose stream carries its notifications.</summary>
+        public McpServer Server => server;
+
+        public IReadOnlyList<string> Requested => requested;
+
+        public IReadOnlyList<string> TaskIds
         {
-            lock (subscription.TaskIds)
+            get
             {
-                if (subscription.Session == task.Session && subscription.TaskIds.Contains(task.Id))
+                lock (_gate)
                 {
-                    found.Add(subscription);
+                    return [.. _taskIds];
                 }
             }
         }
 
-        return found;
+        public bool FollowsNothing => TaskIds.Count == 0;
+
+        /// <summary>Completes when the end of every task it follows has been notified, or at <see cref="End"/>.</summary>
+        public Task Ended => _ended.Task;
+
+        public void Follow(IEnumerable<string> taskIds)
+        {
+            lock (_gate)
+            {
+                _taskIds.UnionWith(taskIds);
+            }
+        }
+
+        public bool Follows(string taskId)
+        {
+            lock (_gate)
+            {
+                return _taskIds.Contains(taskId);
+            }
+        }
+
+        /// <summary>The end of a task was notified.</summary>
+        public void Notified(string taskId)
+        {
+            lock (_gate)
+            {
+                _notified.Add(taskId);
+                if (!_taskIds.IsSubsetOf(_notified))
+                {
+                    return;
+                }
+            }
+
+            End();
+        }
+
+        public void End() => _ended.TrySetResult();
+    }
+
+    public void Subscribe(Subscription subscription) => _subscriptions[Key(subscription.Connection, subscription.Key, TaskForm.Extension)] = subscription;
+
+    /// <summary>
+    /// Subscribes a listen whose request Farol keeps open itself (spec 006). At most <see cref="MaxHeldListens"/> are open
+    /// at once: the oldest ends for a new one, so clients that leave without closing cannot pile up requests.
+    /// </summary>
+    public void Hold(Subscription subscription)
+    {
+        lock (_held)
+        {
+            if (_stopping)
+            {
+                subscription.End();
+                return;
+            }
+
+            while (_held.Count >= MaxHeldListens)
+            {
+                _held[0].End();
+                _held.RemoveAt(0);
+            }
+
+            _held.Add(subscription);
+        }
+
+        Subscribe(subscription);
+    }
+
+    public Subscription? FindSubscription(string connection, string key) =>
+        _subscriptions.TryGetValue(Key(connection, key, TaskForm.Extension), out var subscription) ? subscription : null;
+
+    public void Unsubscribe(string connection, string key) => _subscriptions.TryRemove(Key(connection, key, TaskForm.Extension), out _);
+
+    public void Unsubscribe(Subscription subscription)
+    {
+        lock (_held)
+        {
+            _held.Remove(subscription);
+        }
+
+        Unsubscribe(subscription.Connection, subscription.Key);
+    }
+
+    /// <summary>The subscriptions that follow a task.</summary>
+    public IReadOnlyList<Subscription> SubscriptionsOf(FarolTask task) =>
+        [.. _subscriptions.Values.Where(s => s.Session == task.Session && s.Follows(task.Id))];
+
+    /// <inheritdoc/>
+    public void EndSession(string session)
+    {
+        foreach (var task in _runs.Values.Concat(_tasks.Values).Distinct().Where(t => t.Session == session).ToList())
+        {
+            task.Cancel(Time.GetUtcNow());
+        }
+    }
+
+    /// <inheritdoc/>
+    public void EndAll()
+    {
+        lock (_held)
+        {
+            _stopping = true;
+            _held.ForEach(s => s.End());
+            _held.Clear();
+        }
+
+        foreach (var task in _runs.Values.Concat(_tasks.Values).Distinct().ToList())
+        {
+            task.Cancel(Time.GetUtcNow());
+        }
     }
 
     /// <summary>

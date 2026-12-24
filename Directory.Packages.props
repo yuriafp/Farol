@@ -5,6 +5,7 @@
 
   <ItemGroup Label="MCP">
     <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
   </ItemGroup>
 
   <ItemGroup Label="Roslyn">
